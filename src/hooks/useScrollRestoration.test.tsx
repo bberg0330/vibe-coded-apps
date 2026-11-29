@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render } from '@testing-library/react'
-import { useScrollRestoration } from './useScrollRestoration'
+import { setNavigation, useScrollRestoration } from './useScrollRestoration'
 
 function TestComponent({ routeKey, ready }: { routeKey: string; ready: boolean }) {
   useScrollRestoration(routeKey, ready)
@@ -9,6 +9,7 @@ function TestComponent({ routeKey, ready }: { routeKey: string; ready: boolean }
 
 beforeEach(() => {
   sessionStorage.clear()
+  setNavigation('forward')
   // Mock window.scrollTo and scrollY
   let currentScrollY = 0
   Object.defineProperty(window, 'scrollY', {
@@ -17,18 +18,21 @@ beforeEach(() => {
   })
   window.scrollTo = vi.fn((x: number, y: number) => {
     currentScrollY = y
+    window.dispatchEvent(new Event('scroll'))
   }) as unknown as typeof window.scrollTo
 })
 
 describe('useScrollRestoration', () => {
-  it('restores a saved scroll position once ready', () => {
+  it('restores a saved scroll position once ready, coming back through history', () => {
     sessionStorage.setItem('mn.scroll:movie/153', '400')
+    setNavigation('back')
     render(<TestComponent routeKey="movie/153" ready />)
     expect(window.scrollY).toBe(400)
   })
 
   it('does not restore anything while not ready', () => {
     sessionStorage.setItem('mn.scroll:movie/153', '400')
+    setNavigation('back')
     render(<TestComponent routeKey="movie/153" ready={false} />)
     expect(window.scrollY).toBe(0)
   })
@@ -98,5 +102,33 @@ describe('useScrollRestoration', () => {
     window.dispatchEvent(new Event('pagehide'))
 
     expect(sessionStorage.getItem('mn.scroll:movie/153')).toBe('999')
+  })
+
+  it('opens a newly visited screen at the top, not where the last screen was scrolled', () => {
+    window.scrollTo(0, 900) // the previous screen's position
+    render(<TestComponent routeKey="movie/674" ready={false} />)
+    expect(window.scrollY).toBe(0)
+  })
+
+  it('opens a screen at the top on a fresh visit even if it has an old saved position', () => {
+    sessionStorage.setItem('mn.scroll:movie/674', '400')
+    render(<TestComponent routeKey="movie/674" ready />)
+    expect(window.scrollY).toBe(0)
+  })
+
+  it('saves where the user scrolled, not where the page ends up after the next screen replaces it', () => {
+    const { unmount } = render(<TestComponent routeKey="movie/153" ready />)
+    window.scrollTo(0, 800)
+    // The next screen is shorter, so the browser clamps scrollY before the old screen unmounts.
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => 200 })
+    unmount()
+    expect(sessionStorage.getItem('mn.scroll:movie/153')).toBe('800')
+  })
+
+  it('saves each route key its own position when one component switches keys', () => {
+    const { rerender } = render(<TestComponent routeKey="search" ready />)
+    window.scrollTo(0, 650)
+    rerender(<TestComponent routeKey="log" ready />)
+    expect(sessionStorage.getItem('mn.scroll:search')).toBe('650')
   })
 })
