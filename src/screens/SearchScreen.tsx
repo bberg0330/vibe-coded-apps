@@ -258,6 +258,20 @@ export function SearchScreen({
         </section>
       )}
 
+      {/* Straight after Last watched: the carousel is "because you watched" that film. */}
+      {!logMode && query === '' && recommendationsFor && (
+        <RecommendationsCarousel
+          // Filtered at render so a film marked watched (from its details
+          // page) drops out without refetching the whole list.
+          movies={recommendations.filter((m) => watchCountFor(m.tmdbId) === 0)}
+          title={`Because you watched ${recommendationsFor}`}
+          onOpen={onOpenMovie}
+          onToggleWatchlist={onToggleWatchlist}
+          isOnWatchlist={onWatchlist}
+          isWatchlistPending={isWatchlistPending}
+        />
+      )}
+
       {!logMode && query === '' && watchlist && watchlist.length > 0 && onMarkWatchlistWatched && onRemoveFromWatchlist && (
         <section className="up-next" aria-label="Up next">
           <div className="section-heading-row">
@@ -281,19 +295,6 @@ export function SearchScreen({
             />
           ))}
         </section>
-      )}
-
-      {!logMode && query === '' && recommendationsFor && (
-        <RecommendationsCarousel
-          // Filtered at render so a film marked watched (from its details
-          // page) drops out without refetching the whole list.
-          movies={recommendations.filter((m) => watchCountFor(m.tmdbId) === 0)}
-          title={`Because you watched ${recommendationsFor}`}
-          onOpen={onOpenMovie}
-          onToggleWatchlist={onToggleWatchlist}
-          isOnWatchlist={onWatchlist}
-          isWatchlistPending={isWatchlistPending}
-        />
       )}
 
       {status === 'nokey' && (
