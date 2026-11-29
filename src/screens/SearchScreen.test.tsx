@@ -217,6 +217,20 @@ describe('recommendations carousel', () => {
     expect(getRecommendationsFor).toHaveBeenCalledWith('laura')
   })
 
+  it('puts the recommendations straight after Last watched, above Up next', async () => {
+    render(
+      <SearchScreen debounceMs={0}
+        onOpenMovie={vi.fn()} onToggleWatched={vi.fn()} watchCountFor={() => 0}
+        activeProfileId="laura"
+        watchlist={[{ addedAt: '2026-01-01T00:00:00.000Z', profileId: 'laura', movie: { tmdbId: 9, title: 'Ronin', year: 1998, posterPath: null, tomatometer: null, popcornmeter: null } }]}
+        onMarkWatchlistWatched={vi.fn()} onRemoveFromWatchlist={vi.fn()}
+      />,
+    )
+    await screen.findByText('Fantastic Mr. Fox')
+    const order = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))
+    expect(order).toEqual(['Last watched', 'Because you watched Rushmore', 'Up next'])
+  })
+
   it('renders each card as a single tap target with no watched button', async () => {
     const onOpenMovie = vi.fn()
     render(
