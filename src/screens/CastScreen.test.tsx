@@ -151,4 +151,16 @@ describe('CastScreen', () => {
     expect(await screen.findByText('Loading cast…')).toBeInTheDocument()
     expect(screen.getByText('The Life Aquatic')).toBeInTheDocument()
   })
+
+  it('loads where the film can be watched when it was opened without that (e.g. from a recommendation)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+      ok: true, status: 200,
+      json: async () => String(url).includes('/watch/providers')
+        ? { results: { US: { flatrate: [{ provider_id: 1899 }, { provider_id: 386 }], rent: [{ provider_id: 2 }] } } }
+        : { cast },
+    })))
+    render(<CastScreen movie={movie} onOpenActor={vi.fn()} onToggleWatched={vi.fn()} watchedCount={0} />)
+    expect(await screen.findByText('HBO Max')).toBeInTheDocument()
+    expect(screen.getByText('Peacock')).toBeInTheDocument()
+  })
 })

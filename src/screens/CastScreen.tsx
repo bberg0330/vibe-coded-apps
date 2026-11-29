@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getMovieCredits } from '../api/tmdb'
+import { getMovieCredits, getWatchProviders } from '../api/tmdb'
 import { getRottenTomatoesScores } from '../api/omdb'
 import { MovieCard } from '../components/MovieCard'
 import { PersonCard } from '../components/PersonCard'
@@ -46,6 +46,13 @@ export function CastScreen({
         tomatometer: scores.critic ?? m.tomatometer,
         popcornmeter: scores.audience ?? m.popcornmeter,
       }))
+    })
+    // Where it can be watched: a film opened from a recommendation or search
+    // arrives without this, so the screen looks it up itself.
+    getWatchProviders(movie.tmdbId).then((availability) => {
+      if (!cancelled) setDisplayMovie((m) => ({ ...m, availability }))
+    }).catch(() => {
+      // Keep whatever the opener passed in; no badge is a fine fallback.
     })
     return () => { cancelled = true }
   }, [movie.tmdbId])

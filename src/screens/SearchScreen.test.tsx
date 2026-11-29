@@ -165,6 +165,7 @@ describe('search scroll restoration', () => {
   it('does not overwrite a saved scroll position while a restored query resolves', async () => {
     sessionStorage.setItem('mn.searchQuery', 'rushmore')
     sessionStorage.setItem('mn.scroll:search', '500')
+    window.dispatchEvent(new PopStateEvent('popstate')) // arriving back, as after a reload
 
     render(<SearchScreen debounceMs={0} onOpenMovie={vi.fn()} onToggleWatched={vi.fn()} watchCountFor={() => 0} />)
 
