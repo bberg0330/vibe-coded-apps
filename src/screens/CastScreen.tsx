@@ -50,7 +50,9 @@ export function CastScreen({
     // Where it can be watched: a film opened from a recommendation or search
     // arrives without this, so the screen looks it up itself.
     getWatchProviders(movie.tmdbId).then((availability) => {
-      if (!cancelled) setDisplayMovie((m) => ({ ...m, availability }))
+      if (cancelled) return
+      const found = availability.streaming.length > 0 || availability.rent.length > 0
+      if (found) setDisplayMovie((m) => ({ ...m, availability }))
     }).catch(() => {
       // Keep whatever the opener passed in; no badge is a fine fallback.
     })

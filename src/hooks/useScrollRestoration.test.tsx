@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render } from '@testing-library/react'
-import { useScrollRestoration } from './useScrollRestoration'
+import { setNavigation, useScrollRestoration } from './useScrollRestoration'
 
 function TestComponent({ routeKey, ready }: { routeKey: string; ready: boolean }) {
   useScrollRestoration(routeKey, ready)
@@ -9,6 +9,7 @@ function TestComponent({ routeKey, ready }: { routeKey: string; ready: boolean }
 
 beforeEach(() => {
   sessionStorage.clear()
+  setNavigation('forward')
   // Mock window.scrollTo and scrollY
   let currentScrollY = 0
   Object.defineProperty(window, 'scrollY', {
@@ -24,14 +25,14 @@ beforeEach(() => {
 describe('useScrollRestoration', () => {
   it('restores a saved scroll position once ready, coming back through history', () => {
     sessionStorage.setItem('mn.scroll:movie/153', '400')
-    window.dispatchEvent(new PopStateEvent('popstate'))
+    setNavigation('back')
     render(<TestComponent routeKey="movie/153" ready />)
     expect(window.scrollY).toBe(400)
   })
 
   it('does not restore anything while not ready', () => {
     sessionStorage.setItem('mn.scroll:movie/153', '400')
-    window.dispatchEvent(new PopStateEvent('popstate'))
+    setNavigation('back')
     render(<TestComponent routeKey="movie/153" ready={false} />)
     expect(window.scrollY).toBe(0)
   })
@@ -122,5 +123,12 @@ describe('useScrollRestoration', () => {
     Object.defineProperty(window, 'scrollY', { configurable: true, get: () => 200 })
     unmount()
     expect(sessionStorage.getItem('mn.scroll:movie/153')).toBe('800')
+  })
+
+  it('saves each route key its own position when one component switches keys', () => {
+    const { rerender } = render(<TestComponent routeKey="search" ready />)
+    window.scrollTo(0, 650)
+    rerender(<TestComponent routeKey="log" ready />)
+    expect(sessionStorage.getItem('mn.scroll:search')).toBe('650')
   })
 })

@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { lastNavigation, setNavigation } from './hooks/useScrollRestoration'
 import { usePendingSet } from './hooks/usePendingSet'
 import { useUndoToast } from './hooks/useUndoToast'
 import { flushSync } from 'react-dom'
@@ -118,6 +119,7 @@ export default function App() {
   }
 
   const navigate = (screen: Screen) => {
+    setNavigation('forward')
     const nextEntries = [...entries.slice(0, pointer + 1), screen]
     const nextPointer = nextEntries.length - 1
     setEntries(nextEntries)
@@ -128,6 +130,12 @@ export default function App() {
 
   const goBack = () => history.back()
 
+  // Screens without their own scroll restoration (Rewind, a Rewind year, Seen
+  // before) would otherwise open wherever the previous screen was scrolled.
+  useLayoutEffect(() => {
+    if (lastNavigation() === 'forward') window.scrollTo(0, 0)
+  }, [pointer, entries])
+
   // A tab tap resets the stack to [Search, that tab] so Back never replays
   // earlier tabs and home is always one Back away. The browser can't drop
   // entries, so from deeper than the first screen we step back to entry 0
@@ -135,6 +143,7 @@ export default function App() {
   // tab on top of it, which also discards the entries ahead.
   const pendingTab = useRef<Tab | null>(null)
   const goToTabRoot = (tab: Tab) => {
+    setNavigation('forward') // a tab tap opens its screen at the top, whichever path got here
     const stack: Screen[] = tab === 'search' ? [{ kind: 'search' }] : [{ kind: 'search' }, { kind: tab }]
     setEntries(stack)
     setPointer(stack.length - 1)
@@ -337,6 +346,7 @@ export default function App() {
       const state = event.state as { pointer?: number } | null
       if (state && typeof state.pointer === 'number' && state.pointer >= 0
         && state.pointer < entries.length) {
+        setNavigation('back')
         setPointer(state.pointer)
         return
       }
@@ -344,6 +354,7 @@ export default function App() {
       // Somewhere with no matching in-memory entry — a direct URL edit, or
       // history from before this page load. Treat it exactly like a cold
       // load: parse and rehydrate.
+      setNavigation('back')
       const route = parseHash(window.location.hash)
       if (!route) {
         setEntries([{ kind: 'search' }])
