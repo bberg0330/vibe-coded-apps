@@ -20,8 +20,17 @@ describe('modeAt', () => {
   })
 
   it('follows a custom evening reminder', () => {
-    const elevenPm = 23 * 60
-    expect(modeAt(at(20), elevenPm)).toBe('morning')
-    expect(modeAt(at(21), elevenPm)).toBe('night')
+    const reminders = { morning: 7 * 60 + 30, evening: 23 * 60 }
+    expect(modeAt(at(20), reminders)).toBe('morning')
+    expect(modeAt(at(21), reminders)).toBe('night')
+  })
+
+  it('handles an evening reminder after midnight', () => {
+    const reminders = { morning: 10 * 60, evening: 60 } // 1am bedtime, 10am wake-up
+    expect(modeAt(at(22, 59), reminders)).toBe('morning')
+    expect(modeAt(at(23), reminders)).toBe('night')
+    expect(modeAt(at(6, 59), reminders)).toBe('night')
+    expect(modeAt(at(7), reminders)).toBe('morning')
+    expect(modeAt(at(12), reminders)).toBe('morning')
   })
 })

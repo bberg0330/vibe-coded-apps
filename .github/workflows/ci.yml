@@ -28,3 +28,25 @@ jobs:
 
       - name: Build (type-check and bundle)
         run: npm run build
+
+  riseset:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: riseset
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: riseset/package-lock.json
+
+      - run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build (type-check and bundle)
+        run: npm run build
