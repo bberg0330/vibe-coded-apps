@@ -27,7 +27,7 @@ vi.mock('@supabase/supabase-js', () => ({
 }))
 
 const {
-  dueFilter, METASCORE_SINCE, supabaseScoreCache, supabaseBackfillStore, supabaseRewindStore, supabaseRewindReader, supabaseAlertStore,
+  dueFilter, METASCORE_SINCE, supabaseScoreCache, supabaseScoreReader, supabaseBackfillStore, supabaseRewindStore, supabaseRewindReader, supabaseAlertStore,
   RETRY_EMPTY_AFTER_DAYS, REFRESH_RECENT_AFTER_DAYS,
 } = await import('./scoreCache')
 
@@ -79,6 +79,13 @@ describe('score cache', () => {
     // Older rows hold a Rotten Tomatoes score (or none): a miss, so /api/omdb fetches the Metascore now.
     expect(callsTo('gte')[0].args).toEqual(['fetched_at', METASCORE_SINCE])
     expect(callsTo('in')[0].args).toEqual(['tmdb_id', [5, 6]])
+  })
+
+  it('reader.all: reads only rows fetched since the Metascore switch, keyed by tmdb id', async () => {
+    results = [{ data: [{ tmdb_id: 11036, critic: 51, audience: 78 }] }]
+    expect(await supabaseScoreReader()!.all()).toEqual({ '11036': { critic: 51, audience: 78 } })
+    expect(callsTo('gte')[0].args).toEqual(['fetched_at', METASCORE_SINCE])
+    expect(callsTo('not')).toHaveLength(0)
   })
 
   it('put: upserts by tmdb_id, stamping fetched_at and defaulting missing scores to null', async () => {

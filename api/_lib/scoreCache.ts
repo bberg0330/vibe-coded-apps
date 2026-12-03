@@ -23,6 +23,17 @@ export const REFRESH_RECENT_AFTER_DAYS = 7
 export const METASCORE_SINCE = '2026-11-28T00:00:00Z'
 
 /**
+ * Narrows a score-table read to rows that hold a current answer: fetched on or
+ * after the Metascore switch. Pending rows (fetched_at null) have no answer
+ * yet, and older rows hold a Rotten Tomatoes score (or none), so both read as
+ * misses and get looked up on demand instead of waiting for the nightly sync.
+ * The one place that decides what "current" means; every live reader uses it.
+ */
+export function currentAnswers<Q extends { gte(column: string, value: string): Q }>(query: Q): Q {
+  return query.gte('fetched_at', METASCORE_SINCE)
+}
+
+/**
  * PostgREST filter for rows the nightly sync should look at: never fetched
  * (pending, or legacy rows from before `fetched_at`), rows from before the
  * Metascore switch, empty answers past their retry date, and recent films
@@ -60,14 +71,9 @@ export function supabaseScoreCache(): ScoreCache | undefined {
     async get(tmdbIds) {
       const found = new Map<number, ScoreData>()
       if (tmdbIds.length === 0) return found
-      const { data, error } = await supabase
-        .from(TABLE)
-        .select('tmdb_id, critic, audience')
-        .in('tmdb_id', tmdbIds)
-        // Rows from before the switch hold a Rotten Tomatoes score (or none),
-        // so they count as misses and get their Metascore now, not whenever
-        // the nightly sync reaches them.
-        .gte('fetched_at', METASCORE_SINCE)
+      const { data, error } = await currentAnswers(
+        supabase.from(TABLE).select('tmdb_id, critic, audience').in('tmdb_id', tmdbIds),
+      )
       if (error) throw error
       for (const row of data ?? []) found.set(Number(row.tmdb_id), { critic: row.critic, audience: row.audience })
       return found
@@ -94,6 +100,23 @@ export function supabaseScoreCache(): ScoreCache | undefined {
         .limit(limit)
       if (error) throw error
       return (data ?? []).map((row) => ({ tmdbId: Number(row.tmdb_id), year: row.year }))
+    },
+  }
+}
+
+/** Every current answer in the score table, for the browser's startup load (/api/scores). */
+export function supabaseScoreReader(): { all(): Promise<Record<string, ScoreData>> } | undefined {
+  const url = process.env.SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) return undefined
+  const supabase = createClient(url, key)
+  return {
+    async all() {
+      const { data, error } = await currentAnswers(supabase.from(TABLE).select('tmdb_id, critic, audience'))
+      if (error) throw error
+      const scores: Record<string, ScoreData> = {}
+      for (const row of data ?? []) scores[String(row.tmdb_id)] = { critic: row.critic, audience: row.audience }
+      return scores
     },
   }
 }
@@ -165,6 +188,8 @@ export function supabaseRewindStore(): RewindStore | undefined {
     async scores(tmdbIds) {
       const found = new Map<number, ScoreData>()
       // Chunked: a year can have a few hundred rankable films, too many for one URL.
+      // Deliberately not currentAnswers(): a pre-Metascore score still ranks a film
+      // until the sync replaces it, instead of holding it out of the year's list.
       for (let i = 0; i < tmdbIds.length; i += 200) {
         const { data, error } = await supabase
           .from(TABLE).select('tmdb_id, critic, audience').in('tmdb_id', tmdbIds.slice(i, i + 200)).not('fetched_at', 'is', null)
