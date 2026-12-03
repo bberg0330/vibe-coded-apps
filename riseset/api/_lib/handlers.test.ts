@@ -1,0 +1,205 @@
+import { addFeedback, addSkinCheckin, addToShelf, getMe, getWeek, putProfile, searchProducts, setCheck, todayIn, updateShelf } from './handlers'
+import { fakeStore } from './fakeStore'
+import { bearerToken } from './http'
+import type { Product } from './store'
+
+const product = (id: string, brand: string, name: string, step: Product['step'], activeClass: Product['activeClass'] = null, defaultUsage: Product['defaultUsage'] = 'auto'): Product => ({
+  id, brand, name, step, activeClass, keyIngredients: [], defaultUsage,
+})
+const catalogue = [
+  product('p-cleanser', 'CeraVe', 'Hydrating Facial Cleanser', 'cleanse'),
+  product('p-cream', 'CeraVe', 'Moisturizing Cream', 'moisturise'),
+  product('p-spf', 'La Roche-Posay', 'Anthelios SPF 60', 'protect'),
+  product('p-retinal', 'Good Molecules', 'Retinal Serum', 'treat', 'retinoid'),
+  product('p-patch', 'Mighty Patch', 'Original Patch', 'treat', null, 'as_needed'),
+]
+const ME = 'user-1'
+const OTHER = 'user-2'
+// Wednesday 9 December 2026, 15:00 UTC (10am in New York)
+const NOW = new Date('2026-12-09T15:00:00Z')
+
+async function setUp() {
+  const fake = fakeStore(catalogue)
+  await putProfile(fake.store, ME, { skinType: 'combination', timeZone: 'America/New_York' })
+  for (const id of ['p-cleanser', 'p-cream', 'p-spf', 'p-retinal']) await addToShelf(fake.store, ME, { productId: id })
+  return fake
+}
+
+describe('profile', () => {
+  it('returns defaults and onboarded: false before the quiz', async () => {
+    const { store } = fakeStore()
+    const res = await getMe(store, ME)
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ onboarded: false, profile: { themePreference: 'sun', timeZone: 'UTC' }, shelf: [] })
+  })
+
+  it('saves valid answers and keeps fields that were not sent', async () => {
+    const { store } = fakeStore()
+    await putProfile(store, ME, { skinType: 'oily', concerns: ['breakouts', 'pores', 'pores'] })
+    const res = await putProfile(store, ME, { pregnant: true })
+    expect(res.body).toMatchObject({ profile: { skinType: 'oily', concerns: ['breakouts', 'pores'], pregnant: true } })
+  })
+
+  it.each([
+    [{ skinType: 'shiny' }, /skin type/],
+    [{ concerns: ['acne'] }, /concern/],
+    [{ pregnant: 'yes' }, /true or false/],
+    [{ eveningReminder: 1440 }, /minutes after midnight/],
+    [{ timeZone: 'Mars/Olympus' }, /time zone/],
+    ['nope', /JSON object/],
+    [{}, /Nothing to change/],
+  ])('rejects %j', async (input, message) => {
+    const { store } = fakeStore()
+    const res = await putProfile(store, ME, input)
+    expect(res.status).toBe(400)
+    expect((res.body as { error: string }).error).toMatch(message)
+  })
+})
+
+describe('products', () => {
+  it('searches brand and name, ignoring very short queries', async () => {
+    const { store } = fakeStore(catalogue)
+    expect((await searchProducts(store, 'r')).body).toEqual({ products: [] })
+    const res = (await searchProducts(store, 'retinal')).body as { products: Product[] }
+    expect(res.products.map((p) => p.id)).toEqual(['p-retinal'])
+  })
+})
+
+describe('shelf', () => {
+  it('adds catalogue products with their default usage', async () => {
+    const { store } = fakeStore(catalogue)
+    const res = await addToShelf(store, ME, { productId: 'p-patch' })
+    expect(res.status).toBe(201)
+    expect(res.body).toMatchObject({ item: { name: 'Original Patch', usage: 'as_needed' } })
+  })
+
+  it('adds a product by name', async () => {
+    const { store } = fakeStore()
+    const res = await addToShelf(store, ME, { custom: { name: 'Grandma’s cold cream', step: 'moisturise' } })
+    expect(res.body).toMatchObject({ item: { productId: null, name: 'Grandma’s cold cream', activeClass: null } })
+  })
+
+  it.each([
+    [{ productId: 'missing' }, 404],
+    [{ custom: { name: '', step: 'treat' } }, 400],
+    [{ custom: { name: 'X', step: 'serum' } }, 400],
+    [{ custom: { name: 'X', step: 'treat', activeClass: 'magic' } }, 400],
+    [{ productId: 'p-cream', usage: 'weekly' }, 400],
+    [{}, 400],
+  ])('rejects %j', async (input, status) => {
+    const { store } = fakeStore(catalogue)
+    expect((await addToShelf(store, ME, input)).status).toBe(status)
+  })
+
+  it('retires and restores an item, but only the user’s own', async () => {
+    const { store } = fakeStore(catalogue)
+    const added = (await addToShelf(store, ME, { productId: 'p-retinal' })).body as { item: { id: string } }
+    expect((await updateShelf(store, ME, added.item.id, { inUse: false })).body).toMatchObject({ item: { inUse: false } })
+    expect((await updateShelf(store, OTHER, added.item.id, { inUse: false })).status).toBe(404)
+    expect((await updateShelf(store, ME, added.item.id, {})).status).toBe(400)
+  })
+})
+
+describe('week', () => {
+  it('plans from Monday in the user’s time zone', async () => {
+    const { store } = await setUp()
+    const res = await getWeek(store, ME, NOW)
+    const body = res.body as { today: string; weekStart: string; nights: { date: string; kind: string }[]; morning: { name: string }[] }
+    expect(body.today).toBe('2026-12-09')
+    expect(body.weekStart).toBe('2026-12-07')
+    expect(body.nights.map((n) => n.kind)).toEqual(['recovery', 'active', 'recovery', 'recovery', 'active', 'recovery', 'recovery'])
+    expect(body.morning.map((m) => m.name)).toEqual(['CeraVe Hydrating Facial Cleanser', 'CeraVe Moisturizing Cream', 'La Roche-Posay Anthelios SPF 60'])
+  })
+
+  it('uses the user’s own date across midnight UTC', async () => {
+    const { store } = await setUp()
+    const lateNight = new Date('2026-12-10T03:00:00Z') // 10pm on the 9th in New York
+    expect(((await getWeek(store, ME, lateNight)).body as { today: string }).today).toBe('2026-12-09')
+  })
+
+  it('pauses active nights after a red-skin check-in', async () => {
+    const { store } = await setUp()
+    await addSkinCheckin(store, ME, { feeling: 'red' }, new Date('2026-12-07T15:00:00Z'))
+    const body = (await getWeek(store, ME, NOW)).body as { nights: { kind: string }[] }
+    expect(body.nights.slice(0, 3).every((n) => n.kind === 'recovery')).toBe(true)
+  })
+
+  it('respects pregnancy', async () => {
+    const { store } = await setUp()
+    await putProfile(store, ME, { pregnant: true })
+    const body = (await getWeek(store, ME, NOW)).body as { nights: { kind: string }[]; notes: string[] }
+    expect(body.nights.every((n) => n.kind === 'recovery')).toBe(true)
+    expect(body.notes.join(' ')).toMatch(/pregnan/)
+  })
+})
+
+describe('checks', () => {
+  it('ticks and unticks a step and reports it in the week', async () => {
+    const { store } = await setUp()
+    const shelf = ((await getMe(store, ME)).body as { shelf: { id: string }[] }).shelf
+    const check = { day: '2026-12-09', routine: 'morning', shelfItemId: shelf[0].id }
+    expect((await setCheck(store, ME, { ...check, done: true }, NOW)).status).toBe(200)
+    expect(((await getWeek(store, ME, NOW)).body as { checked: unknown[] }).checked).toHaveLength(1)
+    await setCheck(store, ME, { ...check, done: false }, NOW)
+    expect(((await getWeek(store, ME, NOW)).body as { checked: unknown[] }).checked).toHaveLength(0)
+  })
+
+  it('refuses another user’s item and bad input', async () => {
+    const { store } = await setUp()
+    const shelf = ((await getMe(store, ME)).body as { shelf: { id: string }[] }).shelf
+    expect((await setCheck(store, OTHER, { day: '2026-12-09', routine: 'night', shelfItemId: shelf[0].id, done: true }, NOW)).status).toBe(404)
+    expect((await setCheck(store, ME, { day: '9 Dec', routine: 'night', shelfItemId: shelf[0].id, done: true }, NOW)).status).toBe(400)
+  })
+
+  it('only allows ticks from the last week, and not for retired products', async () => {
+    const { store } = await setUp()
+    const shelf = ((await getMe(store, ME)).body as { shelf: { id: string }[] }).shelf
+    const tick = (day: string) => setCheck(store, ME, { day, routine: 'night', shelfItemId: shelf[0].id, done: true }, NOW)
+    expect((await tick('2026-12-10')).status).toBe(400)
+    expect((await tick('2026-12-02')).status).toBe(400)
+    expect((await tick('2026-12-03')).status).toBe(200)
+    await updateShelf(store, ME, shelf[0].id, { inUse: false })
+    expect((await tick('2026-12-09')).status).toBe(400)
+  })
+})
+
+describe('skin check-ins', () => {
+  it('records the feeling on the user’s local day', async () => {
+    const { store, skin } = await setUp()
+    const res = await addSkinCheckin(store, ME, { feeling: 'tight' }, new Date('2026-12-10T03:00:00Z'))
+    expect(res.status).toBe(201)
+    expect(skin).toEqual([{ userId: ME, day: '2026-12-09', feeling: 'tight' }])
+    expect((await addSkinCheckin(store, ME, { feeling: 'itchy' }, NOW)).status).toBe(400)
+  })
+})
+
+describe('feedback', () => {
+  it('saves notes and one answer per check-in week', async () => {
+    const { store } = fakeStore()
+    expect((await addFeedback(store, ME, { body: 'Love the why cards' })).status).toBe(201)
+    expect((await addFeedback(store, ME, { kind: 'week1', wouldMiss: 'very' })).status).toBe(201)
+    expect((await addFeedback(store, ME, { kind: 'week1', wouldMiss: 'not' })).status).toBe(409)
+  })
+
+  it.each([
+    [{ body: '' }],
+    [{ kind: 'week4' }],
+    [{ kind: 'note', body: 'hi', wouldMiss: 'very' }],
+    [{ kind: 'week2', wouldMiss: 'very' }],
+  ])('rejects %j', async (input) => {
+    const { store } = fakeStore()
+    expect((await addFeedback(store, ME, input)).status).toBe(400)
+  })
+})
+
+describe('helpers', () => {
+  it('reads bearer tokens', () => {
+    expect(bearerToken('Bearer abc.def')).toBe('abc.def')
+    expect(bearerToken('Basic abc')).toBeNull()
+    expect(bearerToken(undefined)).toBeNull()
+  })
+
+  it('finds today in a time zone', () => {
+    expect(todayIn('Asia/Tokyo', new Date('2026-12-09T20:00:00Z'))).toBe('2026-12-10')
+  })
+})

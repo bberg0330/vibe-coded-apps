@@ -1,0 +1,233 @@
+import { planWeek, type ActiveClass, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
+import type { Feeling, FeedbackKind, NewShelfItem, Profile, RisesetStore } from './store.js'
+
+/** What every handler returns; the route file writes it out. */
+export type Result = { status: number; body: unknown }
+
+const ok = (body: unknown): Result => ({ status: 200, body })
+const bad = (error: string): Result => ({ status: 400, body: { error } })
+const notFound = (error: string): Result => ({ status: 404, body: { error } })
+
+const STEPS: Step[] = ['cleanse', 'treat', 'moisturise', 'protect', 'other']
+const ACTIVES: ActiveClass[] = ['retinoid', 'aha', 'bha', 'vitamin_c', 'benzoyl_peroxide']
+const USAGES: Usage[] = ['auto', 'morning', 'night', 'as_needed']
+const SKIN_TYPES = ['dry', 'normal', 'combination', 'oily', 'changes'] as const
+const CONCERNS = ['breakouts', 'texture', 'dark_spots', 'redness', 'dryness', 'oiliness', 'fine_lines', 'pores']
+const FEELINGS: Feeling[] = ['tight', 'red', 'breakout', 'fine']
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+
+export const DEFAULT_PROFILE: Profile = {
+  skinType: null,
+  concerns: [],
+  sensitive: false,
+  pregnant: false,
+  morningReminder: 450,
+  eveningReminder: 1290,
+  themePreference: 'sun',
+  timeZone: 'UTC',
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === 'string' && (list as readonly string[]).includes(v)
+const minute = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1440
+const validTimeZone = (tz: unknown): tz is string => {
+  if (typeof tz !== 'string' || tz.length > 64) return false
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Today's calendar date in a time zone, as YYYY-MM-DD. */
+export function todayIn(timeZone: string, now: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
+  const get = (t: string) => parts.find((p) => p.type === t)!.value
+  return `${get('year')}-${get('month')}-${get('day')}`
+}
+
+/** A YYYY-MM-DD string as a local-calendar Date, the form the engine expects. */
+const localDate = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+const isoDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const addDays = (day: string, n: number) => {
+  const d = localDate(day)
+  return isoDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n))
+}
+
+/** `GET /api/me`: profile (or defaults) and shelf. */
+export async function getMe(store: RisesetStore, userId: string): Promise<Result> {
+  const [profile, shelf] = await Promise.all([store.getProfile(userId), store.listShelf(userId)])
+  return ok({ profile: profile ?? DEFAULT_PROFILE, onboarded: profile !== null, shelf })
+}
+
+/** `PUT /api/me`: validates and saves quiz answers and settings. */
+export async function putProfile(store: RisesetStore, userId: string, input: unknown): Promise<Result> {
+  if (!isObject(input)) return bad('Send the profile as a JSON object.')
+  const p: Partial<Profile> = {}
+  if ('skinType' in input) {
+    if (input.skinType !== null && !oneOf(SKIN_TYPES, input.skinType)) return bad('Unknown skin type.')
+    p.skinType = input.skinType as Profile['skinType']
+  }
+  if ('concerns' in input) {
+    if (!Array.isArray(input.concerns) || !input.concerns.every((c) => oneOf(CONCERNS, c))) return bad('Unknown concern.')
+    p.concerns = [...new Set(input.concerns as string[])]
+  }
+  for (const key of ['sensitive', 'pregnant'] as const) {
+    if (key in input) {
+      if (typeof input[key] !== 'boolean') return bad(`${key} must be true or false.`)
+      p[key] = input[key] as boolean
+    }
+  }
+  for (const key of ['morningReminder', 'eveningReminder'] as const) {
+    if (key in input) {
+      if (!minute(input[key])) return bad(`${key} must be minutes after midnight (0–1439).`)
+      p[key] = input[key] as number
+    }
+  }
+  if ('themePreference' in input) {
+    if (!oneOf(['sun', 'morning', 'night'] as const, input.themePreference)) return bad('Unknown theme.')
+    p.themePreference = input.themePreference
+  }
+  if ('timeZone' in input) {
+    if (!validTimeZone(input.timeZone)) return bad('Unknown time zone.')
+    p.timeZone = input.timeZone
+  }
+  if (!Object.keys(p).length) return bad('Nothing to change.')
+  return ok({ profile: await store.updateProfile(userId, p) })
+}
+
+/** `GET /api/products?q=`: catalogue search, at least 2 characters. */
+export async function searchProducts(store: RisesetStore, q: unknown): Promise<Result> {
+  const query = typeof q === 'string' ? q.trim().slice(0, 80) : ''
+  if (query.length < 2) return ok({ products: [] })
+  return ok({ products: await store.searchProducts(query, 20) })
+}
+
+/** `POST /api/shelf`: add a catalogue product or a product by name. */
+export async function addToShelf(store: RisesetStore, userId: string, input: unknown): Promise<Result> {
+  if (!isObject(input)) return bad('Send the product as a JSON object.')
+  if ('usage' in input && !oneOf(USAGES, input.usage)) return bad('Unknown usage.')
+  let item: NewShelfItem & { usage: Usage }
+  if (typeof input.productId === 'string') {
+    const product = await store.getProduct(input.productId)
+    if (!product) return notFound('That product isn’t in the catalogue.')
+    item = { productId: product.id, usage: (input.usage as Usage) ?? product.defaultUsage }
+  } else if (isObject(input.custom)) {
+    const c = input.custom
+    const name = typeof c.name === 'string' ? c.name.trim() : ''
+    if (!name || name.length > 120) return bad('Give the product a name (up to 120 characters).')
+    if (!oneOf(STEPS, c.step)) return bad('Say which step it is: cleanse, treat, moisturise, protect or other.')
+    const activeClass = c.activeClass ?? null
+    if (activeClass !== null && !oneOf(ACTIVES, activeClass)) return bad('Unknown active ingredient type.')
+    const brand = typeof c.brand === 'string' && c.brand.trim() ? c.brand.trim().slice(0, 80) : undefined
+    item = { custom: { name, brand, step: c.step, activeClass }, usage: (input.usage as Usage) ?? 'auto' }
+  } else {
+    return bad('Send either productId or custom.')
+  }
+  return { status: 201, body: { item: await store.addShelfItem(userId, item) } }
+}
+
+/** `PATCH /api/shelf?id=`: change usage, or retire / restore an item. */
+export async function updateShelf(store: RisesetStore, userId: string, itemId: unknown, input: unknown): Promise<Result> {
+  if (typeof itemId !== 'string' || !itemId) return bad('Missing item id.')
+  if (!isObject(input)) return bad('Send the changes as a JSON object.')
+  const patch: { usage?: Usage; inUse?: boolean } = {}
+  if ('usage' in input) {
+    if (!oneOf(USAGES, input.usage)) return bad('Unknown usage.')
+    patch.usage = input.usage
+  }
+  if ('inUse' in input) {
+    if (typeof input.inUse !== 'boolean') return bad('inUse must be true or false.')
+    patch.inUse = input.inUse
+  }
+  if (!Object.keys(patch).length) return bad('Nothing to change.')
+  const item = await store.updateShelfItem(userId, itemId, patch)
+  return item ? ok({ item }) : notFound('That item isn’t on your shelf.')
+}
+
+/**
+ * `GET /api/week`: this week's plan from Monday in the user's time zone,
+ * plus today's ticked steps.
+ */
+export async function getWeek(store: RisesetStore, userId: string, now: Date): Promise<Result> {
+  const [profile, shelf] = await Promise.all([store.getProfile(userId), store.listShelf(userId)])
+  const p = profile ?? DEFAULT_PROFILE
+  const today = todayIn(p.timeZone, now)
+  const weekday = (localDate(today).getDay() + 6) % 7
+  const weekStart = addDays(today, -weekday)
+  const [checkins, checks] = await Promise.all([
+    store.recentSkinCheckins(userId, addDays(weekStart, -2)),
+    store.stepChecksOn(userId, today),
+  ])
+  const items: ShelfItem[] = shelf.map((s) => ({
+    id: s.id,
+    name: s.brand ? `${s.brand} ${s.name}` : s.name,
+    step: s.step,
+    activeClass: s.activeClass,
+    usage: s.usage,
+    inUse: s.inUse,
+  }))
+  const plan = planWeek({
+    profile: { pregnant: p.pregnant },
+    shelf: items,
+    weekStart: localDate(weekStart),
+    skinCheckins: checkins.map((c) => ({ day: localDate(c.day), feeling: c.feeling })),
+  })
+  return ok({
+    today,
+    weekStart,
+    morning: plan.morning,
+    nights: plan.nights.map((n) => ({ ...n, date: isoDay(n.date) })),
+    notes: plan.notes,
+    checked: checks,
+  })
+}
+
+/** `POST /api/checks`: tick or untick a step for a day. */
+export async function setCheck(store: RisesetStore, userId: string, input: unknown, now: Date): Promise<Result> {
+  if (!isObject(input)) return bad('Send the check as a JSON object.')
+  const { day, routine, shelfItemId, done } = input
+  if (typeof day !== 'string' || !DATE.test(day)) return bad('day must be YYYY-MM-DD.')
+  if (routine !== 'morning' && routine !== 'night') return bad('routine must be morning or night.')
+  if (typeof shelfItemId !== 'string' || !shelfItemId) return bad('Missing shelfItemId.')
+  if (typeof done !== 'boolean') return bad('done must be true or false.')
+  const [profile, shelf] = await Promise.all([store.getProfile(userId), store.listShelf(userId)])
+  const today = todayIn((profile ?? DEFAULT_PROFILE).timeZone, now)
+  if (day > today || day < addDays(today, -6)) return bad('You can only tick steps from the last week.')
+  const item = shelf.find((s) => s.id === shelfItemId)
+  if (!item) return notFound('That item isn’t on your shelf.')
+  if (!item.inUse && done) return bad('That product is retired. Put it back in use first.')
+  await store.setStepCheck(userId, { day, routine, shelfItemId, done })
+  return ok({ day, routine, shelfItemId, done })
+}
+
+/** `POST /api/skin`: record how skin feels today; the week plan adapts. */
+export async function addSkinCheckin(store: RisesetStore, userId: string, input: unknown, now: Date): Promise<Result> {
+  if (!isObject(input) || !oneOf(FEELINGS, input.feeling)) return bad('feeling must be tight, red, breakout or fine.')
+  const profile = (await store.getProfile(userId)) ?? DEFAULT_PROFILE
+  const day = todayIn(profile.timeZone, now)
+  await store.addSkinCheckin(userId, day, input.feeling)
+  return { status: 201, body: { day, feeling: input.feeling } }
+}
+
+/** `POST /api/feedback`: a free note, or the week 1 / week 4 check-in. */
+export async function addFeedback(store: RisesetStore, userId: string, input: unknown): Promise<Result> {
+  if (!isObject(input)) return bad('Send feedback as a JSON object.')
+  const kind = input.kind ?? 'note'
+  if (!oneOf(['note', 'week1', 'week4'] as const, kind)) return bad('Unknown feedback kind.')
+  const body = typeof input.body === 'string' ? input.body.trim().slice(0, 4000) : ''
+  const wouldMiss = input.wouldMiss ?? null
+  if (kind === 'note') {
+    if (!body) return bad('Write a note first.')
+    if (wouldMiss !== null) return bad('wouldMiss is only for check-ins.')
+  } else if (!oneOf(['very', 'somewhat', 'not'] as const, wouldMiss)) {
+    return bad('Answer "Would you miss Riseset?" with very, somewhat or not.')
+  }
+  const saved = await store.addFeedback(userId, kind as FeedbackKind, body, wouldMiss as 'very' | 'somewhat' | 'not' | null)
+  return saved === 'duplicate' ? { status: 409, body: { error: 'You’ve already answered this check-in.' } } : { status: 201, body: { saved: true } }
+}

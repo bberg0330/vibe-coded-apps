@@ -1,0 +1,72 @@
+import { DEFAULT_PROFILE } from './handlers.js'
+import type { Feeling, FeedbackKind, Product, Profile, RisesetStore, ShelfRow } from './store.js'
+
+/** In-memory RisesetStore for tests. Keeps rows per user, like the real tables. */
+export function fakeStore(products: Product[] = []) {
+  const profiles = new Map<string, Profile>()
+  const shelves = new Map<string, ShelfRow[]>()
+  const skin: { userId: string; day: string; feeling: Feeling }[] = []
+  const checks = new Set<string>()
+  const feedback: { userId: string; kind: FeedbackKind; body: string; wouldMiss: string | null }[] = []
+  let nextId = 1
+
+  const store: RisesetStore = {
+    async getProfile(userId) {
+      return profiles.get(userId) ?? null
+    },
+    async updateProfile(userId, patch) {
+      const next = { ...(profiles.get(userId) ?? DEFAULT_PROFILE), ...patch }
+      profiles.set(userId, next)
+      return { ...next }
+    },
+    async searchProducts(query, limit) {
+      const q = query.toLowerCase()
+      return products.filter((p) => `${p.brand} ${p.name}`.toLowerCase().includes(q)).slice(0, limit)
+    },
+    async getProduct(id) {
+      return products.find((p) => p.id === id) ?? null
+    },
+    async listShelf(userId) {
+      return [...(shelves.get(userId) ?? [])]
+    },
+    async addShelfItem(userId, item) {
+      const product = 'productId' in item ? products.find((p) => p.id === item.productId)! : null
+      const row: ShelfRow = product
+        ? { id: `item-${nextId++}`, productId: product.id, brand: product.brand, name: product.name, step: product.step, activeClass: product.activeClass, usage: item.usage, inUse: true }
+        : 'custom' in item
+          ? { id: `item-${nextId++}`, productId: null, brand: item.custom.brand ?? null, name: item.custom.name, step: item.custom.step, activeClass: item.custom.activeClass, usage: item.usage, inUse: true }
+          : (() => { throw new Error('bad item') })()
+      shelves.set(userId, [...(shelves.get(userId) ?? []), row])
+      return row
+    },
+    async updateShelfItem(userId, itemId, patch) {
+      const row = shelves.get(userId)?.find((r) => r.id === itemId)
+      if (!row) return null
+      Object.assign(row, patch)
+      return { ...row }
+    },
+    async recentSkinCheckins(userId, since) {
+      return skin.filter((s) => s.userId === userId && s.day >= since).map(({ day, feeling }) => ({ day, feeling }))
+    },
+    async addSkinCheckin(userId, day, feeling) {
+      skin.push({ userId, day, feeling })
+    },
+    async setStepCheck(userId, { day, routine, shelfItemId, done }) {
+      const key = [userId, day, routine, shelfItemId].join('|')
+      if (done) checks.add(key)
+      else checks.delete(key)
+    },
+    async stepChecksOn(userId, day) {
+      return [...checks]
+        .map((k) => k.split('|'))
+        .filter(([u, d]) => u === userId && d === day)
+        .map(([, , routine, shelfItemId]) => ({ routine: routine as 'morning' | 'night', shelfItemId }))
+    },
+    async addFeedback(userId, kind, body, wouldMiss) {
+      if (kind !== 'note' && feedback.some((f) => f.userId === userId && f.kind === kind)) return 'duplicate'
+      feedback.push({ userId, kind, body, wouldMiss })
+      return 'saved'
+    },
+  }
+  return { store, feedback, skin }
+}

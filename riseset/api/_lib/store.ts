@@ -1,0 +1,63 @@
+import type { ActiveClass, Step, Usage } from '../../src/engine/week.js'
+
+/** A user's saved quiz answers and settings. */
+export type Profile = {
+  skinType: 'dry' | 'normal' | 'combination' | 'oily' | 'changes' | null
+  concerns: string[]
+  sensitive: boolean
+  pregnant: boolean
+  morningReminder: number
+  eveningReminder: number
+  themePreference: 'sun' | 'morning' | 'night'
+  timeZone: string
+}
+
+export type Product = {
+  id: string
+  brand: string
+  name: string
+  step: Step
+  activeClass: ActiveClass | null
+  keyIngredients: string[]
+  defaultUsage: Usage
+}
+
+/** A shelf row joined with its catalogue product, if any. */
+export type ShelfRow = {
+  id: string
+  productId: string | null
+  brand: string | null
+  name: string
+  step: Step
+  activeClass: ActiveClass | null
+  usage: Usage
+  inUse: boolean
+}
+
+export type NewShelfItem =
+  | { productId: string; usage?: Usage }
+  | { custom: { name: string; brand?: string; step: Step; activeClass: ActiveClass | null }; usage?: Usage }
+
+export type Feeling = 'tight' | 'red' | 'breakout' | 'fine'
+export type FeedbackKind = 'note' | 'week1' | 'week4'
+
+/**
+ * Everything the API reads and writes. Every method takes the signed-in
+ * user's id and only ever touches that user's rows.
+ */
+export interface RisesetStore {
+  getProfile(userId: string): Promise<Profile | null>
+  /** Writes only the given fields in one statement (creating the row with defaults if needed); returns the full profile. */
+  updateProfile(userId: string, patch: Partial<Profile>): Promise<Profile>
+  searchProducts(query: string, limit: number): Promise<Product[]>
+  getProduct(productId: string): Promise<Product | null>
+  listShelf(userId: string): Promise<ShelfRow[]>
+  addShelfItem(userId: string, item: NewShelfItem & { usage: Usage }): Promise<ShelfRow>
+  updateShelfItem(userId: string, itemId: string, patch: { usage?: Usage; inUse?: boolean }): Promise<ShelfRow | null>
+  /** Skin check-ins on or after `since` (YYYY-MM-DD). */
+  recentSkinCheckins(userId: string, since: string): Promise<{ day: string; feeling: Feeling }[]>
+  addSkinCheckin(userId: string, day: string, feeling: Feeling): Promise<void>
+  setStepCheck(userId: string, check: { day: string; routine: 'morning' | 'night'; shelfItemId: string; done: boolean }): Promise<void>
+  stepChecksOn(userId: string, day: string): Promise<{ routine: 'morning' | 'night'; shelfItemId: string }[]>
+  addFeedback(userId: string, kind: FeedbackKind, body: string, wouldMiss: 'very' | 'somewhat' | 'not' | null): Promise<'saved' | 'duplicate'>
+}

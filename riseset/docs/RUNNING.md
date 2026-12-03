@@ -10,6 +10,8 @@ npm test
 npm run build
 ```
 
+`npm run dev` serves the app only. To try the API locally, run `vercel dev` from `riseset/` (after `vercel link` to the `riseset` project and `vercel env pull`), which serves `api/` with the same handlers as production. Riseset has no Vite API plugin yet; the handlers are covered by tests against `api/_lib/fakeStore.ts`.
+
 ## Hosting
 
 - **Vercel:** project `riseset` (team daisy-grove-products), root directory `riseset/`, framework Vite. It only builds when files under `riseset/` change.
@@ -30,4 +32,25 @@ All are applied to the Riseset project.
 
 ## Environment variables
 
-None are read yet. The API PR will add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (sensitive) to the `riseset` Vercel project.
+Set on the `riseset` Vercel project (all environments):
+
+| Variable | Read by | Notes |
+|---|---|---|
+| `SUPABASE_URL` | `api/_lib/supabaseStore.ts` | Project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | `api/_lib/supabaseStore.ts` | **Sensitive.** Add it in Vercel → Settings → Environment Variables. Without it every API route answers 503. |
+| `VITE_SUPABASE_URL` | browser sign-in (next PR) | Project URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | browser sign-in (next PR) | Publishable key; safe in the browser because RLS blocks direct table access |
+
+## API
+
+Every route needs `Authorization: Bearer <Supabase access token>` and answers JSON. Logic lives in `api/_lib/handlers.ts`, tested against `api/_lib/fakeStore.ts`.
+
+| Route | Does |
+|---|---|
+| `GET /api/me` / `PUT /api/me` | Profile (quiz answers, reminders, theme, time zone) and shelf |
+| `GET /api/products?q=` | Search the catalogue |
+| `POST /api/shelf` / `PATCH /api/shelf?id=` | Add a product (catalogue or by name); change usage or retire it |
+| `GET /api/week` | This week's plan from Monday in the user's time zone, plus today's ticks |
+| `POST /api/checks` | Tick or untick a routine step |
+| `POST /api/skin` | "How does your skin feel?"; red or tight pauses actives |
+| `POST /api/feedback` | Tester notes and the week 1 / week 4 check-ins |
