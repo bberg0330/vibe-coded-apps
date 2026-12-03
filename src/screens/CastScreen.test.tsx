@@ -35,6 +35,17 @@ beforeEach(() => {
 })
 
 describe('CastScreen', () => {
+  it('looks up the synopsis when the opener had none (e.g. a watchlist film)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+      ok: true, status: 200,
+      json: async () => (/\/movie\/9999(\?|$)/.test(String(url))
+        ? { id: 9999, title: 'The Life Aquatic', overview: 'An oceanographer seeks revenge on a shark.' }
+        : { cast: castB }),
+    })))
+    render(<CastScreen movie={movieB} onOpenActor={vi.fn()} onToggleWatched={vi.fn()} watchedCount={0} />)
+    expect(await screen.findByText('An oceanographer seeks revenge on a shark.')).toBeInTheDocument()
+  })
+
   it('shows the movie title', async () => {
     render(<CastScreen movie={movie} onOpenActor={vi.fn()} onToggleWatched={vi.fn()} watchedCount={0} />)
     expect(await screen.findByText('Rushmore')).toBeInTheDocument()

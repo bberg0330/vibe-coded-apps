@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getMovieCredits, getWatchProviders } from '../api/tmdb'
+import { getMovieCredits, getMovieDetails, getWatchProviders } from '../api/tmdb'
 import { getRottenTomatoesScores } from '../api/omdb'
 import { MovieCard } from '../components/MovieCard'
 import { PersonCard } from '../components/PersonCard'
@@ -47,6 +47,15 @@ export function CastScreen({
         popcornmeter: scores.audience ?? m.popcornmeter,
       }))
     })
+    // The synopsis: a film opened from the watchlist, History or Rewind arrives
+    // without one, so the screen looks it up itself.
+    if (!movie.overview) {
+      getMovieDetails(movie.tmdbId).then((details) => {
+        if (!cancelled && details.overview) setDisplayMovie((m) => ({ ...m, overview: details.overview }))
+      }).catch(() => {
+        // No synopsis is a fine fallback.
+      })
+    }
     // Where it can be watched: a film opened from a recommendation or search
     // arrives without this, so the screen looks it up itself.
     getWatchProviders(movie.tmdbId).then((availability) => {
