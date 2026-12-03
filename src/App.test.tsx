@@ -323,31 +323,7 @@ describe('App - profile gate', () => {
     }
   })
 
-  it('keeps Continue disabled, and does nothing on click, until a profile is picked', async () => {
-    render(<App />)
-    await screen.findByText(/who's watching\?/i)
-
-    const continueButton = screen.getByRole('button', { name: /continue/i })
-    expect(continueButton).toBeDisabled()
-
-    await userEvent.click(continueButton)
-    expect(screen.getByText(/who's watching\?/i)).toBeInTheDocument()
-    expect(getActiveProfileId()).toBeNull()
-  })
-
-  it('highlights the tapped profile without committing it until Continue is pressed', async () => {
-    render(<App />)
-    await screen.findByText(/who's watching\?/i)
-
-    const laura = screen.getByRole('radio', { name: PROFILES[0].name })
-    await userEvent.click(laura)
-
-    expect(laura).toHaveAttribute('aria-checked', 'true')
-    // Still gated — tapping a name only stages the choice.
-    expect(screen.getByText(/who's watching\?/i)).toBeInTheDocument()
-    expect(getActiveProfileId()).toBeNull()
-  })
-
+  // Continue staying disabled and taps only staging a choice are covered in ProfileGate.test.tsx.
   it('commits the picked profile and reveals the homepage on Continue', async () => {
     render(<App />)
     await screen.findByText(/who's watching\?/i)
