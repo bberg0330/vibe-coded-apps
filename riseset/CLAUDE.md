@@ -1,0 +1,29 @@
+# Riseset
+
+A skincare routine web app (installable PWA): a personalised morning and night routine, planned across the week from the products the user already owns. This folder is its own app. The repo-root `CLAUDE.md` describes Movie Night; its process rules (branch names, grill first, design first, code review, auto-merge) apply here too, but its Figma file, components and env vars do not.
+
+## Stack
+
+Vite + React + TypeScript, Supabase (its own project, not Movie Night's) and Vercel (its own project with root directory `riseset/`). Run `npm install`, `npm test` and `npm run build` from this folder. Coding standards: the repo-root `docs/CODING_STANDARDS.md` applies, reading its `src/` rules as `riseset/src/`.
+
+## Figma
+
+File `r7gFeqlE88lsoNVUmoorF0` (Skincare Routine — App Design, Framebridge workspace):
+
+- `01 Foundations`: Color collection with **Morning** and **Night** modes, Layout variables, text styles (SF Pro for UI, Bricolage Grotesque for Large Title and the wordmark), and the **Motion** board.
+- `02 Components`: Button, Day Chip, Routine Step, Why Card, Quiz Option, Night Row, Product Row, Tab Bar, Logo Mark, Wordmark.
+- `03 Screens`: every v1 screen and the clickable prototype (flows: Onboarding, Daily use, Add a product).
+
+The CSS tokens in `src/styles.css` mirror the Figma variables by name (`accent/soft` becomes `--accent-soft`). When a token changes in Figma, change it here in the same PR. Follow the repo-root "Figma sync" and "Code Connect" rules against this file.
+
+## Product rules
+
+- **Modes:** Night runs from 2 hours before the user's evening reminder until 3 hours before their morning reminder, so a late bedtime still shows the night routine (`src/lib/mode.ts`). Mode sets `<html data-mode>`; never hard-code light or dark colours.
+- **Safety:** the routine engine is conservative. At most 2 active nights to start; never two actives on one night; a recovery night after each active night; pregnancy flag blocks retinoids; irritation check-ins swap active nights for recovery. Any change to these rules needs the user's sign-off.
+- **Claims:** describe routines cosmetically ("for oily skin"), never as treatment. Don't show "Reviewed by a dermatologist" until an advisor has actually reviewed the content.
+- **Motion:** follow the Motion board. No animation on tab switches or reading content; respect `prefers-reduced-motion`.
+- **Voice:** the friend who knows skin. Plain, warm, no guilt, no hype.
+
+## v1 scope
+
+Friends-and-family test (15–30 people). In scope: onboarding quiz → results → first week, Today (Morning/Night) with Why sheet, Week + Adjust, Shelf + add by search/name, Learn (~8 articles), missed-night note, web-push reminders after Add to Home Screen, Send feedback. Out of scope until v2: barcode scanner, duplicate-product flow, affiliate links, landing page.
