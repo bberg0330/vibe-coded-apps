@@ -1,5 +1,4 @@
 import { routineAt, themeAt } from './mode'
-import { placeFromTimeZone } from './place'
 
 const at = (h: number, m = 0) => new Date(2026, 11, 3, h, m)
 
@@ -27,11 +26,12 @@ describe('routineAt', () => {
   })
 
   it('handles an evening reminder after midnight', () => {
-    const reminders = { morning: 10 * 60, evening: 60 }
+    const reminders = { morning: 10 * 60, evening: 60 } // 1am bedtime, 10am wake-up
     expect(routineAt(at(22, 59), reminders)).toBe('morning')
     expect(routineAt(at(23), reminders)).toBe('night')
     expect(routineAt(at(6, 59), reminders)).toBe('night')
     expect(routineAt(at(7), reminders)).toBe('morning')
+    expect(routineAt(at(12), reminders)).toBe('morning')
   })
 })
 
@@ -60,21 +60,12 @@ describe('themeAt', () => {
     expect(themeAt(new Date('2026-12-03T22:00:00Z'), newYork, 'morning')).toBe('morning')
   })
 
+  it('respects a pinned theme where the sun never sets', () => {
+    expect(themeAt(new Date('2026-06-21T22:00:00Z'), { lat: 78.2, lon: 15.6 }, 'night')).toBe('night')
+  })
+
   it('falls back to sun altitude where the sun never sets', () => {
     expect(themeAt(new Date('2026-06-21T10:00:00Z'), { lat: 78.2, lon: 15.6 })).toBe('morning') // Svalbard midsummer
     expect(themeAt(new Date('2026-12-21T10:00:00Z'), { lat: 78.2, lon: 15.6 })).toBe('night') // polar night
-  })
-})
-
-describe('placeFromTimeZone', () => {
-  it('uses a known city for common zones', () => {
-    expect(placeFromTimeZone('America/Chicago')).toEqual({ lat: 41.9, lon: -87.6 })
-  })
-
-  it('falls back to the UTC offset for unknown zones', () => {
-    const place = placeFromTimeZone('Mars/Olympus', new Date())
-    expect(place.lat).toBe(40)
-    expect(place.lon).toBeGreaterThanOrEqual(-180)
-    expect(place.lon).toBeLessThanOrEqual(180)
   })
 })

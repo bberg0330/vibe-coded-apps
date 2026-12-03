@@ -1,7 +1,12 @@
 import SunCalc from 'suncalc'
+import type { Place } from './place'
 
-/** Morning ("rise") or Night ("set"). Used both for the look (theme) and for which routine Today shows. */
+/** Morning ("rise") or Night ("set"). */
 export type Mode = 'morning' | 'night'
+/** Which colours the app shows; follows the sun. */
+export type Theme = Mode
+/** Which routine Today shows; follows the reminders. */
+export type Routine = Mode
 
 /** A time of day, as minutes after midnight (e.g. 21:30 is 1290). */
 export type MinuteOfDay = number
@@ -25,7 +30,7 @@ const wrap = (m: number) => ((m % DAY) + DAY) % DAY
  * reminder until 3 hours before the morning reminder, morning otherwise.
  * Handles windows that cross midnight in either direction.
  */
-export function routineAt(now: Date, reminders: Reminders = DEFAULT_REMINDERS): Mode {
+export function routineAt(now: Date, reminders: Reminders = DEFAULT_REMINDERS): Routine {
   const minutes = now.getHours() * 60 + now.getMinutes()
   const nightStart = wrap(reminders.evening - NIGHT_LEAD_MINUTES)
   const morningStart = wrap(reminders.morning - MORNING_LEAD_MINUTES)
@@ -36,9 +41,6 @@ export function routineAt(now: Date, reminders: Reminders = DEFAULT_REMINDERS): 
   return inNight ? 'night' : 'morning'
 }
 
-/** Where the user roughly is; only used to time sunrise and sunset. */
-export type Place = { lat: number; lon: number }
-
 /** The user's theme choice in Settings. */
 export type ThemePreference = 'sun' | 'morning' | 'night'
 
@@ -47,7 +49,7 @@ export type ThemePreference = 'sun' | 'morning' | 'night'
  * colours otherwise, unless the user pinned one. Near the poles, where the
  * sun may not rise or set, it falls back to the sun's altitude.
  */
-export function themeAt(now: Date, place: Place, preference: ThemePreference = 'sun'): Mode {
+export function themeAt(now: Date, place: Place, preference: ThemePreference = 'sun'): Theme {
   if (preference !== 'sun') return preference
   const { sunrise, sunset } = SunCalc.getTimes(now, place.lat, place.lon)
   if (Number.isNaN(sunrise.getTime()) || Number.isNaN(sunset.getTime())) {
