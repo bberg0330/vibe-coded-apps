@@ -1,0 +1,10 @@
+{
+  "name": "Riseset",
+  "short_name": "Riseset",
+  "description": "Your skin, on a schedule. Morning and night routines, planned for you.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F3F6F8",
+  "theme_color": "#F3F6F8",
+  "icons": []
+}

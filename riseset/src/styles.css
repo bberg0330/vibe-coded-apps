@@ -1,0 +1,119 @@
+/* Riseset tokens, mirrored from the Figma "Color" collection (Morning / Night modes),
+   "Layout" variables and text styles. The app sets data-mode on <html>. */
+:root,
+:root[data-mode='morning'] {
+  --bg-base: #f3f6f8;
+  --bg-surface: #ffffff;
+  --bg-sunken: #e6edf1;
+  --label-primary: #14212b;
+  --label-secondary: #4e5d68;
+  --label-on-accent: #ffffff;
+  --accent: #1f5e7a;
+  --accent-soft: #dcebf2;
+  --active: #8a5300;
+  --active-soft: #fcebc8;
+  --recover: #2f6b5a;
+  --warn: #8c3b2e;
+  --warn-soft: #f8e3de;
+  --separator: #d3dde3;
+  --control-outline: #758592;
+  color-scheme: light;
+}
+
+:root[data-mode='night'] {
+  --bg-base: #12142b;
+  --bg-surface: #1c1f3b;
+  --bg-sunken: #171a33;
+  --label-primary: #ecebf7;
+  --label-secondary: #a9a8c6;
+  --label-on-accent: #12142b;
+  --accent: #9db7ff;
+  --accent-soft: #272d52;
+  --active: #f2b266;
+  --active-soft: #3a3122;
+  --recover: #7fd1b5;
+  --warn: #f29a86;
+  --warn-soft: #3a2526;
+  --separator: #2e3256;
+  --control-outline: #6e7096;
+  color-scheme: dark;
+}
+
+:root {
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque', var(--font-ui);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --separator: var(--label-secondary);
+    --control-outline: var(--label-secondary);
+  }
+}
+
+html {
+  transition: background-color 400ms var(--ease-in-out), color 400ms var(--ease-in-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    transition-duration: 200ms;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg-base);
+  color: var(--label-primary);
+  font: 17px/22px var(--font-ui);
+  letter-spacing: -0.43px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.large-title {
+  font: 600 34px/38px var(--font-display);
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.subheadline {
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--label-secondary);
+}
+
+.app {
+  max-width: 430px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 800 32px/1 var(--font-display);
+  letter-spacing: -0.045em;
+}
+
+.wordmark svg {
+  flex: none;
+}
