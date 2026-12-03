@@ -18,7 +18,7 @@ The CSS tokens in `src/styles.css` mirror the Figma variables by name (`accent/s
 
 ## Product rules
 
-- **Modes:** Night runs from 2 hours before the user's evening reminder until 3 hours before their morning reminder, so a late bedtime still shows the night routine (`src/lib/mode.ts`). Mode sets `<html data-mode>`; never hard-code light or dark colours.
+- **Modes:** two separate clocks in `src/lib/mode.ts`. The **theme** (Morning/Night colours) follows the sun: sunrise to sunset is Morning, estimated from the device time zone with no location permission (`src/lib/place.ts`); a Settings choice (Follow the sun / Always Morning / Always Night) is planned for the Settings screen; `useMode(preference)` already accepts it. The **routine** Today shows follows the reminders: night from 2 hours before the evening reminder until 3 hours before the morning reminder. The theme sets `<html data-mode>`; never hard-code light or dark colours.
 - **Safety:** the routine engine is conservative. At most 2 active nights to start; never two actives on one night; a recovery night after each active night; pregnancy flag blocks retinoids; irritation check-ins swap active nights for recovery. Any change to these rules needs the user's sign-off.
 - **Claims:** describe routines cosmetically ("for oily skin"), never as treatment. Don't show "Reviewed by a dermatologist" until an advisor has actually reviewed the content.
 - **Motion:** follow the Motion board. No animation on tab switches or reading content; respect `prefers-reduced-motion`.
