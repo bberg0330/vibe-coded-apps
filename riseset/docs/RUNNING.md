@@ -22,7 +22,11 @@ Every table has RLS on and **no policies**: only the server (service role) reads
 1. `supabase/migrations/20261203000000_create_core_tables.sql`: profiles, products, shelf_items, schedule_nights, step_checks, skin_checkins, feedback, push_subscriptions.
 2. `supabase/migrations/20261203010000_index_foreign_keys.sql`: foreign-key indexes.
 
-Both are applied to the Riseset project.
+3. `supabase/migrations/20261203020000_tighten_constraints.sql`: keep check history, same-user foreign keys, required check-in answers.
+4. `supabase/migrations/20261203025000_product_default_usage.sql`: `products.default_usage`.
+5. `supabase/migrations/20261203030000_seed_products.sql`: the 307-product catalogue, generated from `supabase/seed/products.csv`.
+
+All are applied to the Riseset project.
 
 ## Environment variables
 

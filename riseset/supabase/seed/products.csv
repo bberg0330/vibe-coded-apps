@@ -1,0 +1,308 @@
+brand,name,step,active_class,key_ingredients,k_beauty,default_usage
+CeraVe,Hydrating Facial Cleanser,cleanse,,ceramides;hyaluronic acid,false,auto
+CeraVe,Foaming Facial Cleanser,cleanse,,ceramides;niacinamide,false,auto
+CeraVe,Acne Foaming Cream Cleanser,cleanse,benzoyl_peroxide,benzoyl peroxide 4%;hyaluronic acid,false,auto
+CeraVe,Renewing SA Cleanser,cleanse,bha,salicylic acid;ceramides,false,auto
+CeraVe,Hydrating Cream-to-Foam Cleanser,cleanse,,ceramides;hyaluronic acid,false,auto
+CeraVe,Moisturizing Cream,moisturise,,ceramides;hyaluronic acid,false,auto
+CeraVe,Daily Moisturizing Lotion,moisturise,,ceramides;hyaluronic acid,false,auto
+CeraVe,PM Facial Moisturizing Lotion,moisturise,,niacinamide;ceramides,false,auto
+CeraVe,AM Facial Moisturizing Lotion SPF 30,protect,,ceramides;niacinamide;zinc oxide,false,auto
+CeraVe,Skin Renewing Night Cream,moisturise,,ceramides;peptides,false,auto
+CeraVe,Resurfacing Retinol Serum,treat,retinoid,retinol;niacinamide,false,auto
+CeraVe,Skin Renewing Retinol Serum,treat,retinoid,retinol;ceramides,false,auto
+CeraVe,Hydrating Hyaluronic Acid Serum,treat,,hyaluronic acid;ceramides,false,auto
+CeraVe,Skin Renewing Vitamin C Serum,treat,vitamin_c,ascorbic acid 10%;ceramides,false,auto
+CeraVe,Hydrating Mineral Sunscreen SPF 30,protect,,zinc oxide;titanium dioxide,false,auto
+CeraVe,Eye Repair Cream,other,,ceramides;niacinamide,false,auto
+La Roche-Posay,Toleriane Hydrating Gentle Cleanser,cleanse,,ceramides;niacinamide,false,auto
+La Roche-Posay,Toleriane Purifying Foaming Cleanser,cleanse,,niacinamide;ceramides,false,auto
+La Roche-Posay,Effaclar Medicated Gel Cleanser,cleanse,bha,salicylic acid 2%,false,auto
+La Roche-Posay,Effaclar Duo Acne Spot Treatment,treat,benzoyl_peroxide,benzoyl peroxide 5.5%,false,auto
+La Roche-Posay,Effaclar Adapalene Gel 0.1%,treat,retinoid,adapalene 0.1%,false,auto
+La Roche-Posay,Toleriane Double Repair Face Moisturizer,moisturise,,ceramides;niacinamide,false,auto
+La Roche-Posay,Toleriane Double Repair Face Moisturizer UV SPF 30,protect,,ceramides;niacinamide,false,auto
+La Roche-Posay,Cicaplast Baume B5,moisturise,,panthenol;madecassoside,false,auto
+La Roche-Posay,Anthelios Melt-in Milk Sunscreen SPF 60,protect,,avobenzone;homosalate,false,auto
+La Roche-Posay,Anthelios UV Correct SPF 70,protect,,niacinamide,false,auto
+La Roche-Posay,Anthelios Mineral Tinted Sunscreen SPF 50,protect,,titanium dioxide,false,auto
+La Roche-Posay,Retinol B3 Serum,treat,retinoid,retinol;niacinamide,false,auto
+La Roche-Posay,Pure Vitamin C10 Serum,treat,vitamin_c,ascorbic acid 10%;salicylic acid,false,auto
+La Roche-Posay,Hyalu B5 Serum,treat,,hyaluronic acid;panthenol,false,auto
+La Roche-Posay,Lipikar Balm AP+,moisturise,,niacinamide;shea butter,false,auto
+La Roche-Posay,Effaclar Mat Oil-Free Moisturizer,moisturise,,sebulyse;perlite,false,auto
+Vanicream,Gentle Facial Cleanser,cleanse,,glycerin,false,auto
+Vanicream,Daily Facial Moisturizer,moisturise,,ceramides;squalane,false,auto
+Vanicream,Moisturizing Cream,moisturise,,petrolatum;glycerin,false,auto
+Vanicream,Facial Moisturizer with Sunscreen SPF 30,protect,,zinc oxide,false,auto
+Cetaphil,Gentle Skin Cleanser,cleanse,,glycerin;niacinamide,false,auto
+Cetaphil,Daily Facial Cleanser,cleanse,,glycerin,false,auto
+Cetaphil,Moisturizing Cream,moisturise,,glycerin;sweet almond oil,false,auto
+Cetaphil,Daily Oil-Free Hydrating Lotion,moisturise,,hyaluronic acid,false,auto
+Cetaphil,Deep Hydration Healthy Glow Daily Cream,moisturise,,hyaluronic acid;vitamin E,false,auto
+Neutrogena,Hydro Boost Water Gel,moisturise,,hyaluronic acid,false,auto
+Neutrogena,Hydro Boost Hydrating Cleansing Gel,cleanse,,hyaluronic acid,false,auto
+Neutrogena,Oil-Free Acne Wash,cleanse,bha,salicylic acid 2%,false,auto
+Neutrogena,Rapid Wrinkle Repair Retinol Serum,treat,retinoid,retinol SA,false,auto
+Neutrogena,Ultra Sheer Dry-Touch Sunscreen SPF 55,protect,,avobenzone;homosalate,false,auto
+Neutrogena,Clear Face Sunscreen SPF 50,protect,,avobenzone;octisalate,false,auto
+Neutrogena,Ultra Gentle Daily Cleanser,cleanse,,glycerin,false,auto
+Neutrogena,Rapid Clear Stubborn Acne Spot Gel,treat,benzoyl_peroxide,benzoyl peroxide 2.5%,false,auto
+Aveeno,Calm + Restore Oat Gel Moisturizer,moisturise,,oat;feverfew,false,auto
+Aveeno,Calm + Restore Nourishing Oat Cleanser,cleanse,,oat,false,auto
+Aveeno,Positively Radiant Daily Moisturizer SPF 30,protect,,soy,false,auto
+Differin,Adapalene Gel 0.1%,treat,retinoid,adapalene 0.1%,false,auto
+Differin,Daily Deep Cleanser,cleanse,benzoyl_peroxide,benzoyl peroxide 5%,false,auto
+Differin,Oil Absorbing Moisturizer SPF 30,protect,,zinc oxide,false,auto
+Differin,Gentle Cleanser,cleanse,,glycerin,false,auto
+The Ordinary,Squalane Cleanser,cleanse,,squalane,false,auto
+The Ordinary,Glucoside Foaming Cleanser,cleanse,,glucosides,false,auto
+The Ordinary,Niacinamide 10% + Zinc 1%,treat,,niacinamide 10%;zinc,false,auto
+The Ordinary,Hyaluronic Acid 2% + B5,treat,,hyaluronic acid;panthenol,false,auto
+The Ordinary,Glycolic Acid 7% Exfoliating Toner,treat,aha,glycolic acid 7%,false,auto
+The Ordinary,Lactic Acid 10% + HA,treat,aha,lactic acid 10%;hyaluronic acid,false,auto
+The Ordinary,Lactic Acid 5% + HA,treat,aha,lactic acid 5%;hyaluronic acid,false,auto
+The Ordinary,Mandelic Acid 10% + HA,treat,aha,mandelic acid 10%,false,auto
+The Ordinary,Salicylic Acid 2% Solution,treat,bha,salicylic acid 2%,false,auto
+The Ordinary,Salicylic Acid 2% Anhydrous Solution,treat,bha,salicylic acid 2%,false,auto
+The Ordinary,AHA 30% + BHA 2% Peeling Solution,treat,aha,glycolic acid;salicylic acid,false,auto
+The Ordinary,Retinal 0.2% Emulsion,treat,retinoid,retinal 0.2%,false,auto
+The Ordinary,Granactive Retinoid 2% Emulsion,treat,retinoid,hydroxypinacolone retinoate,false,auto
+The Ordinary,Granactive Retinoid 5% in Squalane,treat,retinoid,hydroxypinacolone retinoate,false,auto
+The Ordinary,Retinol 0.2% in Squalane,treat,retinoid,retinol 0.2%,false,auto
+The Ordinary,Retinol 0.5% in Squalane,treat,retinoid,retinol 0.5%,false,auto
+The Ordinary,Retinol 1% in Squalane,treat,retinoid,retinol 1%,false,auto
+The Ordinary,Ascorbyl Glucoside Solution 12%,treat,vitamin_c,ascorbyl glucoside 12%,false,auto
+The Ordinary,Vitamin C Suspension 23% + HA Spheres 2%,treat,vitamin_c,ascorbic acid 23%,false,auto
+The Ordinary,Ethylated Ascorbic Acid 15% Solution,treat,vitamin_c,ethylated ascorbic acid 15%,false,auto
+The Ordinary,Azelaic Acid Suspension 10%,treat,,azelaic acid 10%,false,auto
+The Ordinary,Alpha Arbutin 2% + HA,treat,,alpha arbutin;hyaluronic acid,false,auto
+The Ordinary,Multi-Peptide + HA Serum,treat,,peptides;hyaluronic acid,false,auto
+The Ordinary,Caffeine Solution 5% + EGCG,other,,caffeine;EGCG,false,auto
+The Ordinary,Natural Moisturizing Factors + HA,moisturise,,amino acids;hyaluronic acid,false,auto
+The Ordinary,Natural Moisturizing Factors + Beta Glucan,moisturise,,beta glucan;amino acids,false,auto
+The Ordinary,100% Plant-Derived Squalane,moisturise,,squalane,false,auto
+The Ordinary,Mineral UV Filters SPF 30 with Antioxidants,protect,,zinc oxide;titanium dioxide,false,auto
+The Ordinary,Soothing & Barrier Support Serum,treat,,cica;ceramides,false,auto
+The Inkey List,Oat Cleansing Balm,cleanse,,oat;squalane,false,auto
+The Inkey List,Salicylic Acid Cleanser,cleanse,bha,salicylic acid 2%,false,auto
+The Inkey List,Retinol Serum,treat,retinoid,retinol 1%;squalane,false,auto
+The Inkey List,Retinol Eye Cream,other,retinoid,retinol;peptides,false,auto
+The Inkey List,Vitamin C 30% Cream,treat,vitamin_c,ascorbic acid 30%,false,auto
+The Inkey List,Niacinamide Serum,treat,,niacinamide 10%,false,auto
+The Inkey List,Hyaluronic Acid Serum,treat,,hyaluronic acid,false,auto
+The Inkey List,Glycolic Acid Toner,treat,aha,glycolic acid 10%,false,auto
+The Inkey List,Polyglutamic Acid Serum,treat,,polyglutamic acid,false,auto
+The Inkey List,Ceramide Night Treatment,moisturise,,ceramides,false,auto
+The Inkey List,Omega Water Cream,moisturise,,omega oils;hyaluronic acid,false,auto
+The Inkey List,Succinic Acid Acne Treatment,treat,bha,succinic acid;salicylic acid,false,auto
+Paula's Choice,Skin Perfecting 2% BHA Liquid Exfoliant,treat,bha,salicylic acid 2%,false,auto
+Paula's Choice,Skin Perfecting 8% AHA Gel Exfoliant,treat,aha,glycolic acid 8%,false,auto
+Paula's Choice,Skin Perfecting 6% Mandelic + 2% Lactic Acid Liquid Exfoliant,treat,aha,mandelic acid;lactic acid,false,auto
+Paula's Choice,CLEAR Pore Normalizing Cleanser,cleanse,bha,salicylic acid 0.5%,false,auto
+Paula's Choice,CALM Nourishing Milky Cleanser,cleanse,,glycerin;oat,false,auto
+Paula's Choice,1% Retinol Treatment,treat,retinoid,retinol 1%;peptides,false,auto
+Paula's Choice,Clinical 0.3% Retinol + 2% Bakuchiol Treatment,treat,retinoid,retinol 0.3%;bakuchiol,false,auto
+Paula's Choice,C15 Super Booster,treat,vitamin_c,ascorbic acid 15%;peptides,false,auto
+Paula's Choice,10% Niacinamide Booster,treat,,niacinamide 10%,false,auto
+Paula's Choice,10% Azelaic Acid Booster,treat,bha,azelaic acid 10%;salicylic acid,false,auto
+Paula's Choice,Hyaluronic Acid Booster,treat,,hyaluronic acid;ceramides,false,auto
+Paula's Choice,Omega+ Complex Moisturizer,moisturise,,omega oils;ceramides,false,auto
+Paula's Choice,Water-Infusing Electrolyte Moisturizer,moisturise,,electrolytes;niacinamide,false,auto
+Paula's Choice,Youth-Extending Daily Hydrating Fluid SPF 50,protect,,zinc oxide,false,auto
+Paula's Choice,CLEAR Daily Skin Clearing Treatment 2.5% Benzoyl Peroxide,treat,benzoyl_peroxide,benzoyl peroxide 2.5%,false,auto
+Good Molecules,Gentle Retinol Cream,treat,retinoid,retinol;bakuchiol,false,auto
+Good Molecules,Niacinamide Brightening Toner,treat,,niacinamide,false,auto
+Good Molecules,Hyaluronic Acid Serum,treat,,hyaluronic acid,false,auto
+Good Molecules,Discoloration Correcting Serum,treat,,tranexamic acid;niacinamide,false,auto
+Good Molecules,Silk Moisturizer,moisturise,,squalane;ceramides,false,auto
+Good Molecules,Super Peptide Serum,treat,,peptides,false,auto
+Good Molecules,Gentle Cleansing Gel,cleanse,,glycerin,false,auto
+Good Molecules,Overnight Exfoliating Treatment,treat,aha,glycolic acid;lactic acid,false,auto
+Good Molecules,Yerba Mate Wake Up Eye Gel,other,,caffeine,false,auto
+Good Molecules,Retinal Serum,treat,retinoid,retinal,false,auto
+Naturium,Niacinamide Serum 12% Plus Zinc 2%,treat,,niacinamide 12%;zinc,false,auto
+Naturium,Retinol Complex Serum,treat,retinoid,retinol;bakuchiol,false,auto
+Naturium,Retinaldehyde Cream Serum 0.10%,treat,retinoid,retinal 0.1%,false,auto
+Naturium,Vitamin C Complex Serum,treat,vitamin_c,ascorbic acid;vitamin E,false,auto
+Naturium,Salicylic Acid Serum 2%,treat,bha,salicylic acid 2%,false,auto
+Naturium,Glycolic Acid Exfoliating Toner 10%,treat,aha,glycolic acid 10%,false,auto
+Naturium,Multi-Peptide Moisturizer,moisturise,,peptides;ceramides,false,auto
+Naturium,Mineral Sunscreen Fluid SPF 50,protect,,zinc oxide,false,auto
+Naturium,Azelaic Topical Acid 10%,treat,,azelaic acid 10%,false,auto
+Naturium,Glow Getter Sun Serum SPF 50,protect,,niacinamide,false,auto
+Kiehl's,Ultra Facial Cream,moisturise,,squalane;glycerin,false,auto
+Kiehl's,Ultra Facial Cleanser,cleanse,,squalane,false,auto
+Kiehl's,Midnight Recovery Concentrate,treat,,squalane;evening primrose oil,false,auto
+Kiehl's,Powerful-Strength Line-Reducing Concentrate,treat,vitamin_c,ascorbic acid 12.5%,false,auto
+Kiehl's,Retinol Skin-Renewing Daily Micro-Dose Serum,treat,retinoid,retinol;ceramides,false,auto
+Kiehl's,Creamy Eye Treatment with Avocado,other,,avocado oil,false,auto
+Kiehl's,Calendula Herbal-Extract Toner,other,,calendula,false,auto
+Clinique,Dramatically Different Moisturizing Gel,moisturise,,hyaluronic acid,false,auto
+Clinique,Dramatically Different Moisturizing Lotion+,moisturise,,hyaluronic acid,false,auto
+Clinique,Liquid Facial Soap Mild,cleanse,,glycerin,false,auto
+Clinique,Take The Day Off Cleansing Balm,cleanse,,safflower oil,false,auto
+Clinique,Moisture Surge 100H Auto-Replenishing Hydrator,moisturise,,hyaluronic acid;aloe,false,auto
+Clinique,Clarifying Lotion 2,treat,,witch hazel,false,auto
+Drunk Elephant,C-Firma Fresh Day Serum,treat,vitamin_c,ascorbic acid 15%;ferulic acid,false,auto
+Drunk Elephant,A-Passioni Retinol Cream,treat,retinoid,retinol 1%;peptides,false,auto
+Drunk Elephant,T.L.C. Framboos Glycolic Night Serum,treat,aha,glycolic acid;salicylic acid,false,auto
+Drunk Elephant,Protini Polypeptide Cream,moisturise,,peptides;amino acids,false,auto
+Drunk Elephant,Lala Retro Whipped Cream,moisturise,,ceramides;plant oils,false,auto
+Drunk Elephant,Beste No. 9 Jelly Cleanser,cleanse,,glycerin,false,auto
+Drunk Elephant,B-Hydra Intensive Hydration Serum,treat,,panthenol;hyaluronic acid,false,auto
+Drunk Elephant,Umbra Sheer Physical Daily Defense SPF 30,protect,,zinc oxide,false,auto
+Drunk Elephant,Slaai Makeup-Melting Butter Cleanser,cleanse,,marula oil,false,auto
+Glow Recipe,Watermelon Glow Niacinamide Dew Drops,treat,,niacinamide;hyaluronic acid,false,auto
+Glow Recipe,Watermelon Glow PHA + BHA Pore-Tight Toner,treat,bha,salicylic acid;PHA,false,auto
+Glow Recipe,Plum Plump Hyaluronic Cream,moisturise,,hyaluronic acid,false,auto
+Glow Recipe,Avocado Ceramide Moisture Barrier Cleanser,cleanse,,ceramides,false,auto
+Glow Recipe,Watermelon Glow Sleeping Mask,moisturise,aha,AHA;watermelon,false,auto
+Glow Recipe,Watermelon Glow Pink Juice Moisturizer,moisturise,,hyaluronic acid,false,auto
+Glow Recipe,Avocado Retinol Ceramide Sleeping Cream,treat,retinoid,retinol;ceramides,false,auto
+Glow Recipe,Watermelon Glow Dew Sunscreen SPF 50,protect,,niacinamide,false,auto
+Tatcha,The Dewy Skin Cream,moisturise,,squalane;hyaluronic acid,false,auto
+Tatcha,The Water Cream,moisturise,,niacinamide,false,auto
+Tatcha,The Rice Wash,cleanse,,rice powder,false,auto
+Tatcha,The Silk Serum,treat,,silk;hyaluronic acid,false,auto
+Summer Fridays,Jet Lag Mask,moisturise,,niacinamide;ceramides,false,auto
+Summer Fridays,Cloud Dew Oil-Free Gel Cream,moisturise,,hyaluronic acid,false,auto
+First Aid Beauty,Ultra Repair Cream,moisturise,,colloidal oatmeal;shea butter,false,auto
+First Aid Beauty,Face Cleanser,cleanse,,glycerin,false,auto
+First Aid Beauty,Facial Radiance Pads,treat,aha,glycolic acid;lactic acid,false,auto
+First Aid Beauty,Skin Rescue Deep Clean Retinol Serum,treat,retinoid,retinol,false,auto
+Youth To The People,Superfood Antioxidant Cleanser,cleanse,,kale;spinach,false,auto
+Youth To The People,Superberry Hydrate + Glow Dream Mask,moisturise,,vitamin C;plant oils,false,auto
+Youth To The People,Adaptogen Deep Moisture Cream,moisturise,,ashwagandha,false,auto
+Youth To The People,Mandelic Acid Superclarity Toner,treat,aha,mandelic acid,false,auto
+Supergoop!,Unseen Sunscreen SPF 40,protect,,avobenzone;homosalate,false,auto
+Supergoop!,Glowscreen SPF 40,protect,,niacinamide;hyaluronic acid,false,auto
+Supergoop!,Play Everyday Lotion SPF 50,protect,,avobenzone;octocrylene,false,auto
+Supergoop!,Mineral Mattescreen SPF 40,protect,,zinc oxide,false,auto
+EltaMD,UV Clear Broad-Spectrum SPF 46,protect,,zinc oxide;niacinamide,false,auto
+EltaMD,UV Daily Broad-Spectrum SPF 40,protect,,zinc oxide;hyaluronic acid,false,auto
+EltaMD,UV Physical Broad-Spectrum SPF 41,protect,,zinc oxide;titanium dioxide,false,auto
+EltaMD,Foaming Facial Cleanser,cleanse,,amino acids,false,auto
+SkinCeuticals,C E Ferulic,treat,vitamin_c,ascorbic acid 15%;ferulic acid;vitamin E,false,auto
+SkinCeuticals,Phloretin CF,treat,vitamin_c,ascorbic acid 10%;phloretin,false,auto
+SkinCeuticals,Retinol 0.3,treat,retinoid,retinol 0.3%,false,auto
+SkinCeuticals,Retinol 0.5,treat,retinoid,retinol 0.5%,false,auto
+SkinCeuticals,Triple Lipid Restore 2:4:2,moisturise,,ceramides;cholesterol,false,auto
+SkinCeuticals,Gentle Cleanser,cleanse,,glycerin,false,auto
+SkinCeuticals,Phyto Corrective Gel,treat,,cucumber;thyme,false,auto
+Murad,Retinal ReSculpt Overnight Treatment,treat,retinoid,retinal,false,auto
+Murad,AHA/BHA Exfoliating Cleanser,cleanse,aha,glycolic acid;salicylic acid,false,auto
+Murad,Clarifying Cleanser,cleanse,bha,salicylic acid,false,auto
+Murad,Rapid Relief Acne Spot Treatment,treat,bha,salicylic acid 2%,false,auto
+Peter Thomas Roth,Max Complexion Correction Pads,treat,bha,salicylic acid;glycolic acid,false,auto
+Peter Thomas Roth,Water Drench Hyaluronic Cloud Cream,moisturise,,hyaluronic acid,false,auto
+Peter Thomas Roth,Retinol Fusion PM,treat,retinoid,retinol 1.5%,false,auto
+Olay,Regenerist Micro-Sculpting Cream,moisturise,,niacinamide;peptides,false,auto
+Olay,Regenerist Retinol 24 Night Moisturizer,treat,retinoid,retinoid complex;niacinamide,false,auto
+Olay,Vitamin C + Peptide 24 Serum,treat,vitamin_c,vitamin C;peptides,false,auto
+Olay,Super Serum,treat,vitamin_c,niacinamide;vitamin C;AHA,false,auto
+Olay,Daily Facials Hydrating Cleansing Cloths,cleanse,,glycerin,false,auto
+Olay,Complete Daily Moisturizer SPF 30,protect,,vitamin E,false,auto
+Bioderma,Sensibio H2O Micellar Water,cleanse,,micellar,false,auto
+Bioderma,Sébium Foaming Gel,cleanse,,zinc;copper,false,auto
+Bioderma,Atoderm Intensive Baume,moisturise,,niacinamide,false,auto
+Avène,Tolerance Control Soothing Skin Recovery Cream,moisturise,,postbiotic,false,auto
+Avène,Retrinal 0.1 Intensive Cream,treat,retinoid,retinaldehyde 0.1%,false,auto
+Avène,Cicalfate+ Restorative Protective Cream,moisturise,,copper;zinc,false,auto
+Avène,Extremely Gentle Cleanser Lotion,cleanse,,glycerin,false,auto
+Avène,Thermal Spring Water,other,,thermal water,false,auto
+Avène,Very High Protection Mineral Fluid SPF 50+,protect,,titanium dioxide,false,auto
+Eucerin,Sensitive Skin Face Cream,moisturise,,ceramides,false,auto
+Eucerin,Daily Protection Face Lotion SPF 30,protect,,zinc oxide,false,auto
+Eucerin,Hydrating Cleansing Gel,cleanse,,glycerin,false,auto
+Eucerin,Roughness Relief Lotion,moisturise,aha,urea;lactic acid,false,auto
+Byoma,Creamy Jelly Cleanser,cleanse,,ceramides;niacinamide,false,auto
+Byoma,Moisturizing Gel Cream,moisturise,,ceramides;niacinamide,false,auto
+Byoma,Milky Barrier Serum,treat,,ceramides;niacinamide,false,auto
+Byoma,Brightening Serum,treat,,niacinamide;tranexamic acid,false,auto
+Byoma,Clarifying Serum,treat,bha,salicylic acid,false,auto
+Bubble,Fresh Start Gel Cleanser,cleanse,,glycerin,false,auto
+Bubble,Slam Dunk Hydrating Moisturizer,moisturise,,hyaluronic acid,false,auto
+Bubble,Level Up Balancing Gel Moisturizer,moisturise,,niacinamide,false,auto
+Bubble,Break Even Bakuchiol Serum,treat,,bakuchiol,false,auto
+Bubble,Solar Shield Mineral Sunscreen SPF 50,protect,,zinc oxide,false,auto
+Starface,Hydro-Stars,treat,,hydrocolloid,false,as_needed
+Starface,Hydro-Stars + Salicylic Acid,treat,bha,salicylic acid;hydrocolloid,false,as_needed
+Mighty Patch,Original Patch,treat,,hydrocolloid,false,as_needed
+Mighty Patch,Invisible+,treat,,hydrocolloid,false,as_needed
+Hero Cosmetics,Rescue Balm,moisturise,,peptides;ceramides,false,auto
+Hero Cosmetics,Clear Collective Exfoliating Jelly Cleanser,cleanse,,PHA,false,auto
+Topicals,Faded Serum,treat,,tranexamic acid;niacinamide,false,auto
+Topicals,Like Butter Hydrating Mask,moisturise,,colloidal oatmeal,false,auto
+Krave Beauty,Matcha Hemp Hydrating Cleanser,cleanse,,matcha;hemp seed oil,true,auto
+Krave Beauty,Great Barrier Relief,treat,,tamanu oil;ceramides,true,auto
+Krave Beauty,Oil La La Retinal Oil,treat,retinoid,retinal,true,auto
+Krave Beauty,Kale-lalu-yAHA,treat,aha,glycolic acid 5.25%,true,auto
+Krave Beauty,Beet The Sun SPF 40,protect,,beetroot,true,auto
+COSRX,Low pH Good Morning Gel Cleanser,cleanse,bha,tea tree;BHA,true,auto
+COSRX,Advanced Snail 96 Mucin Power Essence,treat,,snail mucin,true,auto
+COSRX,Advanced Snail 92 All in One Cream,moisturise,,snail mucin,true,auto
+COSRX,BHA Blackhead Power Liquid,treat,bha,betaine salicylate 4%,true,auto
+COSRX,AHA 7 Whitehead Power Liquid,treat,aha,glycolic acid 7%,true,auto
+COSRX,The Retinol 0.1 Cream,treat,retinoid,retinol 0.1%,true,auto
+COSRX,The Retinol 0.5 Oil,treat,retinoid,retinol 0.5%,true,auto
+COSRX,The Vitamin C 23 Serum,treat,vitamin_c,ascorbic acid 23%,true,auto
+COSRX,The Niacinamide 15 Serum,treat,,niacinamide 15%,true,auto
+COSRX,Acne Pimple Master Patch,treat,,hydrocolloid,true,as_needed
+COSRX,Aloe Soothing Sun Cream SPF 50,protect,,aloe,true,auto
+COSRX,Balancium Comfort Ceramide Cream,moisturise,,ceramides,true,auto
+COSRX,Full Fit Propolis Light Ampoule,treat,,propolis,true,auto
+Beauty of Joseon,Relief Sun: Rice + Probiotics SPF 50+,protect,,rice;probiotics,true,auto
+Beauty of Joseon,Glow Serum: Propolis + Niacinamide,treat,,propolis;niacinamide,true,auto
+Beauty of Joseon,Revive Eye Serum: Ginseng + Retinal,other,retinoid,retinal;ginseng,true,auto
+Beauty of Joseon,Revive Serum: Ginseng + Snail Mucin,treat,,ginseng;snail mucin,true,auto
+Beauty of Joseon,Dynasty Cream,moisturise,,rice;niacinamide,true,auto
+Beauty of Joseon,Green Plum Refreshing Cleanser,cleanse,,green plum,true,auto
+Beauty of Joseon,Calming Serum: Green Tea + Panthenol,treat,,green tea;panthenol,true,auto
+Beauty of Joseon,Ginseng Cleansing Oil,cleanse,,ginseng;soybean oil,true,auto
+Beauty of Joseon,Light On Serum: Centella + Vita C,treat,vitamin_c,ascorbic acid;centella,true,auto
+Anua,Heartleaf 77% Soothing Toner,other,,heartleaf,true,auto
+Anua,Heartleaf Pore Control Cleansing Oil,cleanse,,heartleaf,true,auto
+Anua,Peach 70% Niacinamide Serum,treat,,niacinamide,true,auto
+Anua,Heartleaf Quercetinol Pore Deep Cleansing Foam,cleanse,,heartleaf;quercetin,true,auto
+Round Lab,1025 Dokdo Toner,other,,minerals,true,auto
+Round Lab,1025 Dokdo Cleanser,cleanse,,minerals,true,auto
+Round Lab,Birch Juice Moisturizing Sunscreen SPF 45,protect,,birch sap,true,auto
+Round Lab,Birch Juice Moisturizing Cream,moisturise,,birch sap;hyaluronic acid,true,auto
+Skin1004,Madagascar Centella Hyalu-Cica Water-Fit Sun Serum SPF 50+,protect,,centella;hyaluronic acid,true,auto
+Skin1004,Madagascar Centella Ampoule,treat,,centella,true,auto
+Skin1004,Madagascar Centella Light Cleansing Oil,cleanse,,centella,true,auto
+Torriden,DIVE-IN Low Molecular Hyaluronic Acid Serum,treat,,hyaluronic acid,true,auto
+Torriden,DIVE-IN Soothing Cream,moisturise,,hyaluronic acid;panthenol,true,auto
+Laneige,Water Sleeping Mask,moisturise,,hyaluronic acid,true,auto
+Laneige,Water Bank Blue Hyaluronic Cream,moisturise,,hyaluronic acid,true,auto
+Laneige,Lip Sleeping Mask,other,,berry extract,true,auto
+Innisfree,Green Tea Seed Hyaluronic Serum,treat,,green tea;hyaluronic acid,true,auto
+Innisfree,Daily UV Defense Sunscreen SPF 36,protect,,green tea,true,auto
+Innisfree,Retinol Cica Repair Ampoule,treat,retinoid,retinol;centella,true,auto
+Innisfree,Volcanic Pore Cleansing Foam,cleanse,,volcanic clay,true,auto
+Isntree,Hyaluronic Acid Watery Sun Gel SPF 50+,protect,,hyaluronic acid,true,auto
+Isntree,Green Tea Fresh Toner,other,,green tea,true,auto
+Isntree,Clear Skin 8% AHA Essence,treat,aha,glycolic acid 8%,true,auto
+Isntree,Onion Newpair Gel Cream,moisturise,,onion extract,true,auto
+Purito,Centella Unscented Serum,treat,,centella,true,auto
+Purito,Daily Go-To Sunscreen SPF 50,protect,,centella,true,auto
+Some By Mi,AHA BHA PHA 30 Days Miracle Toner,treat,bha,AHA;BHA;PHA,true,auto
+Some By Mi,Retinol Intense Reactivating Serum,treat,retinoid,retinol;bakuchiol,true,auto
+Some By Mi,Galactomyces Pure Vitamin C Glow Serum,treat,vitamin_c,galactomyces;vitamin C,true,auto
+Klairs,Supple Preparation Facial Toner,other,,hyaluronic acid,true,auto
+Klairs,Freshly Juiced Vitamin Drop,treat,vitamin_c,ascorbic acid 5%,true,auto
+Klairs,Midnight Blue Calming Cream,moisturise,,guaiazulene;centella,true,auto
+Klairs,Gentle Black Deep Cleansing Oil,cleanse,,black bean;plant oils,true,auto
+Etude,SoonJung 2x Barrier Intensive Cream,moisturise,,panthenol;madecassoside,true,auto
+Etude,SoonJung pH 6.5 Whip Cleanser,cleanse,,panthenol,true,auto
+Dr. Jart+,Cicapair Tiger Grass Color Correcting Treatment SPF 30,protect,,centella,true,auto
+Dr. Jart+,Ceramidin Skin Barrier Moisturizing Cream,moisturise,,ceramides,true,auto
+Banila Co,Clean It Zero Cleansing Balm Original,cleanse,,papaya;acerola,true,auto
+Mixsoon,Bean Essence,treat,,fermented soybean,true,auto
+Haruharu Wonder,Black Rice Hyaluronic Toner,other,,black rice;hyaluronic acid,true,auto
+Medicube,Zero Pore Pad 2.0,treat,aha,lactic acid;salicylic acid,true,auto
+Numbuzin,No.3 Super Glowing Essence Toner,other,,galactomyces;niacinamide,true,auto
+Numbuzin,No.5 Vitamin Concentrated Serum,treat,vitamin_c,vitamin C;glutathione,true,auto
+I'm From,Rice Toner,other,,rice,true,auto
+Sulwhasoo,First Care Activating Serum,treat,,ginseng,true,auto
