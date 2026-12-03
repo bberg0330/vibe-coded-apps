@@ -68,7 +68,7 @@ describe('dueFilter', () => {
 })
 
 describe('score cache', () => {
-  it('get: asks only for fetched rows and maps them by tmdb id; an empty list makes no query', async () => {
+  it('get: asks only for rows fetched since the Metascore switch and maps them by tmdb id; an empty list makes no query', async () => {
     const cache = supabaseScoreCache()!
     expect((await cache.get([])).size).toBe(0)
     expect(calls).toHaveLength(0)
@@ -76,7 +76,8 @@ describe('score cache', () => {
     results = [{ data: [{ tmdb_id: '5', critic: 80, audience: null }] }]
     const found = await cache.get([5, 6])
     expect(found.get(5)).toEqual({ critic: 80, audience: null })
-    expect(callsTo('not')[0].args).toEqual(['fetched_at', 'is', null])
+    // Older rows hold a Rotten Tomatoes score (or none): a miss, so /api/omdb fetches the Metascore now.
+    expect(callsTo('gte')[0].args).toEqual(['fetched_at', METASCORE_SINCE])
     expect(callsTo('in')[0].args).toEqual(['tmdb_id', [5, 6]])
   })
 

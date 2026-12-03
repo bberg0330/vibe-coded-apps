@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { requireSession, sessionConfig } from './_lib/session.js';
+import { METASCORE_SINCE } from './_lib/scoreCache.js';
 
 type ScoreData = {
   critic?: number | null;
@@ -35,9 +36,10 @@ export default async function handler(
       const { data, error } = await supabase
         .from('movie_night_scores')
         .select('tmdb_id, critic, audience')
-        // Pending rows have no answer yet; leaving them out keeps the browser
-        // from mistaking them for "no rating".
-        .not('fetched_at', 'is', null);
+        // Pending rows have no answer yet, and rows from before the Metascore
+        // switch have a stale one; leaving both out sends the browser to
+        // /api/omdb, which fetches them now instead of waiting for the sync.
+        .gte('fetched_at', METASCORE_SINCE);
 
       if (error) throw error;
 

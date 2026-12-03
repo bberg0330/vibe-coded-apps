@@ -64,7 +64,10 @@ export function supabaseScoreCache(): ScoreCache | undefined {
         .from(TABLE)
         .select('tmdb_id, critic, audience')
         .in('tmdb_id', tmdbIds)
-        .not('fetched_at', 'is', null)
+        // Rows from before the switch hold a Rotten Tomatoes score (or none),
+        // so they count as misses and get their Metascore now, not whenever
+        // the nightly sync reaches them.
+        .gte('fetched_at', METASCORE_SINCE)
       if (error) throw error
       for (const row of data ?? []) found.set(Number(row.tmdb_id), { critic: row.critic, audience: row.audience })
       return found
