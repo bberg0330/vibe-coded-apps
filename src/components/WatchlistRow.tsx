@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import { getRottenTomatoesScores } from '../api/omdb'
 import { posterUrl } from '../api/tmdb'
 import { relativeAdded } from '../data/watchlist'
 import { IconButton } from './IconButton'
@@ -23,7 +25,23 @@ export function WatchlistRow({
   /** Injectable clock for the relative date, for tests. */
   now?: number
 }) {
-  const { movie } = entry
+  const stored = entry.movie
+  // The entry keeps the scores known when it was added, often none for a film
+  // added before its scores were fetched. Look them up so the row matches the
+  // film's own screen; stored scores show until the lookup answers.
+  const [fetched, setFetched] = useState<{ critic?: number | null; audience?: number | null }>({})
+  const missing = stored.tomatometer == null || stored.popcornmeter == null
+  useEffect(() => {
+    if (!missing) return
+    let cancelled = false
+    getRottenTomatoesScores(stored.tmdbId).then((s) => { if (!cancelled) setFetched(s) }).catch(() => undefined)
+    return () => { cancelled = true }
+  }, [stored.tmdbId, missing])
+  const movie = {
+    ...stored,
+    tomatometer: stored.tomatometer ?? fetched.critic ?? null,
+    popcornmeter: stored.popcornmeter ?? fetched.audience ?? null,
+  }
 
   return (
     <div className="card">
