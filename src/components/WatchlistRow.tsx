@@ -29,18 +29,22 @@ export function WatchlistRow({
   // The entry keeps the scores known when it was added, often none for a film
   // added before its scores were fetched. Look them up so the row matches the
   // film's own screen; stored scores show until the lookup answers.
-  const [fetched, setFetched] = useState<{ critic?: number | null; audience?: number | null }>({})
+  // Kept with the film it belongs to, so a row reused for another film never shows the last one's scores.
+  const [lookup, setLookup] = useState<{ tmdbId: number; critic?: number | null; audience?: number | null } | null>(null)
   const missing = stored.tomatometer == null || stored.popcornmeter == null
   useEffect(() => {
     if (!missing) return
     let cancelled = false
-    getRottenTomatoesScores(stored.tmdbId).then((s) => { if (!cancelled) setFetched(s) }).catch(() => undefined)
+    getRottenTomatoesScores(stored.tmdbId)
+      .then((s) => { if (!cancelled) setLookup({ tmdbId: stored.tmdbId, ...s }) })
+      .catch(() => undefined) // No answer: the row keeps whatever it stored.
     return () => { cancelled = true }
   }, [stored.tmdbId, missing])
+  const fetched = lookup?.tmdbId === stored.tmdbId ? lookup : null
   const movie = {
     ...stored,
-    tomatometer: stored.tomatometer ?? fetched.critic ?? null,
-    popcornmeter: stored.popcornmeter ?? fetched.audience ?? null,
+    tomatometer: stored.tomatometer ?? fetched?.critic ?? null,
+    popcornmeter: stored.popcornmeter ?? fetched?.audience ?? null,
   }
 
   return (

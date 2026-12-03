@@ -22,6 +22,19 @@ describe('WatchlistRow scores', () => {
     expect(screen.getByText(/78%/)).toBeInTheDocument()
   })
 
+  it('fills only the missing half and keeps the stored one', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ '666277': { critic: 94, audience: 78 } }) })))
+    render(<WatchlistRow entry={entry(60, null)} {...props} />)
+    expect(await screen.findByText(/78%/)).toBeInTheDocument()
+    expect(screen.getByText(/60%/)).toBeInTheDocument()
+  })
+
+  it('still renders when the lookup fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
+    render(<WatchlistRow entry={entry(null, null)} {...props} />)
+    expect(screen.getByText('Past Lives')).toBeInTheDocument()
+  })
+
   it('shows the stored scores without a lookup when it has them', () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
