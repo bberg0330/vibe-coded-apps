@@ -43,7 +43,9 @@ export function WatchlistRow({
   const fetched = lookup?.tmdbId === stored.tmdbId ? lookup : null
   const movie = {
     ...stored,
-    tomatometer: fetched?.critic ?? stored.tomatometer ?? null,
+    // A looked-up null means "no critic score": it beats the stored snapshot, which may be
+    // an old Rotten Tomatoes number. Only an absent answer (lookup failed) keeps the stored one.
+    tomatometer: fetched?.critic !== undefined ? fetched.critic : stored.tomatometer ?? null,
     popcornmeter: fetched?.audience ?? stored.popcornmeter ?? null,
   }
 

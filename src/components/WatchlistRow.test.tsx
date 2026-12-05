@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { WatchlistRow } from './WatchlistRow'
 import { resetScoresForTests } from '../data/scores'
 import type { WatchlistEntry } from '../types'
@@ -33,10 +33,20 @@ describe('WatchlistRow scores', () => {
   })
 
   it('keeps the stored score when the lookup has no answer', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
+    const fetchMock = vi.fn(async () => { throw new Error('offline') })
+    vi.stubGlobal('fetch', fetchMock)
     render(<WatchlistRow entry={entry(85, 68)} {...props} />)
-    await new Promise((r) => setTimeout(r, 0))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(screen.getByText(/85%/)).toBeInTheDocument()
+    expect(screen.getByText(/68%/)).toBeInTheDocument()
+  })
+
+  it('drops a stale stored critic score when the lookup says there is none', async () => {
+    resetScoresForTests({ '666277': { critic: null, audience: 68 } })
+    vi.stubGlobal('fetch', vi.fn())
+    render(<WatchlistRow entry={entry(85, 68)} {...props} />)
+    await waitFor(() => expect(screen.queryByText(/85%/)).not.toBeInTheDocument())
+    expect(screen.getByText(/68%/)).toBeInTheDocument()
   })
 
   it('still renders when the lookup fails', async () => {
