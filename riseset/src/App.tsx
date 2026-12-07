@@ -12,11 +12,14 @@ import { YourSkin } from './screens/YourSkin'
 import { Shelf } from './screens/Shelf'
 import { AddProduct } from './screens/AddProduct'
 import type { ShelfRow } from './lib/shelf'
+import type { Week } from './lib/today'
+import { Today } from './screens/Today'
+import { TabBar } from './components/TabBar'
 
-type Stage = 'loading' | 'error' | 'quiz' | 'results' | 'shelf' | 'add'
+type Stage = 'loading' | 'error' | 'quiz' | 'results' | 'today' | 'shelf' | 'add'
 type Me = { onboarded: boolean; profile: { pregnant: boolean }; shelf: ShelfRow[] }
 
-/** Routes between sign-in, the quiz, the results and the Shelf until the main tabs land. */
+/** Routes between sign-in, the quiz, the results and the two tabs (Today and Shelf). */
 export default function App() {
   useMode()
   const session = useSession()
@@ -40,7 +43,7 @@ export default function App() {
         if (cancelled) return
         setShelf(Array.isArray(me?.shelf) ? me.shelf.filter((i) => i && typeof i.id === 'string') : [])
         setPregnant(me.profile?.pregnant ?? true)
-        setStage(me.onboarded ? 'shelf' : 'quiz')
+        setStage(me.onboarded ? 'today' : 'quiz')
       })
       .catch((e: Error) => {
         if (cancelled) return
@@ -50,6 +53,28 @@ export default function App() {
       })
     return () => { cancelled = true }
   }, [userId, attempt])
+
+  // Today's plan: loaded when Today opens and again after anything that changes it.
+  const [week, setWeek] = useState<Week | null>(null)
+  const [weekError, setWeekError] = useState<string | null>(null)
+  const [weekVersion, setWeekVersion] = useState(0)
+  // Add product returns to the tab it was opened from.
+  const [addFrom, setAddFrom] = useState<'today' | 'shelf'>('shelf')
+  // Coming back to the app (e.g. the next morning) reloads the plan.
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') setWeekVersion((n) => n + 1) }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
+  useEffect(() => {
+    if (stage !== 'today') return
+    let cancelled = false
+    setWeekError(null)
+    api<Week>('week')
+      .then((w) => { if (!cancelled) setWeek(w) })
+      .catch((e: Error) => { if (!cancelled) setWeekError(e.message) })
+    return () => { cancelled = true }
+  }, [stage, weekVersion, shelf])
 
   async function finishQuiz(a: QuizAnswers) {
     setSaving(true)
@@ -91,8 +116,32 @@ export default function App() {
       shelf={shelf}
       pregnant={pregnant}
       onAdded={(item) => setShelf((items) => [...items, item])}
-      onClose={() => setStage('shelf')}
+      onClose={() => setStage(addFrom)}
     />
   )
-  return <Shelf shelf={shelf} pregnant={pregnant} onAdd={() => setStage('add')} />
+  const tabs = <TabBar active={stage === 'today' ? 'today' : 'shelf'} onChange={(t) => setStage(t)} />
+  if (stage === 'today') return (
+    <div className="tabbed">
+      {week ? (
+        <Today key={week.today} week={week} onWeekChanged={() => setWeekVersion((n) => n + 1)} onAddProducts={() => { setAddFrom('today'); setStage('add') }} />
+      ) : weekError ? (
+        <main className="screen screen--centered">
+          <div className="stack stack--center">
+            <h1 className="title-2">We couldn’t load today’s routine</h1>
+            <p className="callout secondary centered">{weekError}</p>
+          </div>
+          <div className="footer"><Button onClick={() => setWeekVersion((n) => n + 1)}>Try again</Button></div>
+        </main>
+      ) : (
+        <main className="screen" aria-busy="true" />
+      )}
+      {tabs}
+    </div>
+  )
+  return (
+    <div className="tabbed">
+      <Shelf shelf={shelf} pregnant={pregnant} onAdd={() => { setAddFrom('shelf'); setStage('add') }} />
+      {tabs}
+    </div>
+  )
 }

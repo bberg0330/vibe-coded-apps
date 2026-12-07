@@ -160,9 +160,11 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
   const today = todayIn(p.timeZone, now)
   const weekday = (localDate(today).getDay() + 6) % 7
   const weekStart = addDays(today, -weekday)
-  const [checkins, checks] = await Promise.all([
-    store.recentSkinCheckins(userId, addDays(weekStart, -2)),
+  const yesterday = addDays(today, -1)
+  const [checkins, checks, yesterdayChecks] = await Promise.all([
+    store.recentSkinCheckins(userId, addDays(weekStart, -9)),
     store.stepChecksOn(userId, today),
+    store.stepChecksOn(userId, yesterday),
   ])
   const items: ShelfItem[] = shelf.map((s) => ({
     id: s.id,
@@ -172,19 +174,24 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
     usage: s.usage,
     inUse: s.inUse,
   }))
-  const plan = planWeek({
-    profile: { pregnant: p.pregnant },
-    shelf: items,
-    weekStart: localDate(weekStart),
-    skinCheckins: checkins.map((c) => ({ day: localDate(c.day), feeling: c.feeling })),
-  })
+  const skinCheckins = checkins.map((c) => ({ day: localDate(c.day), feeling: c.feeling }))
+  const planFrom = (start: string) =>
+    planWeek({ profile: { pregnant: p.pregnant }, shelf: items, weekStart: localDate(start), skinCheckins })
+  const plan = planFrom(weekStart)
+  // Last night may sit in the previous week (on a Monday).
+  const last = weekday === 0 ? planFrom(addDays(weekStart, -7)).nights[6] : plan.nights[weekday - 1]
+  const lastActiveDone = !!last.active && yesterdayChecks.some((c) => c.routine === 'night' && c.shelfItemId === last.active!.id)
   return ok({
     today,
     weekStart,
+    reminders: { morning: p.morningReminder, evening: p.eveningReminder },
     morning: plan.morning,
     nights: plan.nights.map((n) => ({ ...n, date: isoDay(n.date) })),
     notes: plan.notes,
     checked: checks,
+    checkedYesterday: yesterdayChecks,
+    lastNight: { ...last, date: yesterday, activeName: last.active?.name ?? null, activeDone: lastActiveDone },
+    checkinToday: checkins.find((c) => c.day === today)?.feeling ?? null,
   })
 }
 
