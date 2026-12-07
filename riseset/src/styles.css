@@ -16,6 +16,7 @@
   --warn: #8c3b2e;
   --warn-soft: #f8e3de;
   --separator: #d3dde3;
+  --shadow-raised: 0 1px 3px rgb(0 0 0 / 0.08);
   --control-outline: #758592;
   color-scheme: light;
 }
@@ -35,6 +36,7 @@
   --warn: #f29a86;
   --warn-soft: #3a2526;
   --separator: #2e3256;
+  --shadow-raised: 0 1px 3px rgb(0 0 0 / 0.32);
   --control-outline: #6e7096;
   color-scheme: dark;
 }
@@ -258,10 +260,12 @@ body {
 .fab:active { transform: scale(0.97); }
 .segmented { display: flex; gap: var(--space-4); padding: var(--space-4) 2px; border-radius: 10px; background: var(--bg-sunken); }
 .segmented__item {
-  flex: 1; min-height: 36px; border: 0; border-radius: var(--radius-sm); background: none;
+  position: relative; flex: 1; min-height: 36px; border: 0; border-radius: var(--radius-sm); background: none;
   color: var(--label-secondary); font: 14px/20px var(--font-ui); letter-spacing: -0.23px; cursor: pointer;
 }
-.segmented__item--selected { background: var(--bg-surface); color: var(--label-primary); font-weight: 590; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08); }
+/* 36pt look, 44pt tap target */
+.segmented__item::after { content: ''; position: absolute; inset: -4px -2px; }
+.segmented__item--selected { background: var(--bg-surface); color: var(--label-primary); font-weight: 590; box-shadow: var(--shadow-raised); }
 .empty-state { padding: 96px var(--space-16) 0; gap: var(--space-12); }
 .empty-state .callout { margin: 0; }
 .art-shelf { fill: var(--separator); }

@@ -49,6 +49,15 @@ describe('AddProduct', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('stops showing "Searching…" when the search fails', async () => {
+    const { ApiError } = await vi.importActual<typeof import('../lib/api')>('../lib/api')
+    api.mockRejectedValue(new ApiError('Riseset isn’t set up yet.', 503))
+    render(<AddProduct shelf={basics} pregnant={false} now={now} onAdded={() => {}} onClose={() => {}} />)
+    await search('retinal')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Riseset isn’t set up yet.')
+    expect(screen.queryByText('Searching…')).toBeNull()
+  })
+
   it('marks products already on the shelf instead of offering Add', async () => {
     api.mockResolvedValue({ products: [retinal] })
     render(<AddProduct shelf={[...basics, saved({ productId: 'p1' })]} pregnant={false} now={now} onAdded={() => {}} onClose={() => {}} />)

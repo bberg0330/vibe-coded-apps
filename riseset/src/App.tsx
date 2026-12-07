@@ -38,7 +38,7 @@ export default function App() {
     api<Me>('me')
       .then((me) => {
         if (cancelled) return
-        setShelf(me.shelf ?? [])
+        setShelf(Array.isArray(me?.shelf) ? me.shelf.filter((i) => i && typeof i.id === 'string') : [])
         setPregnant(me.profile?.pregnant ?? true)
         setStage(me.onboarded ? 'shelf' : 'quiz')
       })

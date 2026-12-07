@@ -34,10 +34,10 @@ describe('Shelf', () => {
 
   it('filters to morning products', () => {
     render(<Shelf shelf={shelf} pregnant={false} now={now} onAdd={() => {}} />)
-    fireEvent.click(screen.getByRole('radio', { name: 'Morning' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Morning' }))
     expect(screen.getByText('SPF 50 fluid')).toBeInTheDocument()
     expect(screen.queryByText('Spot patch')).toBeNull()
-    fireEvent.click(screen.getByRole('radio', { name: 'Add-ons' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add-ons' }))
     expect(screen.getByText('Spot patch')).toBeInTheDocument()
     expect(screen.queryByText('SPF 50 fluid')).toBeNull()
   })

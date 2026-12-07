@@ -15,7 +15,7 @@ const FILTERS: { value: Filter; label: string }[] = [
 export function Shelf({ shelf, pregnant, now, onAdd }: { shelf: ShelfRow[]; pregnant: boolean; now?: Date; onAdd: () => void }) {
   const [filter, setFilter] = useState<Filter>('all')
   const [today] = useState(() => now ?? new Date())
-  const when = useMemo(() => schedules(shelf, pregnant, today), [shelf, pregnant, today])
+  const schedule = useMemo(() => schedules(shelf, pregnant, today), [shelf, pregnant, today])
   const inUse = shelf.filter((i) => i.inUse)
 
   if (!inUse.length) {
@@ -39,10 +39,7 @@ export function Shelf({ shelf, pregnant, now, onAdd }: { shelf: ShelfRow[]; preg
     )
   }
 
-  const shown = (i: ShelfRow) => {
-    const f = when.get(i.id)?.filter
-    return filter === 'all' || f === filter || (f === 'both' && (filter === 'morning' || filter === 'night'))
-  }
+  const shown = (i: ShelfRow) => filter === 'all' || !!schedule.get(i.id)?.filters.includes(filter)
   const groups = sections(shelf)
     .map((s) => ({ ...s, items: s.items.filter(shown) }))
     .filter((s) => s.items.length)
@@ -58,13 +55,12 @@ export function Shelf({ shelf, pregnant, now, onAdd }: { shelf: ShelfRow[]; preg
         </div>
         <button type="button" className="fab" aria-label="Add a product" onClick={onAdd}>+</button>
       </header>
-      <div className="segmented" role="radiogroup" aria-label="Show">
+      <div className="segmented" role="group" aria-label="Show">
         {FILTERS.map((f) => (
           <button
             key={f.value}
             type="button"
-            role="radio"
-            aria-checked={filter === f.value}
+            aria-pressed={filter === f.value}
             className={`segmented__item${filter === f.value ? ' segmented__item--selected' : ''}`}
             onClick={() => setFilter(f.value)}
           >
@@ -77,8 +73,8 @@ export function Shelf({ shelf, pregnant, now, onAdd }: { shelf: ShelfRow[]; preg
           <h2 className="footnote secondary list-section__title">{g.title}</h2>
           <ul className="list">
             {g.items.map((i) => {
-              const s = when.get(i.id)!
-              return <ProductRow key={i.id} name={i.name} brand={i.brand} schedule={s.label} tone={s.tone} />
+              const when = schedule.get(i.id)!
+              return <ProductRow key={i.id} name={i.name} brand={i.brand} schedule={when.label} tone={when.tone} />
             })}
           </ul>
         </section>

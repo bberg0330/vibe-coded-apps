@@ -25,9 +25,13 @@ export type Product = {
 
 /** Which colour the schedule pill uses (Figma "Product Row" use variant). */
 export type PillTone = 'morning' | 'night' | 'addon'
-export type Schedule = { label: string; tone: PillTone; filter: 'morning' | 'night' | 'both' | 'addon' }
+/** Which Shelf filters show an item: Morning, Night or Add-ons (All shows everything). */
+export type Schedule = { label: string; tone: PillTone; filters: ('morning' | 'night' | 'addon')[] }
 
 const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+/** Night-active classes the engine rotates (retinoids and exfoliating acids). */
+export const isNightActive = (c: ActiveClass | null) => c === 'retinoid' || c === 'aha' || c === 'bha'
 
 /** Monday 00:00 (local) of the week containing `now`. */
 export function mondayOf(now: Date): Date {
@@ -46,17 +50,18 @@ export function schedules(shelf: ShelfRow[], pregnant: boolean, now: Date): Map<
   const out = new Map<string, Schedule>()
   for (const item of shelf) {
     if (item.usage === 'as_needed') {
-      out.set(item.id, { label: 'As needed', tone: 'addon', filter: 'addon' })
+      out.set(item.id, { label: 'As needed', tone: 'addon', filters: ['addon'] })
       continue
     }
-    const nights = plan.nights.map((n, d) => (n.steps.some((s) => s.id === item.id) ? d : -1)).filter((d) => d >= 0)
+    const nights = plan.nights.map((n, d) => (n.steps.some((step) => step.id === item.id) ? d : -1)).filter((d) => d >= 0)
+    const nightDays = nights.length === 7 ? 'Nights' : nights.map((d) => DAY[d]).join(' · ')
     const am = morning.has(item.id)
-    if (am && nights.length === 7) out.set(item.id, { label: 'Daily', tone: 'night', filter: 'both' })
-    else if (am && nights.length) out.set(item.id, { label: `Mornings + ${nights.map((d) => DAY[d]).join(' · ')}`, tone: 'night', filter: 'both' })
-    else if (am) out.set(item.id, { label: 'Mornings', tone: 'morning', filter: 'morning' })
-    else if (nights.length === 7) out.set(item.id, { label: 'Nights', tone: 'night', filter: 'night' })
-    else if (nights.length) out.set(item.id, { label: nights.map((d) => DAY[d]).join(' · '), tone: 'night', filter: 'night' })
-    else out.set(item.id, { label: 'Not scheduled', tone: 'addon', filter: 'addon' })
+    if (am && nights.length === 7) out.set(item.id, { label: 'Daily', tone: 'night', filters: ['morning', 'night'] })
+    else if (am && nights.length) out.set(item.id, { label: `Mornings + ${nightDays}`, tone: 'night', filters: ['morning', 'night'] })
+    else if (am) out.set(item.id, { label: 'Mornings', tone: 'morning', filters: ['morning'] })
+    else if (nights.length) out.set(item.id, { label: nightDays, tone: 'night', filters: ['night'] })
+    // Left out by the engine (e.g. a retinoid while pregnant): only under All.
+    else out.set(item.id, { label: 'Not scheduled', tone: 'addon', filters: [] })
   }
   return out
 }
@@ -74,29 +79,30 @@ export function sections(shelf: ShelfRow[]): { title: string; items: ShelfRow[] 
   ].filter((s) => s.items.length)
 }
 
-/** Night-active classes the engine rotates (retinoids and exfoliating acids). */
-export const isNightActive = (c: ActiveClass | null) => c === 'retinoid' || c === 'aha' || c === 'bha'
-
-export type ActiveNight = { day: string; date: number; name: string; isNew: boolean }
+/** `change` says whether the night holds the new product, another product that moved, or is as before. */
+export type ActiveNight = { day: string; date: number; name: string; change: 'new' | 'moved' | 'unchanged' }
 
 /**
  * What the "Added to your shelf" screen shows: each day of the week, which
  * nights are active, and whether each active night changed because of `addedId`.
  */
 export function fitsYourWeek(before: ShelfRow[], after: ShelfRow[], addedId: string, pregnant: boolean, now: Date) {
-  const was = weekFor(before, pregnant, now).nights
-  const is = weekFor(after, pregnant, now).nights
+  const nightsBefore = weekFor(before, pregnant, now).nights
+  const nightsAfter = weekFor(after, pregnant, now).nights
   const today = now.toDateString()
-  const days = is.map((n: Night, d) => ({ day: DAY[d], date: n.date.getDate(), active: n.kind === 'active', today: n.date.toDateString() === today }))
-  const activeNights: ActiveNight[] = is.flatMap((n, d) =>
-    n.active ? [{ day: DAY[d], date: n.date.getDate(), name: n.active.name, isNew: n.active.id === addedId || was[d]?.active?.id !== n.active.id }] : [],
+  const days = nightsAfter.map((n: Night, d) => ({ day: DAY[d], date: n.date.getDate(), active: n.kind === 'active', today: n.date.toDateString() === today }))
+  const activeNights: ActiveNight[] = nightsAfter.flatMap((n, d) =>
+    n.active
+      ? [{ day: DAY[d], date: n.date.getDate(), name: n.active.name, change: n.active.id === addedId ? 'new' : nightsBefore[d]?.active?.id === n.active.id ? 'unchanged' : 'moved' }]
+      : [],
   )
   const added = after.find((i) => i.id === addedId)
-  const others = is.flatMap((n) => (n.active && n.active.id !== addedId ? [n.active] : []))
-  const scheduled = is.some((n) => n.active?.id === addedId)
+  // The other night actives it now shares the week with (it never shares a night).
+  const others = nightsAfter.flatMap((n) => (n.active && n.active.id !== addedId && isNightActive(n.active.activeClass) ? [n.active] : []))
+  const scheduled = nightsAfter.some((n) => n.active?.id === addedId)
   const keptApartFrom = added && scheduled ? others[0] ?? null : null
   // Did any night not holding the new product change?
-  const othersMoved = is.some((n, d) => n.active?.id !== addedId && n.active?.id !== was[d]?.active?.id)
+  const othersMoved = nightsAfter.some((n, d) => n.active?.id !== addedId && n.active?.id !== nightsBefore[d]?.active?.id)
   return { days, activeNights, keptApartFrom, scheduled, othersMoved }
 }
 

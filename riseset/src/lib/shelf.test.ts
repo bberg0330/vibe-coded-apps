@@ -26,7 +26,7 @@ describe('shelf', () => {
 
   it('marks a retinoid as not scheduled when pregnancy might apply', () => {
     const shelf = [...basics, row({ id: 'retinal', step: 'treat', activeClass: 'retinoid' })]
-    expect(schedules(shelf, true, now).get('retinal')?.label).toBe('Not scheduled')
+    expect(schedules(shelf, true, now).get('retinal')).toMatchObject({ label: 'Not scheduled', filters: [] })
   })
 
   it('groups the shelf by step and leaves retired items out', () => {
@@ -45,7 +45,7 @@ describe('shelf', () => {
     const fit = fitsYourWeek(before, [...before, retinal], 'retinal', false, now)
     expect(fit.scheduled).toBe(true)
     expect(fit.days).toHaveLength(7)
-    expect(fit.activeNights.some((n) => n.name === 'Retinal serum' && n.isNew)).toBe(true)
+    expect(fit.activeNights.some((n) => n.name === 'Retinal serum' && n.change === 'new')).toBe(true)
     expect(fit.keptApartFrom?.name).toBe('BHA liquid')
   })
 })

@@ -31,7 +31,8 @@ type Props = {
 }
 
 /** Add a product by search or by name (Figma "Add product — …" screens). */
-export function AddProduct({ shelf, pregnant, now = new Date(), onAdded, onClose }: Props) {
+export function AddProduct({ shelf, pregnant, now: nowProp, onAdded, onClose }: Props) {
+  const [now] = useState(() => nowProp ?? new Date())
   const [view, setView] = useState<View>({ kind: 'search' })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -40,7 +41,8 @@ export function AddProduct({ shelf, pregnant, now = new Date(), onAdded, onClose
     setSaving(true)
     setError(null)
     try {
-      const { item } = await api<{ item: ShelfRow }>('shelf', { method: 'POST', body })
+      const { item } = await api<{ item?: ShelfRow }>('shelf', { method: 'POST', body })
+      if (!item || typeof item.id !== 'string') throw new Error('We couldn’t add it. Try again in a moment.')
       onAdded(item)
       // Only a night active moves the week around; anything else goes straight back.
       if (isNightActive(item.activeClass) && fitsYourWeek(shelf, [...shelf, item], item.id, pregnant, now).scheduled) {
@@ -69,6 +71,7 @@ export function AddProduct({ shelf, pregnant, now = new Date(), onAdded, onClose
   }
 }
 
+/** Top bar: a 72pt left action, a centred title, and a matching spacer. */
 function NavBar({ left, title }: { left: ReactNode; title?: string }) {
   return (
     <div className="nav-bar">
@@ -79,6 +82,7 @@ function NavBar({ left, title }: { left: ReactNode; title?: string }) {
   )
 }
 
+/** Debounced catalogue search; products already on the shelf can't be added twice. */
 function Search({ shelf, onCancel, onPick, onByName }: { shelf: ShelfRow[]; onCancel: () => void; onPick: (p: Product) => void; onByName: () => void }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<{ query: string; products: Product[] } | null>(null)
@@ -90,8 +94,8 @@ function Search({ shelf, onCancel, onPick, onByName }: { shelf: ShelfRow[]; onCa
     let cancelled = false
     const id = setTimeout(() => {
       api<{ products: Product[] }>(`products?q=${encodeURIComponent(q)}`)
-        .then((r) => { if (!cancelled) { setResults({ query: q, products: r.products }); setError(null) } })
-        .catch((e: Error) => { if (!cancelled) setError(e.message) })
+        .then((r) => { if (!cancelled) { setResults({ query: q, products: Array.isArray(r?.products) ? r.products : [] }); setError(null) } })
+        .catch((e: Error) => { if (!cancelled) { setResults({ query: q, products: [] }); setError(e.message) } })
     }, SEARCH_DELAY_MS)
     return () => { cancelled = true; clearTimeout(id) }
   }, [q])
@@ -113,7 +117,7 @@ function Search({ shelf, onCancel, onPick, onByName }: { shelf: ShelfRow[]; onCa
       {q.length >= 2 && (
         <section className="list-section" aria-label="Results" aria-busy={!current}>
           <h2 className="footnote secondary list-section__title">{current ? `Results for “${q}”` : 'Searching…'}</h2>
-          {current && (current.products.length ? (
+          {current && !error && (current.products.length ? (
             <ul className="list">
               {current.products.map((p) => (
                 <li key={p.id}>
@@ -146,6 +150,7 @@ function Search({ shelf, onCancel, onPick, onByName }: { shelf: ShelfRow[]; onCa
   )
 }
 
+/** A catalogue product's key ingredients and when to use it. */
 function Confirm({ product, saving, error, onBack, onAdd }: { product: Product; saving: boolean; error: string | null; onBack: () => void; onAdd: (u: Usage) => void }) {
   const [usage, setUsage] = useState<Usage>(product.defaultUsage)
   const hint = activeHint(product.activeClass)
@@ -183,6 +188,7 @@ function Confirm({ product, saving, error, onBack, onAdd }: { product: Product; 
 
 type Custom = { name: string; brand?: string; step: Step; activeClass: ActiveClass | null }
 
+/** Add a product that isn't in the catalogue (Figma "Add product — By name"). */
 function ByName({ saving, error, onBack, onAdd }: { saving: boolean; error: string | null; onBack: () => void; onAdd: (c: Custom) => void }) {
   const [name, setName] = useState('')
   const [brand, setBrand] = useState('')
@@ -225,6 +231,7 @@ function ByName({ saving, error, onBack, onAdd }: { saving: boolean; error: stri
   )
 }
 
+/** "Added to your shelf": where a new night active lands in the week. */
 function Fits({ days, activeNights, keptApartFrom, othersMoved, onDone }: ReturnType<typeof fitsYourWeek> & { onDone: () => void }) {
   return (
     <main className="screen screen--nav">
@@ -241,7 +248,7 @@ function Fits({ days, activeNights, keptApartFrom, othersMoved, onDone }: Return
         <ul className="list">
           {activeNights.map((n) => (
             <li key={n.day} className="list-row">
-              <span className="list-row__text"><span>{n.day} · {n.name}</span><span className="footnote secondary">{n.isNew ? 'New' : 'Unchanged'}</span></span>
+              <span className="list-row__text"><span>{n.day} · {n.name}</span><span className="footnote secondary">{n.change === 'new' ? 'New' : n.change === 'moved' ? 'Moved' : 'Unchanged'}</span></span>
             </li>
           ))}
         </ul>
