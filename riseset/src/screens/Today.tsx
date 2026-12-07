@@ -12,7 +12,9 @@ import {
   currentRoutine,
   dateLabel,
   missedLastNight,
+  routineName,
   routineView,
+  routineWhen,
   stepLabel,
   stepsSummary,
   stepWhy,
@@ -27,7 +29,17 @@ const FEELINGS: { value: Feeling; label: string }[] = [
   { value: 'red', label: 'Red' },
   { value: 'breakout', label: 'Breakout' },
 ]
-const key = (routine: Routine, day: string, id: string) => `${routine}|${day}|${id}`
+const tickKey = (routine: Routine, day: string, id: string) => `${routine}|${day}|${id}`
+const MINUTE = 60_000
+
+/** Whether the missed-night note was dismissed for `day`; kept per device so it stays gone. */
+const missedNoteKey = (day: string) => `riseset:missed-dismissed:${day}`
+function readDismissed(day: string) {
+  try { return localStorage.getItem(missedNoteKey(day)) === '1' } catch { return false }
+}
+function saveDismissed(day: string) {
+  try { localStorage.setItem(missedNoteKey(day), '1') } catch { /* private mode: the note just comes back */ }
+}
 
 /**
  * Today (Figma "Today — Morning (rise)", "Today — Night (set)" and states):
@@ -36,15 +48,24 @@ const key = (routine: Routine, day: string, id: string) => `${routine}|${day}|${
  * the other routine.
  */
 export function Today({ week, now, onWeekChanged, onAddProducts }: { week: Week; now?: Date; onWeekChanged: () => void; onAddProducts: () => void }) {
-  const [clock] = useState(() => now ?? new Date())
+  // The clock moves on while the app stays open, so the routine flips from night to morning by itself.
+  const [clock, setClock] = useState(() => now ?? new Date())
+  useEffect(() => {
+    if (now) return
+    const id = setInterval(() => setClock(new Date()), MINUTE)
+    return () => clearInterval(id)
+  }, [now])
   const current = currentRoutine(week, clock)
   const [shown, setShown] = useState<{ routine: Routine; day: string }>(current)
+  useEffect(() => setShown(current), [current.routine, current.day])
   // Ticks the user changed here; they win over the loaded week until it reloads.
   const [ticks, setTicks] = useState<Map<string, boolean>>(new Map())
   const [tickError, setTickError] = useState<string | null>(null)
   const [showSteps, setShowSteps] = useState(false)
   const [why, setWhy] = useState<ShelfItem | null>(null)
-  const [missedDismissed, setMissedDismissed] = useState(false)
+  const [missedDismissed, setMissedDismissed] = useState(() => readDismissed(week.today))
+  // The latest tap per step; an older request's failure never undoes a newer tap.
+  const latest = useRef(new Map<string, number>())
   const [thanks, setThanks] = useState<string | null>(null)
   const [checkinError, setCheckinError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -53,7 +74,7 @@ export function Today({ week, now, onWeekChanged, onAddProducts }: { week: Week;
     if (!v) return null
     const done = new Set(v.done)
     for (const s of v.steps) {
-      const t = ticks.get(key(v.routine, v.day, s.id))
+      const t = ticks.get(tickKey(v.routine, v.day, s.id))
       if (t === true) done.add(s.id)
       if (t === false) done.delete(s.id)
     }
@@ -81,13 +102,17 @@ export function Today({ week, now, onWeekChanged, onAddProducts }: { week: Week;
   }
 
   async function toggle(v: RoutineView, item: ShelfItem) {
-    const k = key(v.routine, v.day, item.id)
+    const k = tickKey(v.routine, v.day, item.id)
     const done = !v.done.has(item.id)
+    const tap = (latest.current.get(k) ?? 0) + 1
+    latest.current.set(k, tap)
     setTicks((m) => new Map(m).set(k, done))
     setTickError(null)
     try {
       await api('checks', { method: 'POST', body: { day: v.day, routine: v.routine, shelfItemId: item.id, done } })
+      onWeekChanged()
     } catch (e) {
+      if (latest.current.get(k) !== tap) return
       setTicks((m) => new Map(m).set(k, !done))
       setTickError((e as Error).message)
     }
@@ -108,14 +133,13 @@ export function Today({ week, now, onWeekChanged, onAddProducts }: { week: Week;
   }
 
   const finished = !!view && allDone(view)
-  const doneWord = shown.routine === 'morning' ? 'this morning' : 'tonight'
 
   return (
     <main className="screen today">
       <header className="today__header">
         <p className="caption active-text">{dateLabel(shown.day, shown.routine)}</p>
-        <h1 className="large-title">{view?.title ?? 'Tonight'}</h1>
-        <p className="subheadline secondary">{finished ? `All done for ${doneWord}` : view?.steps.length ? stepsSummary(view.steps) : 'Nothing planned'}</p>
+        <h1 className="large-title">{view?.title ?? (shown.routine === 'morning' ? 'Good morning' : 'Tonight')}</h1>
+        <p className="subheadline secondary">{finished ? `All done for ${routineWhen(shown.routine)}` : view?.steps.length ? stepsSummary(view.steps) : 'Nothing planned'}</p>
       </header>
 
       {isCurrent && shown.routine === 'morning' && missedLastNight(week) && !missedDismissed && (
@@ -126,7 +150,7 @@ export function Today({ week, now, onWeekChanged, onAddProducts }: { week: Week;
               No catch-up needed.{week.lastNight.activeName ? ` Doubling up on ${week.lastNight.activeName} can irritate.` : ''} Tonight carries on as planned.
             </p>
           </div>
-          <button type="button" className="note-card__dismiss" aria-label="Dismiss" onClick={() => setMissedDismissed(true)}>✕</button>
+          <button type="button" className="note-card__dismiss" aria-label="Dismiss" onClick={() => { saveDismissed(week.today); setMissedDismissed(true) }}><span aria-hidden="true">✕</span></button>
         </section>
       )}
 
@@ -151,14 +175,14 @@ export function Today({ week, now, onWeekChanged, onAddProducts }: { week: Week;
 
       {view && finished && !showSteps ? (
         <div className="summary-row">
-          <span className="secondary">{shown.routine === 'morning' ? 'Morning' : 'Night'} routine done · {view.steps.length} of {view.steps.length}</span>
+          <span className="secondary">{routineName(shown.routine)} routine done · {view.steps.length} of {view.steps.length}</span>
           <button type="button" className="summary-row__action" onClick={() => setShowSteps(true)}>Show steps</button>
         </div>
       ) : (
         view && view.steps.length > 0 && (
           <>
             {view.why && !finished && <WhyCard title={view.why.title} body={view.why.body} />}
-            <ul className="steps" aria-label={`${shown.routine === 'morning' ? 'Morning' : 'Night'} steps`}>
+            <ul className="steps" aria-label={`${routineName(shown.routine)} steps`}>
               {view.steps.map((s, i) => (
                 <RoutineStep
                   key={s.id}
@@ -195,7 +219,7 @@ export function Today({ week, now, onWeekChanged, onAddProducts }: { week: Week;
 }
 
 function otherSummary(other: RoutineView, fromCurrent: boolean) {
-  if (!fromCurrent) return `Back to ${other.routine === 'morning' ? 'this morning' : 'tonight'}`
+  if (!fromCurrent) return `Back to ${routineWhen(other.routine)}`
   if (other.routine === 'night') return `Tonight: ${other.title.toLowerCase()} · ${other.steps.length} steps`
   return allDone(other) ? `Morning routine done · ${other.steps.length} of ${other.steps.length}` : `This morning: ${other.steps.length} steps`
 }
@@ -206,8 +230,14 @@ function WhySheet({ item, routine, stepIndex, onClose }: { item: ShelfItem; rout
   useEffect(() => {
     const d = ref.current
     if (!d) return
+    // Native modal: traps focus and closes on Esc. Focus goes back to the "Why" button afterwards.
+    const opener = document.activeElement as HTMLElement | null
     if (typeof d.showModal === 'function') d.showModal()
     else d.setAttribute('open', '')
+    return () => {
+      if (d.open && typeof d.close === 'function') d.close()
+      opener?.focus()
+    }
   }, [])
   const text = stepWhy(item, routine)
   return (

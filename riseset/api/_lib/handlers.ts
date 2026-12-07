@@ -190,7 +190,7 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
     notes: plan.notes,
     checked: checks,
     checkedYesterday: yesterdayChecks,
-    lastNight: { date: yesterday, kind: last.kind, activeName: last.active?.name ?? null, activeDone: lastActiveDone },
+    lastNight: { ...last, date: yesterday, activeName: last.active?.name ?? null, activeDone: lastActiveDone },
     checkinToday: checkins.find((c) => c.day === today)?.feeling ?? null,
   })
 }

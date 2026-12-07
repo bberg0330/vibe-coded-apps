@@ -24,7 +24,7 @@ const week = (over: Partial<Week> = {}): Week => ({
   notes: [],
   checked: [],
   checkedYesterday: [],
-  lastNight: { date: '2026-12-08', kind: 'recovery', activeName: null, activeDone: false },
+  lastNight: { date: '2026-12-08', kind: 'recovery', active: null, steps: [], reason: '', activeName: null, activeDone: false },
   checkinToday: null,
   ...over,
 })
@@ -89,13 +89,24 @@ describe('Today', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('after an active night it notes a skipped night and asks how skin feels', async () => {
+  it('notes a skipped active night, without asking about skin, and remembers the dismissal', () => {
+    localStorage.clear()
+    const w = week({ lastNight: { ...week().lastNight, kind: 'active', activeName: 'Retinal serum 0.1%', activeDone: false } })
+    const { unmount } = render(<Today week={w} now={morning} {...props} />)
+    expect(screen.getByText('You skipped last night')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Skin check-in' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByText('You skipped last night')).toBeNull()
+    unmount()
+    render(<Today week={w} now={morning} {...props} />)
+    expect(screen.queryByText('You skipped last night')).toBeNull()
+  })
+
+  it('asks how skin feels after a used active night, and says how long recovery lasts', async () => {
     const onWeekChanged = vi.fn()
     api.mockResolvedValue({})
-    const w = week({ lastNight: { date: '2026-12-08', kind: 'active', activeName: 'Retinal serum 0.1%', activeDone: false } })
+    const w = week({ lastNight: { ...week().lastNight, kind: 'active', activeName: 'Retinal serum 0.1%', activeDone: true } })
     render(<Today week={w} now={morning} onWeekChanged={onWeekChanged} onAddProducts={() => {}} />)
-    expect(screen.getByText('You skipped last night')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByText('You skipped last night')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Red' }))
     expect(api).toHaveBeenCalledWith('skin', { method: 'POST', body: { feeling: 'red' } })

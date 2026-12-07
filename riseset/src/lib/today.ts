@@ -17,7 +17,8 @@ export type Week = {
   notes: string[]
   checked: Check[]
   checkedYesterday: Check[]
-  lastNight: { date: string; kind: 'active' | 'recovery'; activeName: string | null; activeDone: boolean }
+  /** Last night in full (it may sit in the previous week), plus whether its active was ticked. */
+  lastNight: WeekNight & { activeName: string | null; activeDone: boolean }
   checkinToday: Feeling | null
 }
 
@@ -54,6 +55,11 @@ export const dateLabel = (day: string, routine: Routine) => {
 }
 
 /** "STEP 2 · TREAT" */
+/** "this morning" / "tonight" */
+export const routineWhen = (routine: Routine) => (routine === 'morning' ? 'this morning' : 'tonight')
+/** "Morning" / "Night" */
+export const routineName = (routine: Routine) => (routine === 'morning' ? 'Morning' : 'Night')
+
 export const stepLabel = (index: number, step: Step) => `Step ${index + 1} · ${STEP_WORD[step]}`.toUpperCase()
 
 /** "3 steps · about 3 minutes": a minute a step, plus one for a leave-on active. */
@@ -85,7 +91,8 @@ export function routineView(week: Week, routine: Routine, day: string): RoutineV
   if (routine === 'morning') {
     return { routine, day, title: 'Good morning', steps: week.morning, done, why: week.morning.length ? { title: 'Why this morning', body: morningWhy(week.morning) } : null }
   }
-  const night = week.nights[indexIn(week, day)]
+  const i = indexIn(week, day)
+  const night = i >= 0 ? week.nights[i] : day === week.lastNight.date ? week.lastNight : undefined
   if (!night) return null
   const title = night.active?.activeClass ? `${night.active.activeClass === 'retinoid' ? 'Retinoid' : 'Exfoliating'} night` : 'Recovery night'
   return { routine, day, title, steps: night.steps, done, why: night.steps.length ? { title: 'Why tonight', body: night.reason } : null }
@@ -94,8 +101,8 @@ export function routineView(week: Week, routine: Routine, day: string): RoutineV
 /** True when every step is ticked (and there is at least one). */
 export const allDone = (v: RoutineView) => v.steps.length > 0 && v.steps.every((s) => v.done.has(s.id))
 
-/** Ask "How's your skin?" the morning after an active night, once. */
-export const askCheckin = (week: Week) => week.lastNight.kind === 'active' && week.checkinToday === null
+/** Ask "How's your skin?" the morning after an active night that was used, once. */
+export const askCheckin = (week: Week) => week.lastNight.kind === 'active' && week.lastNight.activeDone && week.checkinToday === null
 
 /** Last night was an active night and its active wasn't ticked. */
 export const missedLastNight = (week: Week) => week.lastNight.kind === 'active' && !week.lastNight.activeDone
@@ -108,7 +115,7 @@ export function checkinThanks(feeling: Feeling, today: string) {
 
 /** The Why sheet for one step: what it does, why it's in this routine, how to apply, and any caution. */
 export function stepWhy(item: ShelfItem, routine: Routine) {
-  const when = routine === 'morning' ? 'this morning' : 'tonight'
+  const when = routineWhen(routine)
   const a: ActiveClass | null = item.activeClass
   const name = a ? ACTIVE_LABEL[a] : null
   const what: Record<string, string> = {

@@ -58,6 +58,14 @@ export default function App() {
   const [week, setWeek] = useState<Week | null>(null)
   const [weekError, setWeekError] = useState<string | null>(null)
   const [weekVersion, setWeekVersion] = useState(0)
+  // Add product returns to the tab it was opened from.
+  const [addFrom, setAddFrom] = useState<'today' | 'shelf'>('shelf')
+  // Coming back to the app (e.g. the next morning) reloads the plan.
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') setWeekVersion((n) => n + 1) }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
   useEffect(() => {
     if (stage !== 'today') return
     let cancelled = false
@@ -108,14 +116,14 @@ export default function App() {
       shelf={shelf}
       pregnant={pregnant}
       onAdded={(item) => setShelf((items) => [...items, item])}
-      onClose={() => setStage('shelf')}
+      onClose={() => setStage(addFrom)}
     />
   )
   const tabs = <TabBar active={stage === 'today' ? 'today' : 'shelf'} onChange={(t) => setStage(t)} />
   if (stage === 'today') return (
     <div className="tabbed">
       {week ? (
-        <Today key={week.today} week={week} onWeekChanged={() => setWeekVersion((n) => n + 1)} onAddProducts={() => setStage('add')} />
+        <Today key={week.today} week={week} onWeekChanged={() => setWeekVersion((n) => n + 1)} onAddProducts={() => { setAddFrom('today'); setStage('add') }} />
       ) : weekError ? (
         <main className="screen screen--centered">
           <div className="stack stack--center">
@@ -132,7 +140,7 @@ export default function App() {
   )
   return (
     <div className="tabbed">
-      <Shelf shelf={shelf} pregnant={pregnant} onAdd={() => setStage('add')} />
+      <Shelf shelf={shelf} pregnant={pregnant} onAdd={() => { setAddFrom('shelf'); setStage('add') }} />
       {tabs}
     </div>
   )

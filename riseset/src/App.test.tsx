@@ -40,7 +40,7 @@ describe('App tabs', () => {
   const emptyWeek = {
     today: '2026-12-09', weekStart: '2026-12-07', reminders: { morning: 450, evening: 1290 }, morning: [],
     nights: Array.from({ length: 7 }, (_, i) => ({ date: `2026-12-${String(7 + i).padStart(2, '0')}`, kind: 'recovery', active: null, steps: [], reason: '' })),
-    notes: [], checked: [], checkedYesterday: [], lastNight: { date: '2026-12-08', kind: 'recovery', activeName: null, activeDone: false }, checkinToday: null,
+    notes: [], checked: [], checkedYesterday: [], lastNight: { date: '2026-12-08', kind: 'recovery', active: null, steps: [], reason: '', activeName: null, activeDone: false }, checkinToday: null,
   }
   it('opens Today for a signed-in user who has taken the quiz, and switches to Shelf', async () => {
     session.current = { access_token: 't', user: { id: 'u1' } } as never

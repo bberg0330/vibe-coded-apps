@@ -17,7 +17,7 @@ const week = (over: Partial<Week> = {}): Week => ({
   notes: [],
   checked: [],
   checkedYesterday: [],
-  lastNight: { date: '2026-12-08', kind: 'active', activeName: 'retinal', activeDone: false },
+  lastNight: { date: '2026-12-08', kind: 'active', active: null, steps: [], reason: '', activeName: 'retinal', activeDone: false },
   checkinToday: null,
   ...over,
 })
@@ -39,6 +39,14 @@ describe('today', () => {
     expect(routineView(w, 'night', '2026-12-20')).toBeNull()
   })
 
+  it('after midnight on a Monday, shows Sunday night from the previous week', () => {
+    const sunday = { date: '2026-12-06', kind: 'recovery' as const, active: null, steps: [cleanser, cream], reason: 'Rest.', activeName: null, activeDone: false }
+    const w = week({ today: '2026-12-07', lastNight: sunday })
+    const now = currentRoutine(w, new Date(2026, 11, 7, 1, 0))
+    expect(now).toEqual({ routine: 'night', day: '2026-12-06' })
+    expect(routineView(w, now.routine, now.day)!.steps).toEqual([cleanser, cream])
+  })
+
   it('knows when a routine is done', () => {
     const w = week({ checked: ['cleanser', 'cream', 'spf'].map((id) => ({ routine: 'morning' as const, shelfItemId: id })) })
     expect(allDone(routineView(w, 'morning', '2026-12-09')!)).toBe(true)
@@ -46,10 +54,14 @@ describe('today', () => {
   })
 
   it('asks for a check-in and notes a missed night only after an active night', () => {
-    expect(askCheckin(week())).toBe(true)
-    expect(askCheckin(week({ checkinToday: 'fine' }))).toBe(false)
+    const used = week({ lastNight: { ...week().lastNight, activeDone: true } })
+    expect(askCheckin(used)).toBe(true)
+    expect(askCheckin({ ...used, checkinToday: 'fine' })).toBe(false)
+    expect(missedLastNight(used)).toBe(false)
+    // Skipped: note it, but don't ask about a night that didn't happen.
     expect(missedLastNight(week())).toBe(true)
-    const recovery = week({ lastNight: { date: '2026-12-08', kind: 'recovery', activeName: null, activeDone: false } })
+    expect(askCheckin(week())).toBe(false)
+    const recovery = week({ lastNight: { date: '2026-12-08', kind: 'recovery', active: null, steps: [], reason: '', activeName: null, activeDone: false } })
     expect(askCheckin(recovery)).toBe(false)
     expect(missedLastNight(recovery)).toBe(false)
   })
