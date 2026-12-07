@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Wordmark } from './components/Wordmark'
 import { api, ApiError } from './lib/api'
 import { supabase } from './lib/supabase'
 import { Button } from './components/Button'
@@ -10,10 +9,14 @@ import { useSession } from './lib/useSession'
 import { Quiz } from './screens/Quiz'
 import { SignIn } from './screens/SignIn'
 import { YourSkin } from './screens/YourSkin'
+import { Shelf } from './screens/Shelf'
+import { AddProduct } from './screens/AddProduct'
+import type { ShelfRow } from './lib/shelf'
 
-type Stage = 'loading' | 'error' | 'quiz' | 'results' | 'next'
+type Stage = 'loading' | 'error' | 'quiz' | 'results' | 'shelf' | 'add'
+type Me = { onboarded: boolean; profile: { pregnant: boolean }; shelf: ShelfRow[] }
 
-/** Routes between sign-in, the quiz and the results until the main tabs land. */
+/** Routes between sign-in, the quiz, the results and the Shelf until the main tabs land. */
 export default function App() {
   useMode()
   const session = useSession()
@@ -21,6 +24,8 @@ export default function App() {
   const [answers, setAnswers] = useState<QuizAnswers | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [shelf, setShelf] = useState<ShelfRow[]>([])
+  const [pregnant, setPregnant] = useState(true)
 
   const userId = session?.user?.id
   const [attempt, setAttempt] = useState(0)
@@ -30,8 +35,13 @@ export default function App() {
     setError(null)
     if (!userId) return
     let cancelled = false
-    api<{ onboarded: boolean }>('me')
-      .then((me) => !cancelled && setStage(me.onboarded ? 'next' : 'quiz'))
+    api<Me>('me')
+      .then((me) => {
+        if (cancelled) return
+        setShelf(Array.isArray(me?.shelf) ? me.shelf.filter((i) => i && typeof i.id === 'string') : [])
+        setPregnant(me.profile?.pregnant ?? true)
+        setStage(me.onboarded ? 'shelf' : 'quiz')
+      })
       .catch((e: Error) => {
         if (cancelled) return
         // An expired session signs out; anything else is shown with a retry, never the quiz.
@@ -44,7 +54,9 @@ export default function App() {
   async function finishQuiz(a: QuizAnswers) {
     setSaving(true)
     try {
-      await api('me', { method: 'PUT', body: toProfile(a, deviceTimeZone() ?? 'UTC') })
+      const profile = toProfile(a, deviceTimeZone() ?? 'UTC')
+      await api('me', { method: 'PUT', body: profile })
+      setPregnant(profile.pregnant)
       setAnswers(a)
       setStage('results')
       setError(null)
@@ -73,14 +85,14 @@ export default function App() {
       <Quiz onDone={finishQuiz} saving={saving} initial={answers ?? undefined} />
     </>
   )
-  if (stage === 'results' && answers) return <YourSkin answers={answers} onBuildWeek={() => setStage('next')} onRetake={() => { setError(null); setStage('quiz') }} />
-  return (
-    <main className="screen">
-      <div className="stack">
-        <Wordmark />
-        <h1 className="large-title">Next: your shelf</h1>
-        <p className="callout secondary">Adding products and your first week arrive in the next update.</p>
-      </div>
-    </main>
+  if (stage === 'results' && answers) return <YourSkin answers={answers} onBuildWeek={() => setStage('shelf')} onRetake={() => { setError(null); setStage('quiz') }} />
+  if (stage === 'add') return (
+    <AddProduct
+      shelf={shelf}
+      pregnant={pregnant}
+      onAdded={(item) => setShelf((items) => [...items, item])}
+      onClose={() => setStage('shelf')}
+    />
   )
+  return <Shelf shelf={shelf} pregnant={pregnant} onAdd={() => setStage('add')} />
 }
