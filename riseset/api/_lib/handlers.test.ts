@@ -133,6 +133,38 @@ describe('week', () => {
   })
 })
 
+describe('week: last night and today’s check-in', () => {
+  type Week = { nights: { kind: string; active: { id: string } | null }[]; lastNight: { date: string; kind: string; activeName: string | null; activeDone: boolean }; checkinToday: string | null; reminders: { morning: number; evening: number } }
+  const tue = new Date('2026-12-08T15:00:00Z') // Tuesday 10am in New York; Monday night was recovery
+  it('reports last night and whether its active was ticked', async () => {
+    const { store } = await setUp()
+    const wed = (await getWeek(store, ME, NOW)).body as Week // Wednesday: last night is Tuesday, an active night
+    expect(wed.lastNight).toMatchObject({ date: '2026-12-08', kind: 'active', activeDone: false })
+    expect(wed.lastNight.activeName).toBeTruthy()
+    const activeId = wed.nights[1].active!.id
+    await setCheck(store, ME, { day: '2026-12-08', routine: 'night', shelfItemId: activeId, done: true }, NOW)
+    const after = (await getWeek(store, ME, NOW)).body as Week & { checkedYesterday: unknown[] }
+    expect(after.lastNight.activeDone).toBe(true)
+    expect(after.checkedYesterday).toEqual([{ routine: 'night', shelfItemId: activeId }])
+    expect(((await getWeek(store, ME, tue)).body as Week).lastNight.kind).toBe('recovery')
+  })
+
+  it('looks back into last week on a Monday', async () => {
+    const { store } = await setUp()
+    const mon = new Date('2026-12-07T15:00:00Z')
+    expect(((await getWeek(store, ME, mon)).body as Week).lastNight).toMatchObject({ date: '2026-12-06', kind: 'recovery', activeName: null })
+  })
+
+  it('returns today’s check-in and the reminder times', async () => {
+    const { store } = await setUp()
+    expect(((await getWeek(store, ME, NOW)).body as Week).checkinToday).toBeNull()
+    await addSkinCheckin(store, ME, { feeling: 'fine' }, NOW)
+    const body = (await getWeek(store, ME, NOW)).body as Week
+    expect(body.checkinToday).toBe('fine')
+    expect(body.reminders).toEqual({ morning: 450, evening: 1290 })
+  })
+})
+
 describe('checks', () => {
   it('ticks and unticks a step and reports it in the week', async () => {
     const { store } = await setUp()
