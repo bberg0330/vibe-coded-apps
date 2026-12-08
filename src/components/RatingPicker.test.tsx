@@ -79,6 +79,13 @@ describe('HistoryMenu: Change whose pick', () => {
     render(<HistoryMenu onDelete={() => {}} />)
     expect(screen.queryByRole('button', { name: 'Change whose pick' })).not.toBeInTheDocument()
   })
+
+  it('reads "Add who picked" when the watch has no pick', async () => {
+    const onChangePick = vi.fn()
+    render(<HistoryMenu onChangePick={onChangePick} hasPick={false} onDelete={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Add who picked' }))
+    expect(onChangePick).toHaveBeenCalled()
+  })
 })
 
 describe('MarkWatchedSheet: pick only', () => {
@@ -88,5 +95,14 @@ describe('MarkWatchedSheet: pick only', () => {
       pick={{ profiles: PROFILES, selected: PROFILES[0].id, onSelect: () => {} }} />)
     expect(screen.getByRole('dialog', { name: 'Whose pick was it?' })).toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: 'Some time ago' })).not.toBeInTheDocument()
+  })
+
+  it('`help` replaces the whose-turn hint', () => {
+    render(<MarkWatchedSheet movie={{ tmdbId: 1, title: 'Heat', year: 1995, posterPath: null } as never} showWhen={false}
+      onTonight={() => {}} onEarlier={() => {}} onClose={() => {}}
+      pick={{ profiles: PROFILES, selected: undefined, hint: 'Laura’s turn', help: 'No pick was recorded for this night. Saves straight away.', onSelect: () => {} }} />)
+    expect(screen.getByText('No pick was recorded for this night. Saves straight away.')).toBeInTheDocument()
+    expect(screen.queryByText('Laura’s turn')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('radio').every((r) => r.getAttribute('aria-checked') === 'false')).toBe(true)
   })
 })

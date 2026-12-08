@@ -41,7 +41,7 @@ export function ratingsSummary(entry: DatedWatch, me: string, profiles: Profile[
 export function HistoryRow({
   entry, count, onOpenMovie, isMenuOpen, isDeleting, onToggleMenu, onDelete, onMoveToSeenBefore, onChangePick, rating,
 }: {
-  /** Omit to hide "Change whose pick" from the menu. */
+  /** Opens Whose pick?: from the ⋯ menu, and from the pick on the ratings line. Omit to hide both. */
   onChangePick?: () => void
   rating?: { me: string; profiles: Profile[]; onRate: (rating: Rating | null) => void; pending?: boolean }
   entry: DatedWatch
@@ -58,10 +58,21 @@ export function HistoryRow({
   const [rateOpen, setRateOpen] = useState(false)
   const summary = rating ? ratingsSummary(entry, rating.me, rating.profiles) : []
   const unrated = rating !== undefined && ratingOf(entry, rating.me) === undefined
+  // The pick, always last in the summary, becomes a link to Whose pick? (Figma 03 Screens · 22).
+  const pick = rating ? pickLabel(entry, rating.me, rating.profiles) : null
+  const pickLink = pick !== null && onChangePick !== undefined
+  const others = pickLink ? summary.slice(0, -1) : summary
+  const pickButton = pickLink && (
+    <button className="link history-rate-link history-pick-link" aria-label={`Change whose pick, ${pick}`} onClick={onChangePick}>
+      {pick} <span aria-hidden="true">✎</span>
+    </button>
+  )
+  // A link can't sit inside the row's own button, so a rated row with one moves its line below, like "Rate it →".
+  const lineOutside = rating !== undefined && (unrated || pickLink)
 
   return (
     <div className="history-row">
-      <div className={rating && unrated ? 'card has-rate' : 'card'}>
+      <div className={lineOutside ? 'card has-rate' : 'card'}>
         <button
           className="card-main"
           onClick={() => onOpenMovie?.(entry.movie)}
@@ -93,7 +104,7 @@ export function HistoryRow({
                 {' '}from {entry.discoveredVia.fromMovie.title}
               </div>
             )}
-            {rating && !unrated && summary.length > 0 && (
+            {rating && !lineOutside && summary.length > 0 && (
               <div className="history-ratings" data-testid="history-ratings">{summary.join(' · ')}</div>
             )}
           </div>
@@ -110,6 +121,13 @@ export function HistoryRow({
             }}
           />
         </div>
+        {rating && !unrated && pickLink && (
+          <div className="history-rate-inline">
+            <div className="history-ratings" data-testid="history-ratings">
+              {others.length > 0 && <>{others.join(' · ')} · </>}{pickButton}
+            </div>
+          </div>
+        )}
         {rating && unrated && (
           <div className="history-rate-inline">
             {!rateOpen ? (
@@ -117,7 +135,8 @@ export function HistoryRow({
                 <button className="link history-rate-link" aria-expanded={false} onClick={() => setRateOpen(true)}>
                   Rate it →<span className="sr-only"> {entry.movie.title}</span>
                 </button>
-                {summary.length > 0 && <> · {summary.join(' · ')}</>}
+                {others.length > 0 && <> · {others.join(' · ')}</>}
+                {pickButton && <> · {pickButton}</>}
               </div>
             ) : (
               <RatingPicker
@@ -133,7 +152,7 @@ export function HistoryRow({
       </div>
 
       {isMenuOpen && (
-        <HistoryMenu onChangePick={onChangePick} onMoveToSeenBefore={onMoveToSeenBefore} onDelete={onDelete} isDeleting={isDeleting} />
+        <HistoryMenu onChangePick={onChangePick} hasPick={entry.pickedBy !== undefined} onMoveToSeenBefore={onMoveToSeenBefore} onDelete={onDelete} isDeleting={isDeleting} />
       )}
     </div>
   )

@@ -519,12 +519,23 @@ export default function App() {
     (getStoreSnapshot().history.find((e) => e.movie.tmdbId === w.movie.tmdbId && e.watchedAt === w.watchedAt) as DatedWatch | undefined) ?? w)
 
   /** Changes who picked a movie night (the Change sheet and History's ⋯ menu). */
+  /** Saves the pick, then "Now Brian’s pick · Undo" (Undo puts back the old pick, or none). */
   const changePick = async (tmdbId: number, watchedAt: string, profileId: string) => {
     const key = `${tmdbId}:${watchedAt}`
-    if (!startRate(key)) return
+    const before = getStoreSnapshot().history.find((e) => e.movie.tmdbId === tmdbId && e.watchedAt === watchedAt)?.pickedBy
+    if (before === profileId || !startRate(key)) return
     setSaveError(null)
     try {
       await setPickedBy(tmdbId, watchedAt, profileId)
+      const whose = possessive(profileId, activeProfileId, PROFILES) ?? 'their'
+      showUndo({
+        message: `Now ${whose} pick`,
+        action: () => {
+          setPickedBy(tmdbId, watchedAt, before ?? null)
+            .catch(() => setSaveError("Couldn't undo that — is the Movie Night server still running?"))
+            .finally(() => setHistoryVersion((v) => v + 1))
+        },
+      })
     } catch {
       setSaveError("Couldn't change whose pick it was — is the Movie Night server still running?")
     } finally {
@@ -1048,10 +1059,13 @@ export default function App() {
         return (
         <MarkWatchedSheet
           movie={markSheet.movie}
-          pick={night?.pickedBy !== undefined && markSheet.moveFrom ? {
+          pick={night && markSheet.moveFrom && (night.pickedBy !== undefined || markSheet.pickOnly) ? {
             profiles: PROFILES,
             selected: night.pickedBy,
             hint: pickHint(whoseTurn(getStoreSnapshot().history, PROFILES, markSheet.moveFrom), activeProfileId, PROFILES),
+            help: !markSheet.pickOnly ? undefined : night.pickedBy !== undefined
+              ? 'Saves straight away. Changes Whose turn? and Your year.'
+              : 'No pick was recorded for this night. Saves straight away.',
             onSelect: (id) => { void changePick(markSheet.movie.tmdbId, markSheet.moveFrom!, id) },
           } : undefined}
           rating={markSheet.moveFrom ? undefined : { value: logRating, onChange: (r) => setLogRating(r ?? undefined) }}

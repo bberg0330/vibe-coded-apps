@@ -834,6 +834,8 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .history-ratings { color: var(--muted); font-size: 14px; }
 .history-rate-link { padding: 0; min-height: 0; color: var(--accent-text); font-size: 14px; position: relative; text-align: left; }
 .history-rate-link::after { content: ''; position: absolute; inset: -12px -8px; }
+/* The pick on the ratings line: underlined, unlike "Rate it →" (Figma 03 Screens · 22). */
+.history-pick-link { text-decoration: underline; text-underline-offset: 2px; }
 .card.has-rate { flex-wrap: wrap; }
 /* Lines up with the card body: poster 54px + the card-main's 12px gap. */
 .history-rate-inline { flex: 0 0 calc(100% - 66px); margin: -4px 0 0 66px; }

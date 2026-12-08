@@ -160,9 +160,14 @@ export function applyOp(store: Store, op: StoreOp): Store {
     case 'removeFromWatchlist':
       return { ...store, watchlist: withoutFilm(store.watchlist ?? [], op.tmdbId) }
 
-    case 'setPickedBy':
-      if (!isProfile(op.profileId)) return store
-      return { ...store, history: updateWatch(store.history, op.tmdbId, op.watchedAt, (e) => ({ ...e, pickedBy: op.profileId })) }
+    case 'setPickedBy': {
+      const { profileId } = op
+      if (profileId === null) {
+        return { ...store, history: updateWatch(store.history, op.tmdbId, op.watchedAt, ({ pickedBy: _, ...rest }) => rest) }
+      }
+      if (!isProfile(profileId)) return store
+      return { ...store, history: updateWatch(store.history, op.tmdbId, op.watchedAt, (e) => ({ ...e, pickedBy: profileId })) }
+    }
 
     case 'setRuntime':
       if (!Number.isFinite(op.runtimeMin) || op.runtimeMin <= 0) return store
