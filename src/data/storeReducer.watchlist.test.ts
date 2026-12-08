@@ -19,3 +19,16 @@ describe('applyOp: setWatchlistRuntime', () => {
     expect(applyOp(s, { type: 'setWatchlistRuntime', tmdbId: 9, runtimeMin: 95 }).watchlist).toEqual(s.watchlist)
   })
 })
+
+describe('applyOp: keepOnWatchlist', () => {
+  it('moves that film’s added date and keeps who added it', () => {
+    const s = { ...emptyStore(), watchlist: [entry(1), entry(2)] }
+    const next = applyOp(s, { type: 'keepOnWatchlist', tmdbId: 2, addedAt: '2026-12-08T00:00:00.000Z' })
+    expect(next.watchlist.map((e) => e.addedAt)).toEqual(['2026-01-01T00:00:00.000Z', '2026-12-08T00:00:00.000Z'])
+    expect(next.watchlist[1].profileId).toBe('laura')
+  })
+  it('ignores a date that does not parse', () => {
+    const s = { ...emptyStore(), watchlist: [entry(1)] }
+    expect(applyOp(s, { type: 'keepOnWatchlist', tmdbId: 1, addedAt: 'nope' })).toBe(s)
+  })
+})

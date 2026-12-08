@@ -1390,6 +1390,44 @@ describe('App - pick for us', () => {
   })
 })
 
+describe('App - Watchlist prune', () => {
+  const [laura] = PROFILES
+  const film = (tmdbId: number, title: string) => ({ tmdbId, title, year: 2000, posterPath: null, tomatometer: null, popcornmeter: null })
+  const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString()
+
+  it('removes watched films in one go, Undo puts them back; Keep restarts an old film', async () => {
+    resetStoreForTests({
+      ...getStoreSnapshot(),
+      history: [
+        { watchedAt: daysAgo(3), movie: film(1, 'Seen A'), discoveredVia: null },
+        { watchedAt: null, movie: film(2, 'Seen B'), discoveredVia: null },
+      ],
+      watchlist: [
+        { addedAt: daysAgo(10), profileId: laura.id, movie: film(1, 'Seen A') },
+        { addedAt: daysAgo(10), profileId: laura.id, movie: film(2, 'Seen B') },
+        { addedAt: daysAgo(300), profileId: laura.id, movie: film(3, 'Old One') },
+        { addedAt: daysAgo(1), profileId: laura.id, movie: film(4, 'New One') },
+      ],
+    })
+    await renderApp(laura.id)
+    await userEvent.click(await screen.findByRole('link', { name: /watchlist/i }).catch(() => screen.findByRole('button', { name: /^watchlist$/i })))
+    const card = await screen.findByRole('region', { name: 'Tidy the Watchlist' })
+    expect(within(card).getByText('2 films you’ve watched')).toBeInTheDocument()
+    await userEvent.click(within(card).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(getStoreSnapshot().watchlist.map((e) => e.movie.tmdbId).sort()).toEqual([3, 4]))
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(getStoreSnapshot().watchlist).toHaveLength(4))
+
+    await userEvent.click(within(screen.getByRole('region', { name: 'Tidy the Watchlist' })).getByRole('button', { name: 'Review' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Saved over 6 months ago' })
+    expect(within(sheet).getByText('Old One')).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Keep' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Saved over 6 months ago' })).not.toBeInTheDocument())
+    const kept = getStoreSnapshot().watchlist.find((e) => e.movie.tmdbId === 3)!
+    expect(Date.now() - Date.parse(kept.addedAt)).toBeLessThan(60_000)
+  })
+})
+
 describe('App - rate past films', () => {
   const [laura] = PROFILES
   const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString()

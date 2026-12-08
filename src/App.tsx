@@ -39,7 +39,7 @@ import { RewindYearScreen } from './screens/RewindYearScreen'
 import type { RewindFilm } from './api/rewind'
 import { getNowWatching, cancelWatching } from './data/watching'
 import {
-  getWatchlist, getWatchlistEntry, isOnWatchlist, addToWatchlist, removeFromWatchlist, restoreToWatchlist, setWatchlistRuntime,
+  getWatchlist, getWatchlistEntry, isOnWatchlist, addToWatchlist, removeFromWatchlist, restoreToWatchlist, setWatchlistRuntime, keepOnWatchlist,
 } from './data/watchlist'
 import { loadStore, getStoreSnapshot } from './data/store'
 import { loadScores } from './data/scores'
@@ -788,6 +788,43 @@ export default function App() {
     })
   }
   /**
+   * Prune card's Remove: takes every watched film off the list at once, with
+   * one Undo that puts them all back as they were.
+   */
+  const removeWatchedFromWatchlist = async (entries: WatchlistEntry[]) => {
+    const removed: WatchlistEntry[] = []
+    for (const entry of entries) {
+      if (await setOnWatchlist(entry.movie, false)) removed.push(entry)
+    }
+    if (removed.length === 0) return
+    showUndo({
+      message: removed.length === 1 ? `Removed ${removed[0].movie.title}` : `Removed ${removed.length} films`,
+      action: async () => {
+        try {
+          // One at a time: each write is based on the store the last one left.
+          for (const e of removed) await restoreToWatchlist(e)
+        } catch {
+          setSaveError("Couldn't put those back on the watchlist.")
+        } finally {
+          setHistoryVersion((v) => v + 1)
+        }
+      },
+    })
+  }
+  /** Review sheet's Keep: the film stays, and its six months start again. */
+  const keepWatchlistEntry = async (entry: WatchlistEntry) => {
+    const { tmdbId } = entry.movie
+    if (!startWatchlistSave(tmdbId)) return
+    try {
+      await keepOnWatchlist(tmdbId)
+    } catch {
+      setSaveError("Couldn't save that. Try again.")
+    } finally {
+      finishWatchlistSave(tmdbId)
+      setHistoryVersion((v) => v + 1)
+    }
+  }
+  /**
    * Looks up a Watchlist film's runtime for Pick for us's length chips, after
    * the add is saved: adding never waits for TMDB. A failure leaves it unknown
    * (it always passes the filter) and it is tried again next time Pick opens.
@@ -807,10 +844,18 @@ export default function App() {
     const missing = getWatchlist().filter((e) => e.runtimeMin === undefined && !runtimeLookups.current.has(e.movie.tmdbId))
     missing.forEach((e) => runtimeLookups.current.add(e.movie.tmdbId))
     if (missing.length > 0) {
-      void Promise.all(missing.map((e) => saveWatchlistRuntime(e.movie.tmdbId))).then(() => {
+      // Look up in parallel, save one at a time: the store server rewrites the
+      // whole row per op, so overlapping saves would drop each other's runtime.
+      void (async () => {
+        const found = await Promise.all(missing.map((e) => getMovieRuntime(e.movie.tmdbId).catch(() => undefined)))
+        for (const [i, e] of missing.entries()) {
+          const runtimeMin = found[i]
+          if (runtimeMin === undefined) continue // failed: unknown, tried again next open
+          try { await setWatchlistRuntime(e.movie.tmdbId, runtimeMin) } catch { /* tried again next open */ }
+        }
         missing.forEach((e) => runtimeLookups.current.delete(e.movie.tmdbId))
         setHistoryVersion((v) => v + 1)
-      })
+      })()
     }
   }
 
@@ -1129,6 +1174,9 @@ export default function App() {
           onOpenMovie={(movie) => navigate({ kind: 'cast', movie: asMovie(movie) })}
           onMarkWatched={markWatchlistWatched}
           onRemove={removeWatchlistEntry}
+          history={getStoreSnapshot().history}
+          onRemoveWatched={removeWatchedFromWatchlist}
+          onKeep={keepWatchlistEntry}
           isPending={(tmdbId) => pendingWatch.has(tmdbId) || pendingWatchlist.has(tmdbId)}
         />
       )}

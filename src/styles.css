@@ -893,3 +893,21 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .pick-actions > * { flex: 1 1 0; }
 .pick-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px 0 8px; }
 .pick-empty p { margin: 0; }
+
+/* Watchlist prune card (Figma: 03 Screens · 19, frame 4): page-colour fill, 1px border, 12px radius/padding/gap. */
+.prune-card { display: flex; flex-direction: column; gap: 12px; margin: 8px 0 16px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.prune-row { display: flex; align-items: center; gap: 12px; }
+.prune-row + .prune-row { padding-top: 12px; border-top: 1px solid var(--border); }
+.prune-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.prune-title { margin: 0; font-size: 16px; line-height: 22.4px; font-weight: 600; }
+.prune-sub { margin: 0; font-size: 14px; line-height: 19.6px; color: var(--muted); }
+.prune-row .btn { flex: none; }
+
+/* Review sheet (frame 5): 40x60 poster, 8px gaps, Keep + Remove secondary buttons. */
+.review-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.review-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+.review-poster { width: 40px; height: 60px; border-radius: 4px; object-fit: cover; background: var(--control-bg); flex: none; }
+.review-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.review-title { margin: 0; font-weight: 600; font-size: 16px; line-height: 22.4px; }
+.review-meta { margin: 0; color: var(--muted); font-size: 14px; line-height: 19.6px; }
+.review-row .btn { flex: none; }
