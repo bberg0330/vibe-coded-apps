@@ -16,11 +16,13 @@ import type { Week } from './lib/today'
 import { Today } from './screens/Today'
 import { TabBar } from './components/TabBar'
 import { Week as WeekScreen } from './screens/Week'
+import { Article, Learn } from './screens/Learn'
+import { articleById, markRead, readArticles } from './lib/learn'
 
-type Stage = 'loading' | 'error' | 'quiz' | 'results' | 'today' | 'week' | 'shelf' | 'add'
+type Stage = 'loading' | 'error' | 'quiz' | 'results' | 'today' | 'week' | 'learn' | 'shelf' | 'add'
 type Me = { onboarded: boolean; profile: { pregnant: boolean; skinType?: string | null }; shelf: ShelfRow[] }
 
-/** Routes between sign-in, the quiz, the results and the three tabs (Today, Week and Shelf). */
+/** Routes between sign-in, the quiz, the results and the four tabs (Today, Week, Learn and Shelf). */
 export default function App() {
   useMode()
   const session = useSession()
@@ -31,6 +33,9 @@ export default function App() {
   const [shelf, setShelf] = useState<ShelfRow[]>([])
   const [pregnant, setPregnant] = useState(true)
   const [skinType, setSkinType] = useState<string | null>(null)
+  // An open Learn article sits over the tab it was opened from, which keeps its scroll position.
+  const [articleId, setArticleId] = useState<string | null>(null)
+  const [read, setRead] = useState(readArticles)
 
   const userId = session?.user?.id
   const [attempt, setAttempt] = useState(0)
@@ -70,7 +75,7 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
   useEffect(() => {
-    if (stage !== 'today' && stage !== 'week') return
+    if (stage !== 'today' && stage !== 'week' && stage !== 'learn') return
     let cancelled = false
     setWeekError(null)
     api<Week>('week')
@@ -122,14 +127,32 @@ export default function App() {
       onClose={() => setStage(addFrom)}
     />
   )
-  const tabs = <TabBar active={stage === 'today' || stage === 'week' ? stage : 'shelf'} onChange={(t) => setStage(t)} />
+  const tabs = <TabBar active={stage === 'today' || stage === 'week' || stage === 'learn' ? stage : 'shelf'} onChange={(t) => { setArticleId(null); setStage(t) }} />
   const weekChanged = () => setWeekVersion((n) => n + 1)
+  const openArticle = (id: string) => { markRead(id); setRead((r) => new Set(r).add(id)); setArticleId(id) }
+  const article = articleId ? articleById(articleId) : null
+  const articleView = article && (
+    <Article
+      article={article}
+      week={week}
+      backLabel={stage === 'learn' ? 'Learn' : 'Back'}
+      onBack={() => setArticleId(null)}
+      onGoToWeek={() => { setArticleId(null); setStage('week') }}
+    />
+  )
+  if (stage === 'learn') return (
+    <div className="tabbed">
+      <Learn week={week} read={read} onOpen={openArticle} />
+      {articleView}
+      {tabs}
+    </div>
+  )
   if (stage === 'today' || stage === 'week') return (
     <div className="tabbed">
       {week ? (
         stage === 'today'
-          ? <Today key={week.today} week={week} onWeekChanged={weekChanged} onAddProducts={() => { setAddFrom('today'); setStage('add') }} />
-          : <WeekScreen key={week.today} week={week} skinType={skinType} onWeekChanged={weekChanged} onGoToShelf={() => setStage('shelf')} />
+          ? <Today key={week.today} week={week} onWeekChanged={weekChanged} onAddProducts={() => { setAddFrom('today'); setStage('add') }} onOpenArticle={openArticle} />
+          : <WeekScreen key={week.today} week={week} skinType={skinType} onWeekChanged={weekChanged} onGoToShelf={() => setStage('shelf')} onOpenArticle={openArticle} />
       ) : weekError ? (
         <main className="screen screen--centered">
           <div className="stack stack--center">
@@ -141,6 +164,7 @@ export default function App() {
       ) : (
         <main className="screen" aria-busy="true" />
       )}
+      {articleView}
       {tabs}
     </div>
   )

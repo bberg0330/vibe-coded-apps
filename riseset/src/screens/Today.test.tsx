@@ -67,6 +67,15 @@ describe('Today', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('links the Why sheet to the article for the step, closing the sheet', () => {
+    const onOpenArticle = vi.fn()
+    render(<Today week={week()} now={morning} {...props} onOpenArticle={onOpenArticle} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Why Vitamin C 10%' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Read more: Vitamin C in the morning ›' }))
+    expect(onOpenArticle).toHaveBeenCalledWith('vitamin-c')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('notes a skipped active night, without asking about skin, and remembers the dismissal', () => {
     localStorage.clear()
     const w = week({ lastNight: { ...week().lastNight, kind: 'active', activeName: 'Retinal serum 0.1%', activeDone: false } })

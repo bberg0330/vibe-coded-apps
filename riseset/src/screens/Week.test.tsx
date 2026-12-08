@@ -62,11 +62,15 @@ describe('Week', () => {
     expect(screen.getByRole('heading', { name: 'Recovery nights through Fri' })).toBeInTheDocument()
   })
 
-  it('offers Undo only on the day of the check-in, and calls DELETE', async () => {
+  it('offers Undo only on the day of the check-in, calls DELETE, and links to overdoing actives', async () => {
     api.mockResolvedValue({})
     const onWeekChanged = vi.fn()
+    const onOpenArticle = vi.fn()
     const { rerender } = render(<Week week={testWeek({ recovery: { through: '2026-12-11', canUndo: false } })} {...props} />)
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    rerender(<Week week={testWeek({ recovery: { through: '2026-12-11', canUndo: false } })} {...props} onOpenArticle={onOpenArticle} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Signs you’re overdoing actives ›' }))
+    expect(onOpenArticle).toHaveBeenCalledWith('overdoing')
     rerender(<Week week={testWeek({ checkinToday: 'red', recovery: { through: '2026-12-11', canUndo: true } })} {...props} onWeekChanged={onWeekChanged} />)
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(onWeekChanged).toHaveBeenCalled())

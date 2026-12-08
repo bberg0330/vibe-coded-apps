@@ -21,13 +21,13 @@ import {
   shortDay,
 } from '../lib/week'
 
-type Props = { week: WeekData; skinType?: string | null; onWeekChanged: () => void; onGoToShelf: () => void }
+type Props = { week: WeekData; skinType?: string | null; onWeekChanged: () => void; onGoToShelf: () => void; onOpenArticle?: (id: string) => void }
 
 /**
  * Week (Figma "Week — This week" and states): the seven nights, a sheet per
  * night, and Adjust, which asks how skin feels and gives it recovery nights.
  */
-export function Week({ week, skinType, onWeekChanged, onGoToShelf }: Props) {
+export function Week({ week, skinType, onWeekChanged, onGoToShelf, onOpenArticle }: Props) {
   const [open, setOpen] = useState<WeekNight | null>(null)
   const [adjusting, setAdjusting] = useState(false)
   // An irritated answer shows "Plan updated" once the new week has loaded.
@@ -103,6 +103,9 @@ export function Week({ week, skinType, onWeekChanged, onGoToShelf }: Props) {
             <button type="button" className="adjust-card__action" onClick={() => setAdjusting(true)}>Adjust</button>
           )}
         </section>
+      )}
+      {recovery && onOpenArticle && (
+        <button type="button" className="plan-note__link read-more" onClick={() => onOpenArticle('overdoing')}>Signs you’re overdoing actives ›</button>
       )}
       {error && <p className="field-error" role="alert">{error}</p>}
 

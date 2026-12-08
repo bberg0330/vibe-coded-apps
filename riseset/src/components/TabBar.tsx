@@ -1,9 +1,9 @@
-export type Tab = 'today' | 'week' | 'shelf'
+export type Tab = 'today' | 'week' | 'learn' | 'shelf'
 
 /**
- * Bottom navigation (Figma "Tab Bar", Tabs=Three): Today, Week and Shelf, equal
- * width, until Learn ships. Translucent surface with a background blur; tab
- * switches are instant. CSS class: .tab-bar
+ * Bottom navigation (Figma "Tab Bar", Tabs=Four): Today, Week, Learn and Shelf,
+ * each 64x44pt, spread across the bar. Translucent surface with a background
+ * blur; tab switches are instant. CSS class: .tab-bar
  */
 export function TabBar({ active, onChange }: { active: Tab; onChange: (tab: Tab) => void }) {
   return (
@@ -20,6 +20,12 @@ export function TabBar({ active, onChange }: { active: Tab; onChange: (tab: Tab)
           <path d="M3.5 10H20.5M8 3V7M16 3V7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
         <span>Week</span>
+      </button>
+      <button type="button" className="tab-bar__item" aria-current={active === 'learn' ? 'page' : undefined} onClick={() => onChange('learn')}>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 19.5C14 18 17 17.5 20 18V5C17 4.5 14 5 12 6.5C10 5 7 4.5 4 5V18C7 17.5 10 18 12 19.5ZM12 6.5V19.5" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        </svg>
+        <span>Learn</span>
       </button>
       <button type="button" className="tab-bar__item" aria-current={active === 'shelf' ? 'page' : undefined} onClick={() => onChange('shelf')}>
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
