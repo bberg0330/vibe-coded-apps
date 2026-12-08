@@ -1329,6 +1329,34 @@ describe('App - ratings and whose pick', () => {
   })
 })
 
+describe('App - whose turn', () => {
+  const [laura, brian] = PROFILES
+  const heat = { tmdbId: 949, title: 'Heat', year: 1995, posterPath: null, tomatometer: null, popcornmeter: null }
+  const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString()
+  const seed = (history: WatchEntry[]) => resetStoreForTests({ ...getStoreSnapshot(), history })
+
+  it('shows nothing before the first pick', async () => {
+    await renderApp(laura.id)
+    await screen.findByRole('searchbox')
+    expect(screen.queryByText(/turn to pick/)).not.toBeInTheDocument()
+  })
+
+  it('shows whose turn on Home, and ✓ gives the pick to them', async () => {
+    seed([{ watchedAt: daysAgo(40), movie: heat, discoveredVia: null, pickedBy: laura.id, ratings: { [laura.id]: 'up', [brian.id]: 'up' } }])
+    await renderApp(laura.id)
+    expect(await screen.findByText(`${brian.name}’s turn to pick`)).toBeInTheDocument()
+    await userEvent.type(screen.getByRole('searchbox'), 'rushmore')
+    await userEvent.click(await screen.findByRole('button', { name: /mark rushmore as watched/i }))
+    await waitFor(() => expect(getHistory()[0].pickedBy).toBe(brian.id))
+    expect(screen.getByRole('status')).toHaveTextContent(`Logged Rushmore for tonight · ${brian.name}’s pick`)
+    expect(screen.getByText('Your turn to pick')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
+    const sheet = await screen.findByRole('dialog', { name: 'When did you watch it?' })
+    expect(within(sheet).getByText(`It was ${brian.name}’s turn. Change it if you swapped — the next turn follows.`)).toBeInTheDocument()
+  })
+})
+
 describe('App - rate past films', () => {
   const [laura] = PROFILES
   const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString()

@@ -32,7 +32,11 @@ export function MarkWatchedSheet({
   movie: Movie
   /** Opened from "Not tonight?": Tonight is what's logged now, so it shows ticked. */
   tonightTicked?: boolean
-  pick?: { profiles: Profile[]; selected: string | undefined; onSelect: (profileId: string) => void }
+  pick?: {
+    profiles: Profile[]; selected: string | undefined; onSelect: (profileId: string) => void
+    /** Whose turn it was that night, as "Brian’s" or "your"; omitted before the first recorded pick. */
+    turnLabel?: string
+  }
   rating?: { value: Rating | undefined; onChange: (rating: Rating | null) => void }
   onTonight: () => void
   onEarlier: () => void
@@ -83,7 +87,11 @@ export function MarkWatchedSheet({
                 <PickOption key={p.id} name={p.name} selected={pick.selected === p.id} onSelect={() => pick.onSelect(p.id)} />
               ))}
             </div>
-            <p className="pick-help">Defaults to whoever tapped ✓.</p>
+            <p className="pick-help">
+              {pick.turnLabel
+                ? `It was ${pick.turnLabel} turn. Change it if you swapped — the next turn follows.`
+                : 'Defaults to whoever tapped ✓.'}
+            </p>
           </>
         )}
       </div>

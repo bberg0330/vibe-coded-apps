@@ -20,7 +20,7 @@ import { WhatsNewSheet } from './components/WhatsNewSheet'
 import { RatePastPrompt } from './components/RatePastPrompt'
 import { RatePastScreen } from './screens/RatePastScreen'
 import { RatingSheet } from './components/RatingSheet'
-import { pendingRatings, latestWatch, ratingOf, pastToRate, ratePastPrompted, markRatePastPrompted, RATE_PAST_PROMPT_MIN } from './data/ratings'
+import { whoseTurn, turnLine, pendingRatings, latestWatch, ratingOf, pastToRate, ratePastPrompted, markRatePastPrompted, RATE_PAST_PROMPT_MIN } from './data/ratings'
 import { getMovieRuntime } from './api/tmdb'
 import { latestRelease, getSeenRelease, markReleaseSeen } from './data/releaseNotes'
 import { AlertsPanel } from './components/AlertsPanel'
@@ -567,7 +567,8 @@ export default function App() {
           action: () => { void undoSeenBeforeMark(movie.tmdbId) },
         })
       } else {
-        const picker = pick ? activeProfileId ?? undefined : undefined
+        // ✓ records whoever's turn it is (the tapper until the first pick); Change corrects it.
+        const picker = pick ? whoseTurn(getStoreSnapshot().history, PROFILES) ?? activeProfileId ?? undefined : undefined
         const extra: Pick<WatchEntry, 'pickedBy' | 'ratings'> = picker ? { pickedBy: picker } : {}
         if (rating && activeProfileId) extra.ratings = { [activeProfileId]: rating }
         const logged = await logWatch(movie, via, extra)
@@ -582,7 +583,9 @@ export default function App() {
         }
         if (announce) {
           showUndo({
-            message: picker ? `Logged ${movie.title} for tonight · your pick` : `Logged ${movie.title} for tonight`,
+            message: picker
+              ? `Logged ${movie.title} for tonight · ${picker === activeProfileId ? 'your pick' : `${profileName(picker)}’s pick`}`
+              : `Logged ${movie.title} for tonight`,
             actionLabel: picker ? 'Change' : 'Not tonight?',
             action: () => setMarkSheet({ movie, via, forceLog, moveFrom: logged.watchedAt ?? undefined }),
           })
@@ -943,6 +946,10 @@ export default function App() {
           pick={night?.pickedBy !== undefined && markSheet.moveFrom ? {
             profiles: PROFILES,
             selected: night.pickedBy,
+            turnLabel: (() => {
+              const turn = whoseTurn(getStoreSnapshot().history, PROFILES, markSheet.moveFrom)
+              return turn === null ? undefined : turn === activeProfileId ? 'your' : `${profileName(turn)}’s`
+            })(),
             onSelect: (id) => { void changePick(markSheet.movie.tmdbId, markSheet.moveFrom!, id) },
           } : undefined}
           rating={markSheet.moveFrom ? undefined : { value: logRating, onChange: (r) => setLogRating(r ?? undefined) }}
@@ -976,6 +983,7 @@ export default function App() {
           // Remount between Search and Log a film: each keeps its own query and results.
           key={current.kind}
           mode={current.kind === 'logFilm' ? 'log' : 'search'}
+          turnLine={turnLine(whoseTurn(getStoreSnapshot().history, PROFILES), activeProfileId, PROFILES)}
           onOpenMovie={(movie) => navigate({ kind: 'cast', movie })}
           watchCountFor={watchCount}
           isPending={(tmdbId) => pendingWatch.has(tmdbId)}
