@@ -1,5 +1,5 @@
 import { Button } from './Button'
-import { filmCount } from '../data/watchlistPrune'
+import { STALE_MONTHS, filmCount } from '../data/watchlistPrune'
 
 /**
  * Tidy-up prompt above the Watchlist: watched films still on the list
@@ -29,7 +29,7 @@ export function PruneCard({ watched, stale, onRemoveWatched, onReview }: {
       {stale > 0 && (
         <div className="prune-row">
           <div className="prune-text">
-            <p className="prune-title">{stale} saved over 6 months ago</p>
+            <p className="prune-title">{stale} saved over {STALE_MONTHS} months ago</p>
             <p className="prune-sub">Still want to watch {stale === 1 ? 'it' : 'them'}?</p>
           </div>
           <Button variant="secondary" onClick={onReview}>Review</Button>

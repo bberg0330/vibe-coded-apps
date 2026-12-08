@@ -1,12 +1,13 @@
 import { useEffect } from 'react'
 import { posterUrl } from '../api/tmdb'
 import { Button } from './Button'
+import { Poster } from './Poster'
 import { SectionHeading } from './SectionHeading'
 import { useDialogFocus } from '../hooks/useDialogFocus'
-import { savedMonth } from '../data/watchlistPrune'
+import { STALE_MONTHS, savedMonth } from '../data/watchlistPrune'
 import type { WatchlistEntry } from '../types'
 
-const TITLE = 'Saved over 6 months ago'
+const TITLE = `Saved over ${STALE_MONTHS} months ago`
 
 /**
  * Review sheet for old Watchlist films, oldest first. Keep moves a film's
@@ -22,7 +23,7 @@ export function ReviewSheet({ films, onKeep, onRemove, onClose, isPending }: {
   isPending?: (tmdbId: number) => boolean
 }) {
   const dialogRef = useDialogFocus<HTMLDivElement>(onClose)
-  useEffect(() => { if (films.length === 0) onClose() }, [films.length])
+  useEffect(() => { if (films.length === 0) onClose() }, [films.length, onClose])
 
   return (
     <>
@@ -35,12 +36,9 @@ export function ReviewSheet({ films, onKeep, onRemove, onClose, isPending }: {
         <ul className="review-list">
           {films.map((e) => {
             const pending = isPending?.(e.movie.tmdbId) ?? false
-            const poster = e.movie.posterPath ? posterUrl(e.movie.posterPath) : null
             return (
               <li key={e.movie.tmdbId} className="review-row">
-                {poster
-                  ? <img className="review-poster" src={poster} alt="" />
-                  : <div className="review-poster poster-empty" aria-hidden="true" />}
+                <Poster src={posterUrl(e.movie.posterPath)} />
                 <div className="review-text">
                   <p className="review-title">{e.movie.title}</p>
                   <p className="review-meta">{savedMonth(e.addedAt)}</p>
