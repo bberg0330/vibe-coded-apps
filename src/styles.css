@@ -878,7 +878,7 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 
 /* Pick for us (Figma 03 Screens · 19). */
 .whose-turn-text { display: flex; align-items: center; margin: 0; }
-.whose-turn .btn { flex: none; }
+.whose-turn .btn { flex: none; margin-left: auto; }
 .pick-source { margin: 0; color: var(--muted); font-size: 14px; }
 .pick-runtime { display: flex; gap: 4px; }
 /* 31px chips, 44px tap area. */

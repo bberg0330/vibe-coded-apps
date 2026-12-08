@@ -209,6 +209,7 @@ export default function App() {
   // The one-time "Rate past films" Home prompt: how many films it offers, while open.
   const [ratePastPrompt, setRatePastPrompt] = useState<number | null>(null)
   const [pickOpen, setPickOpen] = useState(false)
+  const runtimeLookups = useRef(new Set<number>())
   // True once What's new or the rating prompt opened this load: the sweep prompt never shares an open with them.
   const otherPromptShown = useRef(false)
   // The sweep's films, frozen when it opens so answers don't reshuffle it.
@@ -744,7 +745,7 @@ export default function App() {
     try {
       if (target) {
         await addToWatchlist(movie, activeProfileId ?? PROFILES[0].id)
-        void saveWatchlistRuntime(tmdbId)
+        void saveWatchlistRuntime(tmdbId).then(() => setHistoryVersion((v) => v + 1))
       } else await removeFromWatchlist(tmdbId)
       // A manual change supersedes any pending "undo ✓ restores it".
       removedOnWatchRef.current.delete(tmdbId)
@@ -791,19 +792,26 @@ export default function App() {
    * the add is saved: adding never waits for TMDB. A failure leaves it unknown
    * (it always passes the filter) and it is tried again next time Pick opens.
    */
-  const saveWatchlistRuntime = async (tmdbId: number) => {
+  const saveWatchlistRuntime = async (tmdbId: number): Promise<void> => {
     try {
       await setWatchlistRuntime(tmdbId, await getMovieRuntime(tmdbId))
-      setHistoryVersion((v) => v + 1)
-    } catch { /* Unknown runtime: fits every filter. */ }
+    } catch {
+      // Left unknown: it fits every length filter, and is looked up again next time.
+    }
   }
 
   /** Opens Pick for us, first filling in runtimes for films saved before they were recorded. */
   const openPickForUs = () => {
     setPickOpen(true)
-    void (async () => {
-      for (const e of getWatchlist()) if (e.runtimeMin === undefined) await saveWatchlistRuntime(e.movie.tmdbId)
-    })()
+    // Skips lookups still in flight from an earlier open.
+    const missing = getWatchlist().filter((e) => e.runtimeMin === undefined && !runtimeLookups.current.has(e.movie.tmdbId))
+    missing.forEach((e) => runtimeLookups.current.add(e.movie.tmdbId))
+    if (missing.length > 0) {
+      void Promise.all(missing.map((e) => saveWatchlistRuntime(e.movie.tmdbId))).then(() => {
+        missing.forEach((e) => runtimeLookups.current.delete(e.movie.tmdbId))
+        setHistoryVersion((v) => v + 1)
+      })
+    }
   }
 
   const markWatchlistWatched = (entry: WatchlistEntry) =>

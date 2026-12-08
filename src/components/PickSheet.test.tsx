@@ -51,3 +51,15 @@ describe('PickSheet', () => {
     expect(props.onWatch).toHaveBeenCalledWith(films[0])
   })
 })
+
+describe('PickSheet when the list changes underneath it', () => {
+  it('draws another film when the one on show leaves the list, and closes when the list empties', () => {
+    const props = { sourceLabel: 'the Watchlist', savedBy: () => 'Brian', onWatch: vi.fn(), onClose: vi.fn(), random: () => 0 }
+    const { rerender } = render(<PickSheet {...props} films={films} />)
+    expect(screen.getByRole('heading', { name: 'Heat' })).toBeInTheDocument()
+    rerender(<PickSheet {...props} films={[films[1]]} />)
+    expect(screen.getByRole('heading', { name: 'Short' })).toBeInTheDocument()
+    rerender(<PickSheet {...props} films={[]} />)
+    expect(props.onClose).toHaveBeenCalled()
+  })
+})

@@ -18,11 +18,19 @@ export function pickPool(watchlist: WatchlistEntry[], turn: string | null): { fi
   return theirs.length > 0 ? { films: theirs, owner: turn } : { films: watchlist, owner: null }
 }
 
+export function runtimeFilter(id: RuntimeFilter) {
+  return RUNTIME_FILTERS.find((f) => f.id === id) ?? RUNTIME_FILTERS[0]
+}
+
 /** Films that fit the length filter. An unknown runtime always fits. */
 export function fitsRuntime(films: WatchlistEntry[], filter: RuntimeFilter): WatchlistEntry[] {
-  const max = RUNTIME_FILTERS.find((f) => f.id === filter)?.maxMin ?? null
+  const max = runtimeFilter(filter).maxMin
   if (max === null) return films
   return films.filter((e) => e.runtimeMin == null || e.runtimeMin < max)
+}
+
+export function includesFilm(films: WatchlistEntry[], entry: WatchlistEntry | null): boolean {
+  return entry !== null && films.some((e) => e.movie.tmdbId === entry.movie.tmdbId)
 }
 
 /**

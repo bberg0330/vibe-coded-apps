@@ -245,7 +245,7 @@ export function SearchScreen({
 
       {!logMode && (turnMessage || onPickForUs) && (
         <div className="whose-turn">
-          {turnMessage ? <p className="whose-turn-text"><span aria-hidden="true">🎬 </span>{turnMessage}</p> : <span />}
+          {turnMessage && <p className="whose-turn-text"><span aria-hidden="true">🎬 </span>{turnMessage}</p>}
           {onPickForUs && <Button onClick={onPickForUs}><span aria-hidden="true">🎲 </span>Pick for us</Button>}
         </div>
       )}

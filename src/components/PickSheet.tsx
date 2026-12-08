@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { posterUrl } from '../api/tmdb'
 import { Button } from './Button'
+import { Chip } from './Chip'
 import { SectionHeading } from './SectionHeading'
 import { useDialogFocus } from '../hooks/useDialogFocus'
-import { RUNTIME_FILTERS, fitsRuntime, formatRuntime, nextPick, type RuntimeFilter } from '../data/pickForUs'
+import { RUNTIME_FILTERS, fitsRuntime, formatRuntime, includesFilm, nextPick, runtimeFilter, type RuntimeFilter } from '../data/pickForUs'
 import type { WatchlistEntry } from '../types'
 
 const TITLE = 'Pick for us'
@@ -31,24 +32,27 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
   const [current, setCurrent] = useState<WatchlistEntry | null>(first)
 
   const fitting = fitsRuntime(films, filter)
-  // Keep the current film if it still fits; otherwise draw from what does.
-  const film = current && fitting.some((e) => e.movie.tmdbId === current.movie.tmdbId) ? current : null
+  const film = includesFilm(fitting, current) ? current : null
 
-  const draw = (pool: WatchlistEntry[], already: number[]) => {
-    const next = nextPick(pool, already.filter((id) => pool.some((e) => e.movie.tmdbId === id)), random)
-    // Every film shown once: start a new cycle from this one.
-    const cycled = next !== null && already.includes(next.movie.tmdbId)
-    setShown(next === null ? already : cycled ? [next.movie.tmdbId] : [...already, next.movie.tmdbId])
+  const draw = (pool: WatchlistEntry[]) => {
+    const next = nextPick(pool, shown, random)
+    if (next === null) { setCurrent(null); return }
+    // Every film in this pool shown once: forget them and start a new cycle with this one.
+    const inPool = new Set(pool.map((e) => e.movie.tmdbId))
+    const cycled = shown.includes(next.movie.tmdbId)
+    setShown(cycled ? [...shown.filter((id) => !inPool.has(id)), next.movie.tmdbId] : [...shown, next.movie.tmdbId])
     setCurrent(next)
   }
 
-  const chooseFilter = (f: RuntimeFilter) => {
-    setFilter(f)
-    const pool = fitsRuntime(films, f)
-    if (!(current && pool.some((e) => e.movie.tmdbId === current.movie.tmdbId))) draw(pool, shown)
-  }
+  // The film on show stopped fitting (a runtime arrived, or it was ticked or
+  // removed elsewhere): draw another. An empty Watchlist closes the sheet.
+  const fittingKey = fitting.map((e) => e.movie.tmdbId).join(',')
+  useEffect(() => {
+    if (films.length === 0) onClose()
+    else if (!film && fitting.length > 0) draw(fitting)
+  }, [fittingKey, films.length])
 
-  const label = RUNTIME_FILTERS.find((f) => f.id === filter)!.label
+  const label = runtimeFilter(filter).label
   const count = films.length === 1 ? '1 film' : `${films.length} films`
 
   return (
@@ -62,10 +66,7 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
         <p className="pick-source">From {sourceLabel} · {count}</p>
         <div className="pick-runtime" role="group" aria-label="Length">
           {RUNTIME_FILTERS.map((f) => (
-            <button
-              key={f.id} type="button" className="chip" aria-pressed={filter === f.id}
-              onClick={() => chooseFilter(f.id)}
-            >{f.label}</button>
+            <Chip key={f.id} label={f.label} active={filter === f.id} onClick={() => setFilter(f.id)} />
           ))}
         </div>
         {film ? (
@@ -84,7 +85,7 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
             </div>
             <div className="pick-actions">
               <Button onClick={() => onWatch(film)}>✓ Watch tonight</Button>
-              <Button variant="secondary" onClick={() => draw(fitting, shown)} disabled={fitting.length < 2}>
+              <Button variant="secondary" onClick={() => draw(fitting)} disabled={fitting.length < 2}>
                 <span aria-hidden="true">🎲 </span>Pick again
               </Button>
             </div>
@@ -92,7 +93,7 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
         ) : (
           <div className="pick-empty">
             <p>Nothing {label.toLowerCase()} on {sourceLabel}.</p>
-            <Button onClick={() => chooseFilter('any')}>Show any length</Button>
+            <Button onClick={() => setFilter('any')}>Show any length</Button>
           </div>
         )}
       </div>
