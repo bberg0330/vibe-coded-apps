@@ -99,7 +99,7 @@ export async function handleOmdb(query: Query, keys: LookupKeys, scoreCache?: Sc
 }
 
 /** How many floor-passing films the shared list carries, so household exclusions still leave a full row. */
-export const SHARED_LIST_SIZE = 24
+export const SHARED_LIST_SIZE = 30
 
 /**
  * `GET /api/recommendations?source=<tmdbId>` → the ranked, scored,
@@ -122,14 +122,20 @@ export async function handleRecommendations(
   const getScores: ScoreLookup = async (movies) =>
     (await resolveScores(movies, keys, scoreCache)).scores
 
+  // Each sampled actor's films, so the app can weigh them against the household's ratings.
+  // Not household data, so the list stays cacheable for everyone.
+  const actorFilms: Record<string, number[]> = {}
   try {
     const items = await buildRecommendations(source, {
       getCredits: async (id) => toCast((await tmdbFetch<{ cast: TmdbCast[] }>(token, `/movie/${id}/credits`, {})).cast),
-      getFilmography: async (id) =>
-        (await tmdbFetch<{ cast: TmdbMovie[] }>(token, `/person/${id}/movie_credits`, {})).cast.map(toMovie),
+      getFilmography: async (id) => {
+        const films = (await tmdbFetch<{ cast: TmdbMovie[] }>(token, `/person/${id}/movie_credits`, {})).cast.map(toMovie)
+        actorFilms[String(id)] = films.map((m) => m.tmdbId)
+        return films
+      },
       getScores,
     }, { limit: SHARED_LIST_SIZE })
-    return { status: 200, body: { items }, cacheControl: SHARED_CACHE }
+    return { status: 200, body: { items, actorFilms }, cacheControl: SHARED_CACHE }
   } catch (err) {
     return { status: err instanceof UpstreamError ? err.status : 502, body: { error: 'recommendations_failed' } }
   }

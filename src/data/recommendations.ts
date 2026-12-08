@@ -2,6 +2,7 @@ import { getHistory, getSeenBefore } from './history'
 import { apiFetch } from './session'
 import { getAllWatchingTonight, getRecentlyWatchedBy } from './watching'
 import type { RecommendationWithAttribution } from './recommendationEngine'
+import { chooseSource, rankForHousehold } from './recommendationRanking'
 import type { WatchEntry } from '../types'
 
 export type { RecommendationWithAttribution } from './recommendationEngine'
@@ -24,7 +25,13 @@ const ENDPOINT = '/api/recommendations'
  * and the list can't disagree about which film they're based on.
  */
 export function pickSourceMovie(profileId: string): WatchEntry['movie'] | null {
-  return getRecentlyWatchedBy(profileId)?.movie ?? getHistory()[0]?.movie ?? null
+  const latest = getRecentlyWatchedBy(profileId)?.movie ?? getHistory()[0]?.movie ?? null
+  return chooseSource(latest, ratedWatches(), profileId)
+}
+
+/** Every viewing that can carry a rating: movie nights newest first, then Seen before. */
+function ratedWatches(): WatchEntry[] {
+  return [...getHistory(), ...getSeenBefore()]
 }
 
 /**
@@ -36,7 +43,8 @@ export function pickSourceMovie(profileId: string): WatchEntry['movie'] | null {
  * it. This drops anything the household has already seen — via the shared
  * `history` array, or via any profile's `nowWatching` entry (which never gets
  * archived into `history`, so it's the only record of a "watched via
- * watching tonight" film) — and keeps the top `MAX_RESULTS`.
+ * watching tonight" film), reorders the rest with the household's ratings
+ * and the films' scores (see recommendationRanking.ts), and keeps the top `MAX_RESULTS`.
  */
 export async function getRecommendationsFor(profileId: string): Promise<Recommendations | null> {
   const source = pickSourceMovie(profileId)
@@ -44,7 +52,11 @@ export async function getRecommendationsFor(profileId: string): Promise<Recommen
 
   const res = await apiFetch(`${ENDPOINT}?${new URLSearchParams({ source: String(source.tmdbId) })}`)
   if (!res.ok) throw new Error(`Recommendations request failed with ${res.status}`)
-  const { items } = (await res.json()) as { items: RecommendationWithAttribution[] }
+  const { items, actorFilms = {} } = (await res.json()) as {
+    items: RecommendationWithAttribution[]
+    /** Each sampled cast member's films (tmdbIds), for weighing their films you've rated. */
+    actorFilms?: Record<string, number[]>
+  }
 
   const seen = new Set<number>([
     ...getHistory().map((e) => e.movie.tmdbId),
@@ -52,5 +64,6 @@ export async function getRecommendationsFor(profileId: string): Promise<Recommen
     ...getAllWatchingTonight().map((e) => e.movie.tmdbId),
   ])
 
-  return { source, items: items.filter((m) => !seen.has(m.tmdbId)).slice(0, MAX_RESULTS) }
+  const unseen = items.filter((m) => !seen.has(m.tmdbId))
+  return { source, items: rankForHousehold(unseen, actorFilms, ratedWatches()).slice(0, MAX_RESULTS) }
 }

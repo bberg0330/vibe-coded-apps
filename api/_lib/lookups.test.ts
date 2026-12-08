@@ -120,6 +120,7 @@ describe('handleRecommendations', () => {
     const { items } = result.body as { items: { tmdbId: number; tomatometer: number; viaActors: unknown[] }[] }
     expect(items.map((m) => m.tmdbId)).toEqual([200, 201])
     expect(items[0]).toMatchObject({ tomatometer: 80, popcornmeter: 80 })
+    expect((result.body as { actorFilms: unknown }).actorFilms).toEqual({ 1: [100, 200, 201] })
   })
 
   it(`returns up to ${SHARED_LIST_SIZE} films so household exclusions still leave a full row`, async () => {
