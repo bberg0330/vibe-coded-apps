@@ -17,6 +17,7 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 const MAX_WRITE_ATTEMPTS = 5;
 
 type StoreRow = {
+  revision: number;
   version: number;
   history: Store['history'] | null;
   enabled_services: Store['enabledServices'] | null;
@@ -26,6 +27,7 @@ type StoreRow = {
 
 function toStore(row: StoreRow): Store {
   return {
+    revision: row.revision,
     version: row.version,
     history: row.history || [],
     enabledServices: row.enabled_services || [],
@@ -48,7 +50,7 @@ export default async function handler(
     if (req.method === 'GET') {
       const { data: rows, error } = await supabase
         .from('movie_night_store')
-        .select('version, history, enabled_services, now_watching, watchlist')
+        .select('revision, version, history, enabled_services, now_watching, watchlist')
         .order('id', { ascending: true })
         .limit(1);
 
@@ -97,7 +99,7 @@ export default async function handler(
           })
           .eq('id', current.id)
           .eq('revision', current.revision)
-          .select('version, history, enabled_services, now_watching, watchlist')
+          .select('revision, version, history, enabled_services, now_watching, watchlist')
           .maybeSingle();
 
         if (updateError) throw updateError;

@@ -11,7 +11,7 @@ import { resetStoreForTests, getStoreSnapshot } from './data/store'
 import { applyOp } from '../vite-plugins/store-ops'
 import { emptyStore } from './types'
 import type { WatchlistEntry } from './types'
-import type { StoreOp, Movie, WatchEntry } from './types'
+import type { Store, StoreOp, Movie, WatchEntry } from './types'
 import { hashFor } from './router'
 import { ratePastPrompted } from './data/ratings'
 import { PROFILES, type ProfileId } from './data/profiles'
@@ -38,9 +38,16 @@ const rushmoreSearchResults = {
 
 /**
  * A fake server for both endpoints the app calls: TMDB search, and the
- * shared store. Store writes are applied to the current snapshot and
- * echoed back, exactly like the real dev-server plugin does.
+ * shared store. Like the real server it keeps its own copy of the store and
+ * a revision, so ops sent in parallel each build on the last one. It starts
+ * from the client's snapshot (where tests seed it) at the first write.
  */
+let serverStore: Store | null = null
+function serverApply(op: StoreOp): Store {
+  const base = serverStore ?? getStoreSnapshot()
+  serverStore = { ...applyOp(base, op), revision: (base.revision ?? 0) + 1 }
+  return serverStore
+}
 function stubAppServer() {
   vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
     if (String(url).startsWith('/api/session')) {
@@ -54,8 +61,7 @@ function stubAppServer() {
     }
     if (String(url).startsWith('/api/store')) {
       if (init?.method === 'POST') {
-        const op = JSON.parse(String(init.body)) as StoreOp
-        const next = applyOp(getStoreSnapshot(), op)
+        const next = serverApply(JSON.parse(String(init.body)) as StoreOp)
         return { ok: true, status: 200, json: async () => next }
       }
       return { ok: true, status: 200, json: async () => getStoreSnapshot() }
@@ -65,6 +71,7 @@ function stubAppServer() {
 }
 
 beforeEach(() => {
+  serverStore = null
   searchDebounce.ms = 0
   window.location.hash = ''
   clearHttpCache()

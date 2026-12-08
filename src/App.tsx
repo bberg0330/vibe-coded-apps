@@ -792,17 +792,14 @@ export default function App() {
    * one Undo that puts them all back as they were.
    */
   const removeWatchedFromWatchlist = async (entries: WatchlistEntry[]) => {
-    const removed: WatchlistEntry[] = []
-    for (const entry of entries) {
-      if (await setOnWatchlist(entry.movie, false)) removed.push(entry)
-    }
+    const saved = await Promise.all(entries.map((entry) => setOnWatchlist(entry.movie, false)))
+    const removed = entries.filter((_, i) => saved[i])
     if (removed.length === 0) return
     showUndo({
       message: removed.length === 1 ? `Removed ${removed[0].movie.title}` : `Removed ${removed.length} films`,
       action: async () => {
         try {
-          // One at a time: each write is based on the store the last one left.
-          for (const e of removed) await restoreToWatchlist(e)
+          await Promise.all(removed.map((e) => restoreToWatchlist(e)))
         } catch {
           setSaveError("Couldn't put those back on the watchlist.")
         } finally {
@@ -844,15 +841,11 @@ export default function App() {
     const missing = getWatchlist().filter((e) => e.runtimeMin === undefined && !runtimeLookups.current.has(e.movie.tmdbId))
     missing.forEach((e) => runtimeLookups.current.add(e.movie.tmdbId))
     if (missing.length > 0) {
-      // Look up in parallel, save one at a time: the store server rewrites the
-      // whole row per op, so overlapping saves would drop each other's runtime.
+      // A failed lookup or save leaves it unknown, and it is tried again next open.
       void (async () => {
-        const found = await Promise.all(missing.map((e) => getMovieRuntime(e.movie.tmdbId).catch(() => undefined)))
-        for (const [i, e] of missing.entries()) {
-          const runtimeMin = found[i]
-          if (runtimeMin === undefined) continue // failed: unknown, tried again next open
-          try { await setWatchlistRuntime(e.movie.tmdbId, runtimeMin) } catch { /* tried again next open */ }
-        }
+        await Promise.all(missing.map(async (e) => {
+          try { await setWatchlistRuntime(e.movie.tmdbId, await getMovieRuntime(e.movie.tmdbId)) } catch { /* tried again next open */ }
+        }))
         missing.forEach((e) => runtimeLookups.current.delete(e.movie.tmdbId))
         setHistoryVersion((v) => v + 1)
       })()
