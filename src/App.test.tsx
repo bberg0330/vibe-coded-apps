@@ -1428,6 +1428,30 @@ describe('App - Watchlist prune', () => {
   })
 })
 
+describe('App - Your year', () => {
+  const [laura] = PROFILES
+  const film = (tmdbId: number, title: string) => ({ tmdbId, title, year: 2000, posterPath: null, tomatometer: null, popcornmeter: null })
+
+  it('Rewind shows the latest year with nights; the card opens the recap and ‹ steps back a year', async () => {
+    resetStoreForTests({
+      ...getStoreSnapshot(),
+      history: [
+        { watchedAt: '2026-03-02T20:00:00', movie: film(1, 'One'), discoveredVia: null, runtimeMin: 120 },
+        { watchedAt: '2026-03-09T20:00:00', movie: film(2, 'Two'), discoveredVia: null, runtimeMin: 60 },
+        { watchedAt: '2025-06-01T20:00:00', movie: film(3, 'Three'), discoveredVia: null },
+      ],
+    })
+    await renderApp(laura.id)
+    await userEvent.click(within(screen.getByRole('navigation', { name: /tabs|main/i })).getByRole('button', { name: 'Rewind' }))
+    await userEvent.click(await screen.findByRole('button', { name: /Your 2026.*2 films · 3 hours/ }))
+    expect(await screen.findByRole('heading', { name: 'Your 2026' })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/rewind/you/2026')
+    await userEvent.click(screen.getByRole('button', { name: 'Previous year, 2025' }))
+    expect(await screen.findByRole('heading', { name: 'Your 2025' })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/rewind/you/2025')
+  })
+})
+
 describe('App - rate past films', () => {
   const [laura] = PROFILES
   const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString()

@@ -911,3 +911,28 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .review-title { margin: 0; font-weight: 600; font-size: 16px; line-height: 22.4px; }
 .review-meta { margin: 0; color: var(--muted); font-size: 14px; line-height: 19.6px; }
 .review-row .btn { flex: none; }
+
+/* Your year (Figma: 03 Screens · 20). Card on Rewind + recap screen: surface cards, 12px radius/padding, 12px apart. */
+.your-year-card { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 12px; padding: 16px; border: 0; border-radius: 12px; background: var(--surface); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.your-year-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.your-year-title { font-size: 16px; line-height: 22.4px; font-weight: 600; }
+.your-year-meta { font-size: 14px; line-height: 19.6px; color: var(--muted); }
+.your-year-chevron { font-size: 22px; color: var(--muted); }
+.your-year { display: flex; flex-direction: column; gap: 12px; }
+.year-switcher { display: flex; align-items: center; justify-content: space-between; }
+.year-switcher h1 { margin: 0; }
+.year-step { width: 44px; height: 44px; border: 0; background: none; color: var(--accent-text); font-size: 22px; font-weight: 700; cursor: pointer; }
+.year-step[aria-disabled="true"] { color: var(--muted); opacity: .35; cursor: default; }
+.stat-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface); }
+.stat-card p { margin: 0; }
+.stat-label { margin: 0; font-size: 11px; line-height: 15.4px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
+.stat-totals { display: flex; gap: 24px; }
+.stat-big { font-size: 22px; line-height: 30.8px; font-weight: 700; }
+.stat-title { font-size: 16px; line-height: 22.4px; font-weight: 600; }
+.stat-sub { font-size: 14px; line-height: 19.6px; color: var(--muted); }
+.stat-note { font-size: 12px; line-height: 16.8px; color: var(--muted); }
+.stat-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.stat-score { font-size: 16px; font-weight: 600; color: var(--accent-text); }
+.stat-pair { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stat-film { display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.stat-film .poster { width: 40px; height: 60px; border-radius: 4px; }

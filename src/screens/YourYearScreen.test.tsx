@@ -1,0 +1,54 @@
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { YourYearScreen } from './YourYearScreen'
+import type { Rating, WatchEntry } from '../types'
+
+const profiles = [{ id: 'laura', name: 'Laura' }, { id: 'brian', name: 'Brian' }] as never
+let id = 1
+const night = (date: string, extra: Partial<WatchEntry> = {}): WatchEntry => ({
+  watchedAt: `${date}T20:00:00`,
+  movie: { tmdbId: id, title: `Film ${id++}`, year: 2000, posterPath: null, tomatometer: null, popcornmeter: null },
+  discoveredVia: null, runtimeMin: 120, ...extra,
+})
+const pick = (date: string, pickedBy: string, ratings: Record<string, Rating>, title?: string) =>
+  night(date, { pickedBy, ratings, ...(title ? { movie: { tmdbId: id++, title, year: 2000, posterPath: null, tomatometer: null, popcornmeter: null } } : {}) })
+
+const history = [
+  pick('2026-01-05', 'laura', { laura: 'up', brian: 'up' }, 'Paddington 2'),
+  pick('2026-01-12', 'laura', { laura: 'up', brian: 'down' }),
+  pick('2026-01-19', 'laura', { laura: 'up', brian: 'up' }),
+  night('2026-02-01', { runtimeMin: undefined }),
+  night('2025-11-03'),
+]
+
+describe('YourYearScreen', () => {
+  it('shows the year’s stats', () => {
+    render(<YourYearScreen year={2026} history={history} profiles={profiles} onChangeYear={vi.fn()} />)
+    expect(screen.getByRole('heading', { name: 'Your 2026' })).toBeInTheDocument()
+    expect(screen.getByText('Hours from 3 of 4 films')).toBeInTheDocument()
+    const best = screen.getByRole('region', { name: 'Who chose best' })
+    expect(within(best).getByText('2 of 3 nights liked')).toBeInTheDocument()
+    expect(within(best).getByText('67%')).toBeInTheDocument()
+    expect(within(best).getByText('Not enough picks yet')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Longest streak' })).getByText('4 weeks')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: /Top-rated film/ })).getByText('Paddington 2')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Busiest month' })).getByText('January · 3 nights')).toBeInTheDocument()
+  })
+
+  it('steps to an older year; next is disabled on the newest', async () => {
+    const onChangeYear = vi.fn()
+    render(<YourYearScreen year={2026} history={history} profiles={profiles} onChangeYear={onChangeYear} />)
+    const next = screen.getByRole('button', { name: 'Next year' })
+    expect(next).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(next)
+    expect(onChangeYear).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Previous year, 2025' }))
+    expect(onChangeYear).toHaveBeenCalledWith(2025)
+  })
+
+  it('hides Top-rated film when nothing was rated', () => {
+    render(<YourYearScreen year={2025} history={history} profiles={profiles} onChangeYear={vi.fn()} />)
+    expect(screen.queryByRole('region', { name: /Top-rated film/ })).toBeNull()
+  })
+})
