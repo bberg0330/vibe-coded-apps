@@ -22,6 +22,8 @@ import { RatePastScreen } from './screens/RatePastScreen'
 import { RatingSheet } from './components/RatingSheet'
 import { pendingRatings, latestWatch, ratingOf, pastToRate, ratePastPrompted, markRatePastPrompted, RATE_PAST_PROMPT_MIN } from './data/ratings'
 import { whoseTurn, turnLine, possessive, pickHint } from './data/turns'
+import { pickPool } from './data/pickForUs'
+import { PickSheet } from './components/PickSheet'
 import { getMovieRuntime } from './api/tmdb'
 import { latestRelease, getSeenRelease, markReleaseSeen } from './data/releaseNotes'
 import { AlertsPanel } from './components/AlertsPanel'
@@ -37,7 +39,7 @@ import { RewindYearScreen } from './screens/RewindYearScreen'
 import type { RewindFilm } from './api/rewind'
 import { getNowWatching, cancelWatching } from './data/watching'
 import {
-  getWatchlist, getWatchlistEntry, isOnWatchlist, addToWatchlist, removeFromWatchlist, restoreToWatchlist,
+  getWatchlist, getWatchlistEntry, isOnWatchlist, addToWatchlist, removeFromWatchlist, restoreToWatchlist, setWatchlistRuntime,
 } from './data/watchlist'
 import { loadStore, getStoreSnapshot } from './data/store'
 import { loadScores } from './data/scores'
@@ -206,6 +208,7 @@ export default function App() {
   ratingPromptRef.current = ratingPrompt
   // The one-time "Rate past films" Home prompt: how many films it offers, while open.
   const [ratePastPrompt, setRatePastPrompt] = useState<number | null>(null)
+  const [pickOpen, setPickOpen] = useState(false)
   // True once What's new or the rating prompt opened this load: the sweep prompt never shares an open with them.
   const otherPromptShown = useRef(false)
   // The sweep's films, frozen when it opens so answers don't reshuffle it.
@@ -739,8 +742,10 @@ export default function App() {
     setWatchlistOverride((prev) => new Map(prev).set(tmdbId, target))
 
     try {
-      if (target) await addToWatchlist(movie, activeProfileId ?? PROFILES[0].id)
-      else await removeFromWatchlist(tmdbId)
+      if (target) {
+        await addToWatchlist(movie, activeProfileId ?? PROFILES[0].id)
+        void saveWatchlistRuntime(tmdbId)
+      } else await removeFromWatchlist(tmdbId)
       // A manual change supersedes any pending "undo ✓ restores it".
       removedOnWatchRef.current.delete(tmdbId)
       return true
@@ -781,6 +786,26 @@ export default function App() {
       },
     })
   }
+  /**
+   * Looks up a Watchlist film's runtime for Pick for us's length chips, after
+   * the add is saved: adding never waits for TMDB. A failure leaves it unknown
+   * (it always passes the filter) and it is tried again next time Pick opens.
+   */
+  const saveWatchlistRuntime = async (tmdbId: number) => {
+    try {
+      await setWatchlistRuntime(tmdbId, await getMovieRuntime(tmdbId))
+      setHistoryVersion((v) => v + 1)
+    } catch { /* Unknown runtime: fits every filter. */ }
+  }
+
+  /** Opens Pick for us, first filling in runtimes for films saved before they were recorded. */
+  const openPickForUs = () => {
+    setPickOpen(true)
+    void (async () => {
+      for (const e of getWatchlist()) if (e.runtimeMin === undefined) await saveWatchlistRuntime(e.movie.tmdbId)
+    })()
+  }
+
   const markWatchlistWatched = (entry: WatchlistEntry) =>
     requestWatched(asMovie(entry.movie), null, { forceLog: true })
   const isWatchlistPending = (tmdbId: number) => pendingWatchlist.has(tmdbId)
@@ -936,6 +961,19 @@ export default function App() {
           onClose={() => setRatePastPrompt(null)}
         />
       )}
+      {pickOpen && (() => {
+        const { films, owner } = pickPool(visibleWatchlist, whoseTurn(getStoreSnapshot().history, PROFILES))
+        const who = owner === null ? null : possessive(owner, activeProfileId, PROFILES)
+        return (
+          <PickSheet
+            films={films}
+            sourceLabel={who ? `${who} Watchlist` : 'the Watchlist'}
+            savedBy={(id) => (id === activeProfileId ? 'you' : profileName(id))}
+            onWatch={(entry) => { setPickOpen(false); markWatchlistWatched(entry) }}
+            onClose={() => setPickOpen(false)}
+          />
+        )
+      })()}
       {markSheet && (() => {
         // Opened from Change (a logged movie night): Whose pick?, if this watch has one.
         const night = markSheet.moveFrom
@@ -982,6 +1020,7 @@ export default function App() {
           key={current.kind}
           mode={current.kind === 'logFilm' ? 'log' : 'search'}
           turnMessage={turnLine(whoseTurn(getStoreSnapshot().history, PROFILES), activeProfileId, PROFILES)}
+          onPickForUs={visibleWatchlist.length > 0 ? openPickForUs : undefined}
           onOpenMovie={(movie) => navigate({ kind: 'cast', movie })}
           watchCountFor={watchCount}
           isPending={(tmdbId) => pendingWatch.has(tmdbId)}

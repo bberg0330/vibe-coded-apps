@@ -1357,6 +1357,39 @@ describe('App - whose turn', () => {
   })
 })
 
+describe('App - pick for us', () => {
+  const [laura, brian] = PROFILES
+  const film = (tmdbId: number, title: string) => ({ tmdbId, title, year: 2000, posterPath: null, tomatometer: null, popcornmeter: null })
+  const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString()
+
+  it('hides the button when the Watchlist is empty', async () => {
+    await renderApp(laura.id)
+    await screen.findByRole('searchbox')
+    expect(screen.queryByRole('button', { name: /pick for us/i })).not.toBeInTheDocument()
+  })
+
+  it('picks from whoever’s turn it is and ✓ logs it as their pick', async () => {
+    resetStoreForTests({
+      ...getStoreSnapshot(),
+      history: [{ watchedAt: daysAgo(3), movie: film(1, 'Old'), discoveredVia: null, pickedBy: laura.id, ratings: { [laura.id]: 'up', [brian.id]: 'up' } }],
+      watchlist: [
+        { addedAt: daysAgo(2), profileId: brian.id, movie: film(2, 'Brian Film'), runtimeMin: 100 },
+        { addedAt: daysAgo(1), profileId: laura.id, movie: film(3, 'Laura Film'), runtimeMin: 100 },
+      ],
+    })
+    await renderApp(laura.id)
+    await userEvent.click(await screen.findByRole('button', { name: /pick for us/i }))
+    const sheet = await screen.findByRole('dialog', { name: 'Pick for us' })
+    expect(within(sheet).getByText(`From ${brian.name}’s Watchlist · 1 film`)).toBeInTheDocument()
+    expect(within(sheet).getByRole('heading', { name: 'Brian Film' })).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: '✓ Watch tonight' }))
+    await waitFor(() => expect(getHistory()[0].movie.tmdbId).toBe(2))
+    expect(getHistory()[0].pickedBy).toBe(brian.id)
+    expect(getStoreSnapshot().watchlist.map((e) => e.movie.tmdbId)).toEqual([3])
+    expect(screen.queryByRole('dialog', { name: 'Pick for us' })).not.toBeInTheDocument()
+  })
+})
+
 describe('App - rate past films', () => {
   const [laura] = PROFILES
   const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString()
