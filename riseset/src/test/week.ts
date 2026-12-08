@@ -28,6 +28,7 @@ export function testWeek(over: Partial<Week> = {}): Week {
     nights,
     ahead: [...nights.slice(2), recoveryNight('2026-12-14'), activeNight('2026-12-15', retinal)],
     notes: [],
+    shelfHasNightActives: true,
     checked: [],
     checkedYesterday: [],
     lastNight: { ...recoveryNight('2026-12-08'), activeName: null },

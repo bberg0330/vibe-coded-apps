@@ -19,9 +19,9 @@ describe('week', () => {
 
   it('knows a week with no actives', () => {
     expect(isQuietWeek(testWeek())).toBe(false)
-    const quiet = testWeek({ nights: testWeek().nights.map((n) => recoveryNight(n.date)) })
-    expect(isQuietWeek(quiet)).toBe(true)
-    expect(isQuietWeek({ ...quiet, recovery: { through: '2026-12-11', canUndo: true } })).toBe(false)
+    expect(isQuietWeek(testWeek({ shelfHasNightActives: false }))).toBe(true)
+    // A retinoid left out (e.g. pregnancy) still counts as an active on the shelf.
+    expect(isQuietWeek(testWeek({ nights: testWeek().nights.map((n) => recoveryNight(n.date)) }))).toBe(false)
   })
 
   it('says how long recovery lasts and when actives come back', () => {

@@ -6,6 +6,7 @@ import { QuizOption } from '../components/QuizOption'
 import { RoutineStep } from '../components/RoutineStep'
 import { Sheet } from '../components/Sheet'
 import { api } from '../lib/api'
+import { isIrritated } from '../lib/feeling'
 import { dateLabel, routineView, stepLabel, type Feeling, type Week as WeekData, type WeekNight } from '../lib/today'
 import {
   ADJUST_OPTIONS,
@@ -32,9 +33,12 @@ export function Week({ week, skinType, onWeekChanged, onGoToShelf }: Props) {
   // An irritated answer shows "Plan updated" once the new week has loaded.
   const [updated, setUpdated] = useState<{ feeling: Feeling; before: WeekNight[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [undoing, setUndoing] = useState(false)
   const quiet = isQuietWeek(week)
 
   async function undo() {
+    if (undoing) return
+    setUndoing(true)
     setError(null)
     try {
       await api('skin', { method: 'DELETE' })
@@ -42,23 +46,25 @@ export function Week({ week, skinType, onWeekChanged, onGoToShelf }: Props) {
       onWeekChanged()
     } catch (e) {
       setError((e as Error).message)
+    } finally {
+      setUndoing(false)
     }
   }
 
   if (updated && week.checkinToday === updated.feeling) {
-    return <PlanUpdated week={week} feeling={updated.feeling} before={updated.before} onDone={() => setUpdated(null)} onUndo={undo} error={error} />
+    return <PlanUpdated week={week} feeling={updated.feeling} before={updated.before} onDone={() => setUpdated(null)} onUndo={undo} undoing={undoing} error={error} />
   }
 
   const recovery = recoveryCopy(week)
   const thanks = !recovery && (week.checkinToday === 'fine' || week.checkinToday === 'breakout')
   const notes = quiet ? ['Add a retinoid or exfoliant to your shelf to plan active nights.', ...week.notes] : week.notes
-  const shown = skinType && skinType !== 'changes' ? ` for ${skinType} skin` : ''
+  const skinSuffix = skinType && skinType !== 'changes' ? ` for ${skinType} skin` : ''
 
   return (
     <main className="screen week">
       <header className="week__header">
         <h1 className="large-title">This week</h1>
-        <p className="subheadline secondary">Built from your shelf{shown}</p>
+        <p className="subheadline secondary">Built from your shelf{skinSuffix}</p>
       </header>
 
       <ul className="week-strip" aria-label="This week">
@@ -92,7 +98,7 @@ export function Week({ week, skinType, onWeekChanged, onGoToShelf }: Props) {
             <p className="footnote">{recovery?.body ?? (thanks ? 'Your week stays as planned.' : 'Give it a few recovery nights.')}</p>
           </div>
           {recovery ? (
-            week.recovery!.canUndo && <button type="button" className="adjust-card__action" onClick={undo}>Undo</button>
+            week.recovery!.canUndo && <button type="button" className="adjust-card__action" onClick={undo} disabled={undoing}>Undo</button>
           ) : (
             <button type="button" className="adjust-card__action" onClick={() => setAdjusting(true)}>Adjust</button>
           )}
@@ -113,7 +119,7 @@ export function Week({ week, skinType, onWeekChanged, onGoToShelf }: Props) {
           onClose={() => setAdjusting(false)}
           onSaved={(feeling) => {
             setAdjusting(false)
-            if (feeling === 'tight' || feeling === 'red') setUpdated({ feeling, before: week.ahead })
+            if (isIrritated(feeling)) setUpdated({ feeling, before: week.ahead })
             onWeekChanged()
           }}
         />
@@ -201,12 +207,13 @@ function AdjustSheet({ onClose, onSaved }: { onClose: () => void; onSaved: (feel
 }
 
 /** "Plan updated" (Figma "Adjust — Plan updated"): what changed, with a way back. */
-function PlanUpdated({ week, feeling, before, onDone, onUndo, error }: {
+function PlanUpdated({ week, feeling, before, onDone, onUndo, undoing, error }: {
   week: WeekData
   feeling: Feeling
   before: WeekNight[]
   onDone: () => void
   onUndo: () => void
+  undoing: boolean
   error: string | null
 }) {
   const changes = planChanges(before, week.ahead, week.today)
@@ -234,7 +241,7 @@ function PlanUpdated({ week, feeling, before, onDone, onUndo, error }: {
       <p className="derm-note footnote">Still stinging after 3 days, or swelling or blistering? Stop your actives and see a dermatologist.</p>
       <footer className="plan-updated__footer">
         <Button onClick={onDone}>Got it</Button>
-        <button type="button" className="text-button" onClick={onUndo}>Undo changes</button>
+        <button type="button" className="text-button" onClick={onUndo} disabled={undoing}>Undo changes</button>
         {error && <p className="field-error" role="alert">{error}</p>}
       </footer>
     </main>

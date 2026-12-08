@@ -1,3 +1,4 @@
+import { isIrritated } from '../../src/lib/feeling.js'
 import { IRRITATION_PAUSE_NIGHTS, planWeek, type ActiveClass, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
 import { addDays, isoDay, parseDay } from '../../src/lib/days.js'
 import type { Feeling, FeedbackKind, NewShelfItem, Profile, RisesetStore } from './store.js'
@@ -178,9 +179,11 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
   // Last night may sit in the previous week (on a Monday).
   const last = weekday === 0 ? planFrom(addDays(weekStart, -7)).nights[6] : plan.nights[weekday - 1]
   // Same rule as the engine: an irritated check-in plus the next nights stay recovery.
-  const irritated = checkins.filter((c) => c.feeling === 'tight' || c.feeling === 'red').map((c) => c.day).sort()
+  const irritated = checkins.filter((c) => isIrritated(c.feeling)).map((c) => c.day).sort()
   const through = irritated.length ? addDays(irritated[irritated.length - 1], IRRITATION_PAUSE_NIGHTS - 1) : null
-  const checkinToday = checkins.find((c) => c.day === today)?.feeling ?? null
+  // Several answers on one day: an irritated one wins, since it is the one that changed the plan.
+  const todays = checkins.filter((c) => c.day === today).map((c) => c.feeling)
+  const checkinToday = todays.find(isIrritated) ?? todays[0] ?? null
   return ok({
     today,
     weekStart,
@@ -189,12 +192,14 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
     nights: plan.nights.map(withDate),
     ahead: [...plan.nights, ...nextWeek.nights].slice(weekday, weekday + 7).map(withDate),
     notes: plan.notes,
+    // Night actives on the shelf, scheduled or not (a pregnancy flag can leave a retinoid out).
+    shelfHasNightActives: items.some((i) => i.inUse !== false && (i.activeClass === 'retinoid' || i.activeClass === 'aha' || i.activeClass === 'bha')),
     checked: ticksOn(today),
     checkedYesterday: ticksOn(yesterday),
     lastNight: { ...last, date: yesterday, activeName: last.active?.name ?? null, activeDone: activeDone(last, yesterday) },
     checkinToday,
     recovery: through && through >= today
-      ? { through, canUndo: checkinToday === 'tight' || checkinToday === 'red' }
+      ? { through, canUndo: checkinToday !== null && isIrritated(checkinToday) }
       : null,
   })
 }

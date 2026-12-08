@@ -1,3 +1,5 @@
+import { isIrritated } from './feeling'
+import { IRRITATION_PAUSE_NIGHTS } from '../engine/week'
 import type { ActiveClass, ShelfItem, Step } from '../engine/week'
 import { routineAt, type Reminders, type Routine } from './mode'
 import { addDays, DAY_NAMES, parseDay, weekdayName } from './days'
@@ -25,6 +27,7 @@ export type Week = {
   checkinToday: Feeling | null
   /** A skin check-in has made nights recovery through `through`; `canUndo` while that check-in is today's. */
   recovery: { through: string; canUndo: boolean } | null
+  shelfHasNightActives: boolean
 }
 
 /** A routine for one day: its steps, which are ticked, and the Why card text. */
@@ -103,8 +106,8 @@ export const missedLastNight = (week: Week) => week.lastNight.kind === 'active' 
 
 /** "Thanks. Recovery nights through Friday." The engine keeps today and the next two nights as recovery. */
 export function checkinThanks(feeling: Feeling, today: string) {
-  if (feeling !== 'tight' && feeling !== 'red') return 'Thanks.'
-  return `Thanks. Recovery nights through ${weekdayName(addDays(today, 2))}.`
+  if (!isIrritated(feeling)) return 'Thanks.'
+  return `Thanks. Recovery nights through ${weekdayName(addDays(today, IRRITATION_PAUSE_NIGHTS - 1))}.`
 }
 
 /** The Why sheet for one step: what it does, why it's in this routine, how to apply, and any caution. */

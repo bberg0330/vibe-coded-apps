@@ -81,7 +81,7 @@ describe('Week', () => {
 
   it('a week with no actives points to Shelf, without Adjust', () => {
     const onGoToShelf = vi.fn()
-    const quiet = testWeek({ nights: testWeek().nights.map((n) => recoveryNight(n.date)) })
+    const quiet = testWeek({ shelfHasNightActives: false, nights: testWeek().nights.map((n) => recoveryNight(n.date)) })
     render(<Week week={quiet} {...props} onGoToShelf={onGoToShelf} />)
     expect(screen.getByText('Wed · Simple night')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Adjust' })).toBeNull()

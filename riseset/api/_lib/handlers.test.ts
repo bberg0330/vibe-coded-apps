@@ -194,6 +194,16 @@ describe('week: used nights, the next seven nights and recovery', () => {
     expect((await week(store, new Date('2026-12-12T15:00:00Z'))).recovery).toBeNull()
   })
 
+  it('a later answer the same day keeps the irritated one undoable', async () => {
+    const { store } = await setUp()
+    await addSkinCheckin(store, ME, { feeling: 'fine' }, NOW)
+    await addSkinCheckin(store, ME, { feeling: 'red' }, NOW)
+    const w = (await getWeek(store, ME, NOW)).body as { checkinToday: string; recovery: unknown; shelfHasNightActives: boolean }
+    expect(w.checkinToday).toBe('red')
+    expect(w.recovery).toEqual({ through: '2026-12-11', canUndo: true })
+    expect(w.shelfHasNightActives).toBe(true)
+  })
+
   it('a calm check-in starts no recovery', async () => {
     const { store } = await setUp()
     await addSkinCheckin(store, ME, { feeling: 'fine' }, NOW)

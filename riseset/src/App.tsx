@@ -45,7 +45,7 @@ export default function App() {
         if (cancelled) return
         setShelf(Array.isArray(me?.shelf) ? me.shelf.filter((i) => i && typeof i.id === 'string') : [])
         setPregnant(me.profile?.pregnant ?? true)
-        setSkinType(me.profile?.skinType ?? null)
+        setSkinType(typeof me.profile?.skinType === 'string' ? me.profile.skinType : null)
         setStage(me.onboarded ? 'today' : 'quiz')
       })
       .catch((e: Error) => {

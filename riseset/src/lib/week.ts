@@ -12,7 +12,7 @@ export const nightWhen = (night: WeekNight, today: string): NightWhen =>
 export const shortDay = (day: string) => weekdayName(day).slice(0, 3)
 
 /** True when the shelf has no night actives, so every night is a simple one. */
-export const isQuietWeek = (week: Week) => week.recovery === null && week.nights.every((n) => n.kind === 'recovery')
+export const isQuietWeek = (week: Week) => !week.shelfHasNightActives
 
 /** "Retinoid", "Exfoliate", "Recovery" or, in a quiet week, "Simple night". */
 export function nightTitle(night: WeekNight, quiet: boolean) {
