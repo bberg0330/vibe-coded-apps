@@ -64,7 +64,8 @@ function stubAppServer() {
         const next = serverApply(JSON.parse(String(init.body)) as StoreOp)
         return { ok: true, status: 200, json: async () => next }
       }
-      return { ok: true, status: 200, json: async () => getStoreSnapshot() }
+      const current = serverStore ?? getStoreSnapshot()
+      return { ok: true, status: 200, json: async () => current }
     }
     return { ok: true, status: 200, json: async () => rushmoreSearchResults }
   }))

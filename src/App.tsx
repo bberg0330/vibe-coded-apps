@@ -792,19 +792,23 @@ export default function App() {
    * one Undo that puts them all back as they were.
    */
   const removeWatchedFromWatchlist = async (entries: WatchlistEntry[]) => {
+    // In parallel: the store server compare-and-swaps each op, and the client
+    // ignores an older response (see adopt in data/store.ts), so none is lost.
     const saved = await Promise.all(entries.map((entry) => setOnWatchlist(entry.movie, false)))
     const removed = entries.filter((_, i) => saved[i])
     if (removed.length === 0) return
     showUndo({
       message: removed.length === 1 ? `Removed ${removed[0].movie.title}` : `Removed ${removed.length} films`,
       action: async () => {
-        try {
-          await Promise.all(removed.map((e) => restoreToWatchlist(e)))
-        } catch {
-          setSaveError("Couldn't put those back on the watchlist.")
-        } finally {
-          setHistoryVersion((v) => v + 1)
-        }
+        // Settle all before refreshing, so the list redraws once every restore has
+        // landed; the same in-flight guard as a single Undo stops a re-tap racing it.
+        const results = await Promise.allSettled(removed.map(async (e) => {
+          const { tmdbId } = e.movie
+          if (!startWatchlistSave(tmdbId)) return
+          try { await restoreToWatchlist(e) } finally { finishWatchlistSave(tmdbId) }
+        }))
+        if (results.some((r) => r.status === 'rejected')) setSaveError("Couldn't put those back on the watchlist.")
+        setHistoryVersion((v) => v + 1)
       },
     })
   }
