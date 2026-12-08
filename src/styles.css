@@ -836,3 +836,36 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .history-rate-inline { flex: 0 0 calc(100% - 66px); margin: -4px 0 0 66px; }
 .history-rate-inline .rating-picker { margin: 4px 0 0 -66px; }
 .mark-sheet .pick-options, .mark-sheet .rating-picker { flex-direction: row; gap: 8px; }
+
+/* Rate past films (Figma 03 Screens · 17). */
+.rate-past-link {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px;
+  margin: 8px 0; padding: 0 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--control-bg);
+  color: var(--text); font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.rate-past-link-count { color: var(--accent-text); }
+.rate-past { display: flex; flex-direction: column; gap: 16px; min-height: calc(100dvh - 160px); }
+.rate-past-head { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
+.rate-past-label { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.rate-past-count { font-size: 14px; color: var(--muted); }
+.rate-past-progress { height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.rate-past-progress > span { display: block; height: 100%; background: var(--accent); }
+.rate-past-film { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+.rate-past-poster { width: 200px; height: 300px; border-radius: 12px; object-fit: cover; background: var(--control-bg); margin-bottom: 10px; }
+.rate-past-title { margin: 0; font-size: 22px; font-weight: 700; }
+.rate-past-meta { margin: 0; color: var(--muted); font-size: 14px; }
+.rate-past .rating-picker .rating-option { min-height: 64px; }
+.rate-past-nav { display: flex; justify-content: space-between; }
+.rate-past-nav button:last-child { text-align: right; }
+.rate-past-nav button { min-width: 64px; }
+.rate-past-nav button:disabled { opacity: .4; }
+.rate-past-done { align-items: center; justify-content: center; text-align: center; gap: 8px; }
+.rate-past-done h1 { margin: 0; }
+.rate-past-done-glyph { font-size: 48px; }
+.rate-past-done-button { width: 100%; margin-top: 16px; }
+.rate-past-prompt { display: flex; flex-direction: column; gap: 8px; }
+.rate-past-prompt h2 { margin: 0; }
+.rate-past-prompt-question { margin: 0; font-size: 22px; font-weight: 700; }
+.rate-past-prompt-intro { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
+.rate-past-prompt-start { width: 100%; }
+.rate-past-prompt-later { align-self: stretch; text-align: center; color: var(--muted); }

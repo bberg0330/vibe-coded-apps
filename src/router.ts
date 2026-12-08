@@ -41,6 +41,8 @@ export function hashFor(screen: Screen): string {
       return '#/history/seen-before'
     case 'logFilm':
       return '#/history/log'
+    case 'ratePast':
+      return '#/history/rate'
     case 'rewind':
       return '#/rewind'
     case 'rewindYear':
@@ -65,6 +67,7 @@ export type ParsedRoute =
   | { kind: 'rewindYear'; year: number }
   | { kind: 'seenBefore' }
   | { kind: 'logFilm' }
+  | { kind: 'ratePast' }
 
 /** The only thing parsing trusts: a trailing `-<digits>` on a path segment. */
 function extractId(segment: string): number | null {
@@ -79,6 +82,7 @@ export function parseHash(hash: string): ParsedRoute | null {
   if (path === 'watchlist') return { kind: 'watchlist' }
   if (path === 'history/seen-before') return { kind: 'seenBefore' }
   if (path === 'history/log') return { kind: 'logFilm' }
+  if (path === 'history/rate') return { kind: 'ratePast' }
   if (path === 'rewind') return { kind: 'rewind' }
   const rewind = /^rewind\/(\d{4})$/.exec(path)
   if (rewind) return { kind: 'rewindYear', year: Number(rewind[1]) }
@@ -132,6 +136,8 @@ export async function rehydrate(route: ParsedRoute): Promise<Screen[]> {
       return [{ kind: 'search' }, { kind: 'history' }, { kind: 'seenBefore' }]
     case 'logFilm':
       return [{ kind: 'search' }, { kind: 'history' }, { kind: 'logFilm' }]
+    case 'ratePast':
+      return [{ kind: 'search' }, { kind: 'history' }, { kind: 'ratePast' }]
     case 'rewind':
       return [{ kind: 'search' }, { kind: 'rewind' }]
     case 'rewindYear':

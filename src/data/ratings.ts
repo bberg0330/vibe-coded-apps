@@ -131,3 +131,43 @@ export function othersLine(entry: WatchEntry, me: string, profiles: Profile[]): 
   return parts.length ? parts.join(' · ') : null
 }
 
+
+/** The Home prompt for the sweep shows only when at least this many films are waiting. */
+export const RATE_PAST_PROMPT_MIN = 5
+
+/**
+ * The films the "Rate past films" sweep asks this profile about, one viewing
+ * per film: its latest movie night, else its Seen before entry. A film is left
+ * out once you've rated any viewing of it, skipped that viewing, or while a
+ * movie night of it hasn't finished yet. Movie nights come first, newest
+ * first, then Seen before, most recently marked first.
+ */
+export function pastToRate(history: WatchEntry[], profileId: string, now: number): WatchEntry[] {
+  const byFilm = new Map<number, WatchEntry[]>()
+  for (const e of history) byFilm.set(e.movie.tmdbId, [...(byFilm.get(e.movie.tmdbId) ?? []), e])
+  const dated: (WatchEntry & { watchedAt: string })[] = []
+  const undated: WatchEntry[] = []
+  for (const [tmdbId, viewings] of byFilm) {
+    if (viewings.some((e) => ratingOf(e, profileId) !== undefined)) continue
+    const target = latestWatch(viewings, tmdbId)!
+    if ((target.ratingPromptDone ?? []).includes(profileId)) continue
+    if (target.watchedAt === null) undated.push(target)
+    else if (isOver(target, now)) dated.push(target as WatchEntry & { watchedAt: string })
+  }
+  dated.sort((a, b) => Date.parse(b.watchedAt) - Date.parse(a.watchedAt))
+  // Seen before entries are appended as they're marked, so later in history = more recent.
+  undated.sort((a, b) => history.indexOf(b) - history.indexOf(a))
+  return [...dated, ...undated]
+}
+
+const ratePastPromptKey = (profileId: string) => `mn.ratePastPrompted.${profileId}`
+
+/** True once this profile has been shown the Home prompt on this device. Never throws. */
+export function ratePastPrompted(profileId: string): boolean {
+  try { return localStorage.getItem(ratePastPromptKey(profileId)) === '1' } catch { return false }
+}
+
+/** Remembers the Home prompt as shown. A storage failure means it may show once more at worst. */
+export function markRatePastPrompted(profileId: string): void {
+  try { localStorage.setItem(ratePastPromptKey(profileId), '1') } catch { /* shown again at worst */ }
+}

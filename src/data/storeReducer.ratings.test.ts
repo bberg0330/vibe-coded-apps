@@ -61,4 +61,9 @@ describe('applyOp: ratings and picks', () => {
     s = applyOp(applyOp(s, op), op)
     expect(s.history[0].ratingPromptDone).toEqual(['laura'])
   })
+
+  it('dismissRatingPrompt marks a Seen before entry (the sweep’s Skip)', () => {
+    const s = applyOp(store([entry(null)]), { type: 'dismissRatingPrompt', profileId: 'brian', watches: [{ tmdbId: 1, watchedAt: null }] })
+    expect(s.history[0].ratingPromptDone).toEqual(['brian'])
+  })
 })

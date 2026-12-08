@@ -17,8 +17,10 @@ import { TabBar, type Tab } from './components/TabBar'
 import { OptionSheet } from './components/OptionSheet'
 import { MarkWatchedSheet } from './components/MarkWatchedSheet'
 import { WhatsNewSheet } from './components/WhatsNewSheet'
+import { RatePastPrompt } from './components/RatePastPrompt'
+import { RatePastScreen } from './screens/RatePastScreen'
 import { RatingSheet } from './components/RatingSheet'
-import { pendingRatings, latestWatch, ratingOf } from './data/ratings'
+import { pendingRatings, latestWatch, ratingOf, pastToRate, ratePastPrompted, markRatePastPrompted, RATE_PAST_PROMPT_MIN } from './data/ratings'
 import { getMovieRuntime } from './api/tmdb'
 import { latestRelease, getSeenRelease, markReleaseSeen } from './data/releaseNotes'
 import { AlertsPanel } from './components/AlertsPanel'
@@ -26,7 +28,7 @@ import type { Alert } from './api/alerts'
 import { useAlerts } from './hooks/useAlerts'
 import { Button } from './components/Button'
 import { Toast } from './components/Toast'
-import { logWatch, undoLastWatch, getHistory, watchCount, deleteWatch, markSeenBefore, unmarkSeenBefore, getSeenBefore, restoreWatch, setSeenBeforeDate, moveToSeenBefore, rateWatch, setPickedBy, setRuntime, dismissRatingPrompt, type DatedWatch } from './data/history'
+import { freshWatch, logWatch, undoLastWatch, getHistory, watchCount, deleteWatch, markSeenBefore, unmarkSeenBefore, getSeenBefore, restoreWatch, setSeenBeforeDate, moveToSeenBefore, rateWatch, setPickedBy, setRuntime, dismissRatingPrompt, type DatedWatch } from './data/history'
 import { SeenBeforeScreen } from './screens/SeenBeforeScreen'
 import { getCachedScores } from './data/scores'
 import { RewindScreen } from './screens/RewindScreen'
@@ -49,7 +51,7 @@ import type { Movie, Rating, WatchEntry, WatchingEntry, WatchlistEntry, Screen }
 function tabFor(screen: Screen): Tab | null {
   if (screen.kind === 'cast' || screen.kind === 'filmography') return null
   if (screen.kind === 'rewind' || screen.kind === 'rewindYear') return 'rewind'
-  if (screen.kind === 'seenBefore' || screen.kind === 'logFilm') return 'history'
+  if (screen.kind === 'seenBefore' || screen.kind === 'logFilm' || screen.kind === 'ratePast') return 'history'
   return screen.kind === 'history' || screen.kind === 'watchlist' ? screen.kind : 'search'
 }
 
@@ -66,6 +68,7 @@ function backLabelFor(screen: Screen): string {
     case 'rewindYear': return String(screen.year)
     case 'seenBefore': return 'Seen before'
     case 'logFilm': return 'Log a film'
+    case 'ratePast': return 'Rate past films'
     case 'cast': return screen.movie.title
     case 'filmography': return screen.actor.name
   }
@@ -200,10 +203,16 @@ export default function App() {
   // The open prompt, for closers that run outside a render (the Back gesture's flushSync).
   const ratingPromptRef = useRef<DatedWatch[] | null>(null)
   ratingPromptRef.current = ratingPrompt
+  // The one-time "Rate past films" Home prompt: how many films it offers, while open.
+  const [ratePastPrompt, setRatePastPrompt] = useState<number | null>(null)
+  // True once What's new or the rating prompt opened this load: the sweep prompt never shares an open with them.
+  const otherPromptShown = useRef(false)
+  // The sweep's films, frozen when it opens so answers don't reshuffle it.
+  const [ratePastFilms, setRatePastFilms] = useState<WatchEntry[] | null>(null)
   // Rating / pick writes in flight, by `${tmdbId}:${watchedAt}`.
   const { pending: pendingRate, start: startRate, finish: finishRate } = usePendingSet<string>()
   // Settings, the Mark as watched sheet, What's new and the rating prompt are modals, not routes: Back closes them without moving through history.
-  const modalOpen = settingsOpen || markSheet !== null || whatsNewOpen || ratingPrompt !== null
+  const modalOpen = settingsOpen || markSheet !== null || whatsNewOpen || ratingPrompt !== null || ratePastPrompt !== null
   const { alerts, dropAlerts } = useAlerts(activeProfileId, () => setSaveError("Couldn't clear that alert — is the Movie Night server still running?"))
 
   // Films logged during THIS session. Undo is scoped to a misfired tap in
@@ -341,7 +350,7 @@ export default function App() {
         // on exactly the gesture this is meant to make seamless.
         pendingTab.current = null
         whatsNewFromSettings.current = false
-        flushSync(() => { setSettingsOpen(false); setMarkSheet(null); setWhatsNewOpen(false); closeRatingPrompt() })
+        flushSync(() => { setSettingsOpen(false); setMarkSheet(null); setWhatsNewOpen(false); closeRatingPrompt(); setRatePastPrompt(null) })
         // Settings and the Mark as watched sheet are modals, not routes:
         // closing one must not actually move through history, so re-assert
         // the current entry to cancel the browser's own back navigation.
@@ -403,13 +412,13 @@ export default function App() {
   // reload never brings it back. A fresh household (nothing logged or saved yet)
   // has nothing to catch up on, so it is marked seen without showing.
   const homeReady = !booting && !bootError && activeProfileId !== null && current.kind === 'search'
-  const nothingOpen = !settingsOpen && !markSheet && !profileSheetOpen && !alertsOpen && !whatsNewOpen && !ratingPrompt
+  const nothingOpen = !settingsOpen && !markSheet && !profileSheetOpen && !alertsOpen && !whatsNewOpen && !ratingPrompt && ratePastPrompt === null
   useEffect(() => {
     if (!homeReady || !nothingOpen || !release || !activeProfileId) return
     if (getSeenRelease(activeProfileId) === release.id) return
     markReleaseSeen(activeProfileId, release.id)
     const freshHousehold = getHistory().length === 0 && getSeenBefore().length === 0 && getWatchlist().length === 0
-    if (!freshHousehold) setWhatsNewOpen(true)
+    if (!freshHousehold) { otherPromptShown.current = true; setWhatsNewOpen(true) }
   }, [homeReady, nothingOpen, activeProfileId, release])
 
   // The rating prompt: once per app load, on Home, after What's new has had its turn.
@@ -418,8 +427,41 @@ export default function App() {
     if (release && getSeenRelease(activeProfileId) !== release.id) return
     ratingPromptAsked.current = true
     const due = pendingRatings(getStoreSnapshot().history, activeProfileId, Date.now())
-    if (due.length > 0) setRatingPrompt(due)
+    if (due.length > 0) { otherPromptShown.current = true; setRatingPrompt(due) }
   }, [homeReady, nothingOpen, activeProfileId, release])
+
+  // The "Rate past films" prompt: once per profile per device, on a Home open where
+  // neither What's new nor the rating prompt showed, when 5+ films are unrated.
+  useEffect(() => {
+    if (!homeReady || !nothingOpen || !activeProfileId || !ratingPromptAsked.current || otherPromptShown.current) return
+    if (ratePastPrompted(activeProfileId)) return
+    const count = unratedFilms().length
+    if (count < RATE_PAST_PROMPT_MIN) return
+    markRatePastPrompted(activeProfileId)
+    otherPromptShown.current = true
+    setRatePastPrompt(count)
+  }, [homeReady, nothingOpen, activeProfileId])
+
+  const unratedFilms = () => (activeProfileId ? pastToRate(getStoreSnapshot().history, activeProfileId, Date.now()) : [])
+
+  // The sweep's list is frozen on arrival (from a link, a cold load or Back/Forward) and dropped on leaving,
+  // so answers never reshuffle it and a later visit starts from what is unrated then.
+  const onRatePast = current.kind === 'ratePast'
+  useEffect(() => {
+    if (!onRatePast) { setRatePastFilms(null); return }
+    if (!booting && activeProfileId) setRatePastFilms((films) => films ?? unratedFilms())
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- unratedFilms reads the store snapshot, not state
+  }, [onRatePast, booting, activeProfileId])
+
+  const openRatePast = () => navigate({ kind: 'ratePast' })
+
+  /** Skip in the sweep: this film is never asked about again, for this profile. */
+  const skipPast = (watch: WatchEntry) => {
+    if (!activeProfileId || (watch.ratingPromptDone ?? []).includes(activeProfileId)) return
+    void dismissRatingPrompt(activeProfileId, [{ tmdbId: watch.movie.tmdbId, watchedAt: watch.watchedAt }])
+      .catch(() => setSaveError("Couldn't save that — is the Movie Night server still running?"))
+      .finally(() => setHistoryVersion((v) => v + 1))
+  }
 
   const watchKey = (w: { movie: { tmdbId: number }; watchedAt: string | null }) => `${w.movie.tmdbId}:${w.watchedAt}`
 
@@ -883,6 +925,13 @@ export default function App() {
           isPending={(w) => pendingRate.has(watchKey(w))}
         />
       )}
+      {ratePastPrompt !== null && (
+        <RatePastPrompt
+          count={ratePastPrompt}
+          onStart={() => { setRatePastPrompt(null); openRatePast() }}
+          onClose={() => setRatePastPrompt(null)}
+        />
+      )}
       {markSheet && (() => {
         // Opened from Change (a logged movie night): Whose pick?, if this watch has one.
         const night = markSheet.moveFrom
@@ -1001,9 +1050,22 @@ export default function App() {
             onRate: (entry, r) => { void rate(entry, r) },
             isPending: (entry) => pendingRate.has(watchKey(entry)),
           }}
+          ratePastCount={unratedFilms().length}
+          onRatePast={openRatePast}
           onChangePick={(entry) => setMarkSheet({ movie: asMovie(entry.movie), via: entry.discoveredVia, forceLog: false, moveFrom: entry.watchedAt, pickOnly: true })}
           optimisticallyCancelled={optimisticallyCancelled}
           cancellingKeys={pendingCancel}
+        />
+      )}
+      {current.kind === 'ratePast' && activeProfileId && ratePastFilms && (
+        <RatePastScreen
+          films={ratePastFilms.map((w) => freshWatch(getStoreSnapshot().history, w))}
+          me={activeProfileId}
+          profiles={PROFILES}
+          onRate={(w, r) => { void rate(w, r) }}
+          onSkip={skipPast}
+          onDone={() => { if (entries[pointer - 1]?.kind === 'history') goBack(); else selectTab('history') }}
+          isPending={(w) => pendingRate.has(watchKey(w))}
         />
       )}
       {current.kind === 'watchlist' && (

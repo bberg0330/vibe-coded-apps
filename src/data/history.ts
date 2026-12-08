@@ -118,9 +118,14 @@ export async function setPickedBy(tmdbId: number, watchedAt: string, profileId: 
 }
 
 /** The rating prompt was skipped for these viewings: never ask this profile about them again. */
-export async function dismissRatingPrompt(profileId: string, watches: { tmdbId: number; watchedAt: string }[]): Promise<void> {
+export async function dismissRatingPrompt(profileId: string, watches: { tmdbId: number; watchedAt: string | null }[]): Promise<void> {
   if (watches.length === 0) return
   await applyRemoteOp({ type: 'dismissRatingPrompt', profileId, watches })
+}
+
+/** The store's current copy of a viewing (ratings change after a list is frozen), else the one given. */
+export function freshWatch<T extends Pick<WatchEntry, 'movie' | 'watchedAt'>>(history: WatchEntry[], watch: T): T | WatchEntry {
+  return history.find((e) => e.movie.tmdbId === watch.movie.tmdbId && e.watchedAt === watch.watchedAt) ?? watch
 }
 
 export function exportJson(): string {

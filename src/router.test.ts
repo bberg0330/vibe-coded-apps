@@ -237,5 +237,8 @@ describe('Log a film route', () => {
     expect(hashFor({ kind: 'logFilm' })).toBe('#/history/log')
     expect(parseHash('#/history/log')).toEqual({ kind: 'logFilm' })
     expect(await rehydrate({ kind: 'logFilm' })).toEqual([{ kind: 'search' }, { kind: 'history' }, { kind: 'logFilm' }])
+    expect(hashFor({ kind: 'ratePast' })).toBe('#/history/rate')
+    expect(parseHash('#/history/rate')).toEqual({ kind: 'ratePast' })
+    expect(await rehydrate({ kind: 'ratePast' })).toEqual([{ kind: 'search' }, { kind: 'history' }, { kind: 'ratePast' }])
   })
 })

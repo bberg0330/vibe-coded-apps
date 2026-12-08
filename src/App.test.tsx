@@ -13,6 +13,7 @@ import { emptyStore } from './types'
 import type { WatchlistEntry } from './types'
 import type { StoreOp, Movie, WatchEntry } from './types'
 import { hashFor } from './router'
+import { ratePastPrompted } from './data/ratings'
 import { PROFILES, type ProfileId } from './data/profiles'
 import { getActiveProfileId, setActiveProfileId } from './data/activeProfile'
 
@@ -1327,3 +1328,62 @@ describe('App - ratings and whose pick', () => {
     await waitFor(() => expect(screen.getByTestId('history-ratings')).toHaveTextContent(`You 👍 · ${brian.name}’s pick`))
   })
 })
+
+describe('App - rate past films', () => {
+  const [laura] = PROFILES
+  const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString()
+  const old = (n: number): WatchEntry[] => Array.from({ length: n }, (_, i) => ({
+    watchedAt: daysAgo(60 + i), discoveredVia: null,
+    movie: { tmdbId: 5000 + i, title: `Old ${i}`, year: 2000, posterPath: null, tomatometer: null, popcornmeter: null },
+  }))
+  const seed = (history: WatchEntry[]) => resetStoreForTests({ ...getStoreSnapshot(), history })
+
+  it('offers the sweep once on Home when 5+ films are unrated; Start opens it', async () => {
+    seed(old(5))
+    await renderApp(laura.id)
+    const sheet = await screen.findByRole('dialog', { name: 'Rate past films' })
+    expect(within(sheet).getByText('Rate 5 films you’ve seen?')).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Start' }))
+    expect(await screen.findByText('1 of 5')).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/history/rate')
+    await userEvent.click(screen.getByRole('radio', { name: 'Loved it' }))
+    await waitFor(() => expect(getHistory().find((e) => e.movie.tmdbId === 5000)?.ratings).toEqual({ [laura.id]: 'love' }))
+    expect(screen.getByText('2 of 5')).toBeInTheDocument()
+  })
+
+  it('Not now is final for that profile', async () => {
+    seed(old(5))
+    await renderApp(laura.id)
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Rate past films' })).getByRole('button', { name: 'Not now' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(ratePastPrompted(laura.id)).toBe(true)
+  })
+
+  it('does not offer it under 5 films', async () => {
+    seed(old(4))
+    await renderApp(laura.id)
+    await screen.findByRole('searchbox')
+    expect(screen.queryByRole('dialog', { name: 'Rate past films' })).not.toBeInTheDocument()
+  })
+
+  it('a cold load of the sweep keeps its list as you rate (no film skipped)', async () => {
+    seed(old(3))
+    window.location.hash = '#/history/rate'
+    setActiveProfileId(laura.id)
+    render(<App />)
+    expect(await screen.findByText('1 of 3')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: 'Liked it' }))
+    expect(await screen.findByText('2 of 3')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Old 1' })).toBeInTheDocument()
+  })
+
+  it('History links to the sweep while any film is unrated', async () => {
+    seed(old(2))
+    window.location.hash = '#/history'
+    setActiveProfileId(laura.id)
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /Rate past films/ }))
+    expect(await screen.findByText('1 of 2')).toBeInTheDocument()
+  })
+})
+
