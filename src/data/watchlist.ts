@@ -49,6 +49,11 @@ export async function setWatchlistRuntime(tmdbId: number, runtimeMin: number | n
   await applyRemoteOp({ type: 'setWatchlistRuntime', tmdbId, runtimeMin })
 }
 
+/** Keeps an old film on the list: its "added" date becomes now. */
+export async function keepOnWatchlist(tmdbId: number, now = new Date()): Promise<void> {
+  await applyRemoteOp({ type: 'keepOnWatchlist', tmdbId, addedAt: now.toISOString() })
+}
+
 export async function removeFromWatchlist(tmdbId: number): Promise<void> {
   await applyRemoteOp({ type: 'removeFromWatchlist', tmdbId })
 }

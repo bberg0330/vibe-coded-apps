@@ -13,6 +13,9 @@ import { WATCHLIST_ROUTE_KEY } from '../router'
 import type { Profile } from '../data/profiles'
 import type { WatchEntry, WatchlistEntry } from '../types'
 import { ScoreLegend } from '../components/ScoreLegend'
+import { PruneCard } from '../components/PruneCard'
+import { ReviewSheet } from '../components/ReviewSheet'
+import { staleOnWatchlist, watchedOnWatchlist } from '../data/watchlistPrune'
 
 type Props = {
   /** Most recently added first. */
@@ -23,6 +26,11 @@ type Props = {
   onMarkWatched: (entry: WatchlistEntry) => void
   onRemove: (entry: WatchlistEntry) => void
   isPending?: (tmdbId: number) => boolean
+  /** Household history, for the prune card's "films you've watched". */
+  history?: WatchEntry[]
+  onRemoveWatched?: (entries: WatchlistEntry[]) => void
+  onKeep?: (entry: WatchlistEntry) => void
+  now?: () => Date
 }
 
 /**
@@ -56,12 +64,13 @@ function useFilmFacts(entries: WatchlistEntry[]): ReadonlyMap<number, FilmFacts>
 /** The shared household backlog. Reachable from the top bar and "See all" under Up next. */
 export function WatchlistScreen({
   entries, profiles, profileName, onOpenMovie, onMarkWatched, onRemove, isPending,
+  history = [], onRemoveWatched, onKeep, now = () => new Date(),
 }: Props) {
   useScrollRestoration(WATCHLIST_ROUTE_KEY, true)
 
   const [view, setViewState] = useState<WatchlistView>(() => loadView())
   const setView = (next: WatchlistView) => { setViewState(next); saveView(next) }
-  const [sheet, setSheet] = useState<'sort' | 'genre' | null>(null)
+  const [sheet, setSheet] = useState<'sort' | 'genre' | 'review' | null>(null)
 
   const facts = useFilmFacts(entries)
   const shown = useMemo(
@@ -69,6 +78,9 @@ export function WatchlistScreen({
     [entries, view, facts],
   )
   const genres = genreCounts(entries, facts)
+  // The prune card counts the whole shared list, whatever the filters show.
+  const watched = watchedOnWatchlist(entries, history)
+  const stale = staleOnWatchlist(entries, history, now())
 
   if (entries.length === 0) {
     return (
@@ -96,6 +108,15 @@ export function WatchlistScreen({
         onClearFilters={() => setView(clearFilters(view))}
       />
 
+      {onRemoveWatched && onKeep && (
+        <PruneCard
+          watched={watched.length}
+          stale={stale.length}
+          onRemoveWatched={() => onRemoveWatched(watched)}
+          onReview={() => setSheet('review')}
+        />
+      )}
+
       {shown.length === 0 && <p className="empty">No films match these filters.</p>}
       {shown.length > 0 && <ScoreLegend />}
       {shown.map((entry) => (
@@ -118,6 +139,9 @@ export function WatchlistScreen({
           onSelect={(sort) => setView({ ...view, sort })}
           onClose={() => setSheet(null)}
         />
+      )}
+      {sheet === 'review' && onKeep && (
+        <ReviewSheet films={stale} onKeep={onKeep} onRemove={onRemove} onClose={() => setSheet(null)} isPending={isPending} />
       )}
       {sheet === 'genre' && (
         <OptionSheet<string>

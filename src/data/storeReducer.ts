@@ -150,6 +150,13 @@ export function applyOp(store: Store, op: StoreOp): Store {
         watchlist: (store.watchlist ?? []).map((e) => (e.movie.tmdbId === op.tmdbId ? { ...e, runtimeMin: op.runtimeMin } : e)),
       }
 
+    case 'keepOnWatchlist':
+      if (!Number.isFinite(Date.parse(op.addedAt))) return store
+      return {
+        ...store,
+        watchlist: (store.watchlist ?? []).map((e) => (e.movie.tmdbId === op.tmdbId ? { ...e, addedAt: op.addedAt } : e)),
+      }
+
     case 'removeFromWatchlist':
       return { ...store, watchlist: withoutFilm(store.watchlist ?? [], op.tmdbId) }
 

@@ -167,6 +167,8 @@ export type StoreOp =
   | { type: 'setRuntime'; tmdbId: number; watchedAt: string; runtimeMin: number }
   /** Saves a Watchlist film's runtime (null: TMDB has none, so don't ask again). */
   | { type: 'setWatchlistRuntime'; tmdbId: number; runtimeMin: number | null }
+  /** Keeps an old Watchlist film: moves its "added" date to now so the prune card stops counting it. */
+  | { type: 'keepOnWatchlist'; tmdbId: number; addedAt: string }
   | { type: 'dismissRatingPrompt'; profileId: string; watches: { tmdbId: number; watchedAt: string | null }[] }
 
 /** A film in a Rewind year's saved list (api/_lib/rewind.ts → /api/rewind). */
