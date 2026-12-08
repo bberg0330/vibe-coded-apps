@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { whoseTurn, turnLine } from './ratings'
+import { whoseTurn, turnLine, possessive, pickHint } from './turns'
 import { PROFILES } from './profiles'
 import type { WatchEntry } from '../types'
 
@@ -37,5 +37,17 @@ describe('turnLine', () => {
     expect(turnLine(laura.id, laura.id, PROFILES)).toBe('Your turn to pick')
     expect(turnLine(brian.id, laura.id, PROFILES)).toBe(`${brian.name}’s turn to pick`)
     expect(turnLine(null, laura.id, PROFILES)).toBeNull()
+  })
+})
+
+describe('possessive and pickHint', () => {
+  it('names the profile, or says your on your own device', () => {
+    expect(possessive(laura.id, laura.id, PROFILES)).toBe('your')
+    expect(possessive(brian.id, laura.id, PROFILES)).toBe(`${brian.name}’s`)
+    expect(possessive('ghost', laura.id, PROFILES)).toBeNull()
+  })
+  it('explains the turn, or falls back to neutral copy', () => {
+    expect(pickHint(brian.id, laura.id, PROFILES)).toBe(`It was ${brian.name}’s turn. Change it if you swapped — the next turn follows.`)
+    expect(pickHint(null, laura.id, PROFILES)).toBe('The next turn follows whoever picked.')
   })
 })

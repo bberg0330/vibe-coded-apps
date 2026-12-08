@@ -35,7 +35,7 @@ export function MarkWatchedSheet({
   pick?: {
     profiles: Profile[]; selected: string | undefined; onSelect: (profileId: string) => void
     /** Whose turn it was that night, as "Brian’s" or "your"; omitted before the first recorded pick. */
-    turnLabel?: string
+    hint?: string
   }
   rating?: { value: Rating | undefined; onChange: (rating: Rating | null) => void }
   onTonight: () => void
@@ -88,9 +88,7 @@ export function MarkWatchedSheet({
               ))}
             </div>
             <p className="pick-help">
-              {pick.turnLabel
-                ? `It was ${pick.turnLabel} turn. Change it if you swapped — the next turn follows.`
-                : 'The next turn follows whoever picked.'}
+              {pick.hint ?? 'The next turn follows whoever picked.'}
             </p>
           </>
         )}

@@ -20,7 +20,8 @@ import { WhatsNewSheet } from './components/WhatsNewSheet'
 import { RatePastPrompt } from './components/RatePastPrompt'
 import { RatePastScreen } from './screens/RatePastScreen'
 import { RatingSheet } from './components/RatingSheet'
-import { whoseTurn, turnLine, pendingRatings, latestWatch, ratingOf, pastToRate, ratePastPrompted, markRatePastPrompted, RATE_PAST_PROMPT_MIN } from './data/ratings'
+import { pendingRatings, latestWatch, ratingOf, pastToRate, ratePastPrompted, markRatePastPrompted, RATE_PAST_PROMPT_MIN } from './data/ratings'
+import { whoseTurn, turnLine, possessive, pickHint } from './data/turns'
 import { getMovieRuntime } from './api/tmdb'
 import { latestRelease, getSeenRelease, markReleaseSeen } from './data/releaseNotes'
 import { AlertsPanel } from './components/AlertsPanel'
@@ -584,7 +585,7 @@ export default function App() {
         if (announce) {
           showUndo({
             message: picker
-              ? `Logged ${movie.title} for tonight · ${picker === activeProfileId ? 'your pick' : `${profileName(picker)}’s pick`}`
+              ? `Logged ${movie.title} for tonight · ${possessive(picker, activeProfileId, PROFILES) ?? 'your'} pick`
               : `Logged ${movie.title} for tonight`,
             actionLabel: picker ? 'Change' : 'Not tonight?',
             action: () => setMarkSheet({ movie, via, forceLog, moveFrom: logged.watchedAt ?? undefined }),
@@ -946,10 +947,7 @@ export default function App() {
           pick={night?.pickedBy !== undefined && markSheet.moveFrom ? {
             profiles: PROFILES,
             selected: night.pickedBy,
-            turnLabel: (() => {
-              const turn = whoseTurn(getStoreSnapshot().history, PROFILES, markSheet.moveFrom)
-              return turn === null ? undefined : turn === activeProfileId ? 'your' : `${profileName(turn)}’s`
-            })(),
+            hint: pickHint(whoseTurn(getStoreSnapshot().history, PROFILES, markSheet.moveFrom), activeProfileId, PROFILES),
             onSelect: (id) => { void changePick(markSheet.movie.tmdbId, markSheet.moveFrom!, id) },
           } : undefined}
           rating={markSheet.moveFrom ? undefined : { value: logRating, onChange: (r) => setLogRating(r ?? undefined) }}
@@ -983,7 +981,7 @@ export default function App() {
           // Remount between Search and Log a film: each keeps its own query and results.
           key={current.kind}
           mode={current.kind === 'logFilm' ? 'log' : 'search'}
-          turnLine={turnLine(whoseTurn(getStoreSnapshot().history, PROFILES), activeProfileId, PROFILES)}
+          turnMessage={turnLine(whoseTurn(getStoreSnapshot().history, PROFILES), activeProfileId, PROFILES)}
           onOpenMovie={(movie) => navigate({ kind: 'cast', movie })}
           watchCountFor={watchCount}
           isPending={(tmdbId) => pendingWatch.has(tmdbId)}

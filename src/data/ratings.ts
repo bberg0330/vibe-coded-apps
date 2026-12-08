@@ -171,33 +171,3 @@ export function ratePastPrompted(profileId: string): boolean {
 export function markRatePastPrompted(profileId: string): void {
   try { localStorage.setItem(ratePastPromptKey(profileId), '1') } catch { /* shown again at worst */ }
 }
-
-/**
- * Whose turn it is to pick, by strict alternation: whoever didn't pick the most
- * recent movie night with a recorded pick (✓ watches; Log a film and Seen before
- * have none). Only nights before `before` count, if given. Null until the first pick.
- */
-export function whoseTurn(history: WatchEntry[], profiles: Profile[], at?: string): string | null {
-  // Turn as of `at` (default: after every pick). Picks are per night: an earlier
-  // pick on the same local night as `at` makes that night's picker the answer.
-  // Two-person household: the turn passes to the other profile.
-  const atMs = at === undefined ? undefined : Date.parse(at)
-  let last: { pickedBy: string; ms: number } | null = null
-  for (const e of history) {
-    if (e.watchedAt === null || !e.pickedBy) continue
-    const ms = Date.parse(e.watchedAt)
-    if (atMs !== undefined && ms >= atMs) continue
-    if (!last || ms >= last.ms) last = { pickedBy: e.pickedBy, ms }
-  }
-  if (!last || !profiles.some((p) => p.id === last.pickedBy)) return null
-  if (atMs !== undefined && new Date(last.ms).toDateString() === new Date(atMs).toDateString()) return last.pickedBy
-  return profiles.find((p) => p.id !== last.pickedBy)?.id ?? null
-}
-
-/** "Your turn to pick" / "Brian’s turn to pick", or null when nobody's turn is known. */
-export function turnLine(turn: string | null, me: string | null, profiles: Profile[]): string | null {
-  if (!turn) return null
-  if (turn === me) return 'Your turn to pick'
-  const name = profiles.find((p) => p.id === turn)?.name
-  return name ? `${name}’s turn to pick` : null
-}

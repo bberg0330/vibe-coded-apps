@@ -68,3 +68,15 @@ describe('MarkWatchedSheet', () => {
     expect(screen.getByRole('radio', { name: 'Tonight' })).toHaveAttribute('aria-checked', 'false')
   })
 })
+
+describe('MarkWatchedSheet pick hint', () => {
+  const profiles = [{ id: 'a', name: 'Laura' }, { id: 'b', name: 'Brian' }] as never
+  it('shows the hint it is given, or neutral copy without one', () => {
+    const base = { movie: movie(), tonightTicked: true, onTonight: () => {}, onEarlier: () => {}, onClose: () => {} }
+    const { unmount } = render(<MarkWatchedSheet {...base} pick={{ profiles, selected: 'a', onSelect: () => {}, hint: 'It was Brian’s turn.' }} />)
+    expect(screen.getByText('It was Brian’s turn.')).toBeInTheDocument()
+    unmount()
+    render(<MarkWatchedSheet {...base} pick={{ profiles, selected: 'a', onSelect: () => {} }} />)
+    expect(screen.getByText('The next turn follows whoever picked.')).toBeInTheDocument()
+  })
+})
