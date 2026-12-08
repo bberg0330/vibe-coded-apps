@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { pickPool, fitsRuntime, nextPick, formatRuntime } from './pickForUs'
+import { pickPool, fitsRuntime, nextPick, formatRuntime, streamableOnly } from './pickForUs'
 import type { WatchlistEntry } from '../types'
 
 const entry = (tmdbId: number, profileId: string, runtimeMin?: number | null): WatchlistEntry => ({
@@ -46,5 +46,18 @@ describe('formatRuntime', () => {
     expect(formatRuntime(170)).toBe('2h 50m')
     expect(formatRuntime(120)).toBe('2h')
     expect(formatRuntime(45)).toBe('45m')
+  })
+})
+
+
+const se = (tmdbId: number) => ({ addedAt: '', profileId: 'b', movie: { tmdbId, title: String(tmdbId), year: 2000, posterPath: null, tomatometer: null, popcornmeter: null } }) as WatchlistEntry
+
+describe('streamableOnly', () => {
+  const streaming = new Map([[1, ['netflix' as const]], [2, ['hbomax' as const]], [3, []]])
+  it('keeps films on a switched-on service and drops the rest and the unknown', () => {
+    expect(streamableOnly([se(1), se(2), se(3), se(4)], streaming, ['netflix']).map((f) => f.movie.tmdbId)).toEqual([1])
+  })
+  it('keeps nothing with no services switched on', () => {
+    expect(streamableOnly([se(1), se(2)], streaming, [])).toEqual([])
   })
 })

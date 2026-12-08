@@ -1377,10 +1377,19 @@ describe('App - pick for us', () => {
   })
 
   it('picks from whoever’s turn it is and ✓ logs it as their pick', async () => {
+    // Films 2 and 3 stream on Netflix; film 4 is buy-only, so it is never drawn.
+    const server = vi.mocked(fetch).getMockImplementation()!
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      const m = /\/movie\/(\d+)\/watch\/providers/.exec(String(url))
+      if (m) return { ok: true, status: 200, json: async () => ({ results: { US: { flatrate: m[1] === '4' ? [] : [{ provider_id: 8 }] } } }) }
+      return server(url, init)
+    }))
     resetStoreForTests({
       ...getStoreSnapshot(),
+      enabledServices: ['netflix'],
       history: [{ watchedAt: daysAgo(3), movie: film(1, 'Old'), discoveredVia: null, pickedBy: laura.id, ratings: { [laura.id]: 'up', [brian.id]: 'up' } }],
       watchlist: [
+        { addedAt: daysAgo(3), profileId: brian.id, movie: film(4, 'Paper Tiger'), runtimeMin: 100 },
         { addedAt: daysAgo(2), profileId: brian.id, movie: film(2, 'Brian Film'), runtimeMin: 100 },
         { addedAt: daysAgo(1), profileId: laura.id, movie: film(3, 'Laura Film'), runtimeMin: 100 },
       ],
@@ -1393,7 +1402,7 @@ describe('App - pick for us', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: '✓ Watch tonight' }))
     await waitFor(() => expect(getHistory()[0].movie.tmdbId).toBe(2))
     expect(getHistory()[0].pickedBy).toBe(brian.id)
-    expect(getStoreSnapshot().watchlist.map((e) => e.movie.tmdbId)).toEqual([3])
+    expect(getStoreSnapshot().watchlist.map((e) => e.movie.tmdbId).sort()).toEqual([3, 4])
     expect(screen.queryByRole('dialog', { name: 'Pick for us' })).not.toBeInTheDocument()
   })
 })

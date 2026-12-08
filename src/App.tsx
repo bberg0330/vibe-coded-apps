@@ -23,7 +23,9 @@ import { RatePastScreen } from './screens/RatePastScreen'
 import { RatingSheet } from './components/RatingSheet'
 import { pendingRatings, latestWatch, ratingOf, pastToRate, ratePastPrompted, markRatePastPrompted, RATE_PAST_PROMPT_MIN } from './data/ratings'
 import { whoseTurn, turnLine, possessive, pickHint } from './data/turns'
-import { pickPool } from './data/pickForUs'
+import { pickPool, streamableOnly } from './data/pickForUs'
+import { useStreamingLookup } from './hooks/useStreamingLookup'
+import { getEnabledServices } from './data/providers'
 import { PickSheet } from './components/PickSheet'
 import { getMovieRuntime } from './api/tmdb'
 import { latestRelease, getSeenRelease, markReleaseSeen } from './data/releaseNotes'
@@ -218,6 +220,8 @@ export default function App() {
   // The one-time "Rate past films" Home prompt: how many films it offers, while open.
   const [ratePastPrompt, setRatePastPrompt] = useState<number | null>(null)
   const [pickOpen, setPickOpen] = useState(false)
+  // Pick for us draws only from films on the household's services.
+  const pickStreaming = useStreamingLookup(getWatchlist(), pickOpen)
   const runtimeLookups = useRef(new Set<number>())
   // True once What's new or the rating prompt opened this load: the sweep prompt never shares an open with them.
   const otherPromptShown = useRef(false)
@@ -1021,11 +1025,14 @@ export default function App() {
         />
       )}
       {pickOpen && (() => {
-        const { films, owner } = pickPool(visibleWatchlist, whoseTurn(getStoreSnapshot().history, PROFILES))
+        const streamable = pickStreaming && streamableOnly(visibleWatchlist, pickStreaming, getEnabledServices())
+        const { films, owner } = pickPool(streamable ?? [], whoseTurn(getStoreSnapshot().history, PROFILES))
         const who = owner === null ? null : possessive(owner, activeProfileId, PROFILES)
         return (
           <PickSheet
             films={films}
+            checking={streamable === null}
+            watchlistEmpty={visibleWatchlist.length === 0}
             sourceLabel={who ? `${who} Watchlist` : 'the Watchlist'}
             savedBy={(id) => (id === activeProfileId ? 'you' : profileName(id))}
             onWatch={(entry) => { setPickOpen(false); markWatchlistWatched(entry) }}
