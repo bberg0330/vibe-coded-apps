@@ -83,15 +83,17 @@ export function HistoryRow({
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(place)
     observer.observe(card)
+    observer.observe(slot)
     return () => observer.disconnect()
   }, [overlay])
-  const slotText = unrated
-    ? ['Rate it →', ...beforePick, ...(pickLink ? [`${pick} ✎`] : [])].join(' · ')
-    : [...beforePick, `${pick} ✎`].join(' · ')
+  // The visible line's parts, in order: built once so the slot can't drift from it.
+  const lineParts = [...(unrated ? ['Rate it →'] : []), ...beforePick, ...(pickLink ? [`${pick} ✎`] : [])]
+  const slotText = lineParts.join(' · ')
+  const lineStyle = overlay && lineTop !== null ? { top: lineTop } : undefined
 
   return (
     <div className="history-row">
-      <div ref={cardRef} className={overlay ? 'card has-rate has-overlay' : lineOutside ? 'card has-rate' : 'card'}>
+      <div ref={cardRef} className={['card', lineOutside && 'has-rate', overlay && 'has-overlay'].filter(Boolean).join(' ')}>
         <button
           className="card-main"
           onClick={() => onOpenMovie?.(entry.movie)}
@@ -144,14 +146,14 @@ export function HistoryRow({
           />
         </div>
         {rating && !unrated && pickLink && (
-          <div className="history-rate-inline" style={lineTop !== null ? { top: lineTop } : undefined}>
+          <div className="history-rate-inline" style={lineStyle}>
             <div className="history-ratings" data-testid="history-ratings">
               {beforePick.length > 0 && <>{beforePick.join(' · ')} · </>}{pickButton}
             </div>
           </div>
         )}
         {rating && unrated && (
-          <div className="history-rate-inline" style={overlay && lineTop !== null ? { top: lineTop } : undefined}>
+          <div className="history-rate-inline" style={lineStyle}>
             {!rateOpen ? (
               <div className="history-ratings">
                 <button className="link history-rate-link" aria-expanded={false} onClick={() => setRateOpen(true)}>

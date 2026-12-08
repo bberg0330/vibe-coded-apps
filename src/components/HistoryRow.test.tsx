@@ -26,6 +26,11 @@ describe('HistoryRow ratings line', () => {
     expect(screen.getByRole('button', { name: 'Change whose pick, Brian’s pick' })).toBeInTheDocument()
   })
 
+  it('copies the unrated line, Rate it → first, into the slot', () => {
+    const { container } = row(entry({ pickedBy: 'brian' }))
+    expect(container.querySelector('.history-line-slot')).toHaveTextContent('Rate it → · Brian’s pick ✎')
+  })
+
   it('has no slot when the line has no link and sits inside the row', () => {
     const { container } = row(entry({ ratings: { laura: 'up' } }))
     expect(container.querySelector('.history-line-slot')).toBeNull()
