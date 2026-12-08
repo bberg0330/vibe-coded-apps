@@ -8,6 +8,7 @@ alter table public.movie_night_store
 create or replace function public.movie_night_store_bump_revision()
 returns trigger
 language plpgsql
+security invoker
 set search_path = public
 as $$
 begin
@@ -21,3 +22,6 @@ create trigger bump_movie_night_store_revision
   before update on public.movie_night_store
   for each row
   execute function public.movie_night_store_bump_revision();
+
+-- Only the trigger calls it; nobody else may.
+revoke all on function public.movie_night_store_bump_revision() from public, anon, authenticated;

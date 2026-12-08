@@ -104,7 +104,8 @@ export default async function handler(
         if (updated) return res.status(200).json(toStore(updated));
       }
 
-      return res.status(409).json({ error: 'Store is busy, try again' });
+      console.error(`api/store: ${op.type} lost the write race ${MAX_WRITE_ATTEMPTS} times`);
+      return res.status(503).json({ error: 'Store is busy, try again' });
     }
 
     res.status(405).json({ error: 'Method not allowed' });

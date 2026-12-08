@@ -2,7 +2,7 @@
 // The fake Supabase client below keeps one real row in memory and honours
 // `.eq()` filters on update, with the revision bump the migration's trigger
 // does, so a stale write matches 0 rows exactly as Postgres would.
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { StoreOp } from '../../src/types'
 
 process.env.SUPABASE_URL = 'https://example.supabase.co'
@@ -19,12 +19,12 @@ let afterRead: () => void = () => {}
 function from() {
   let patch: Row | null = null
   const filters: [string, unknown][] = []
-  const b: Record<string, unknown> = {}
-  const chain = () => b
-  Object.assign(b, { select: chain, order: chain, limit: chain, single: chain, maybeSingle: chain })
-  b.eq = (col: string, val: unknown) => { filters.push([col, val]); return b }
-  b.update = (p: Row) => { patch = p; return b }
-  b.then = async (resolve: (v: unknown) => void) => {
+  const query: Record<string, unknown> = {}
+  const chain = () => query
+  Object.assign(query, { select: chain, order: chain, limit: chain, single: chain, maybeSingle: chain })
+  query.eq = (col: string, val: unknown) => { filters.push([col, val]); return query }
+  query.update = (p: Row) => { patch = p; return query }
+  query.then = async (resolve: (v: unknown) => void) => {
     if (!patch) {
       const snapshot = structuredClone(row)
       await (readGates.shift() ?? Promise.resolve())
@@ -35,7 +35,7 @@ function from() {
     row = { ...row, ...patch, revision: (row.revision as number) + 1 }
     resolve({ data: structuredClone(row), error: null })
   }
-  return b
+  return query
 }
 
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from }) }))
@@ -57,34 +57,36 @@ const watch = (tmdbId: number) => ({
 })
 
 describe('POST: concurrent ops', () => {
-  it('keeps both writes when two ops read the same revision', async () => {
+  beforeEach(() => {
     row = { id: 1, revision: 0, version: 2, history: [], enabled_services: ['netflix'], now_watching: [], watchlist: [] }
+    readGates = []
+    afterRead = () => {}
+  })
+
+  it('keeps both writes when two ops read the same revision', async () => {
     // Both first reads wait until both have started, so both see revision 0.
     let release!: () => void
     const bothRead = new Promise<void>((r) => { release = r })
     readGates = [bothRead, bothRead]
 
-    const a = res(), b = res()
-    const pa = handler({ method: 'POST', headers: AUTH, body: { type: 'logWatch', entry: watch(1) } as StoreOp } as never, a as never)
-    const pb = handler({ method: 'POST', headers: AUTH, body: { type: 'logWatch', entry: watch(2) } as StoreOp } as never, b as never)
+    const first = res(), second = res()
+    const pa = handler({ method: 'POST', headers: AUTH, body: { type: 'logWatch', entry: watch(1) } as StoreOp } as never, first as never)
+    const pb = handler({ method: 'POST', headers: AUTH, body: { type: 'logWatch', entry: watch(2) } as StoreOp } as never, second as never)
     release()
     await Promise.all([pa, pb])
 
-    expect([a.statusCode, b.statusCode]).toEqual([200, 200])
+    expect([first.statusCode, second.statusCode]).toEqual([200, 200])
     expect((row.history as { movie: { tmdbId: number } }[]).map((e) => e.movie.tmdbId).sort()).toEqual([1, 2])
     expect(row.revision).toBe(2)
   })
 
-  it('gives up with 409 if every attempt loses the race, writing nothing', async () => {
-    row = { id: 1, revision: 0, version: 2, history: [], enabled_services: ['netflix'], now_watching: [], watchlist: [] }
-    readGates = []
+  it('gives up with 503 if every attempt loses the race, writing nothing', async () => {
     let reads = 0
     // Another writer lands between every read and its write.
     afterRead = () => { reads++; row = { ...row, revision: (row.revision as number) + 1 } }
     const r = res()
     await handler({ method: 'POST', headers: AUTH, body: { type: 'logWatch', entry: watch(3) } as StoreOp } as never, r as never)
-    afterRead = () => {}
-    expect(r.statusCode).toBe(409)
+    expect(r.statusCode).toBe(503)
     expect(reads).toBe(5)
     expect(row.history).toEqual([])
   })
