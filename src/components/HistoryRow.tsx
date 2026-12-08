@@ -1,8 +1,29 @@
 import { posterUrl } from '../api/tmdb'
 import { HistoryMenu } from './HistoryMenu'
 import { IconButton } from './IconButton'
+import { useState } from 'react'
 import { Poster } from './Poster'
+import { RatingPicker } from './RatingPicker'
+import { canSeeOthers, glyphFor, pickLabel, ratingOf } from '../data/ratings'
 import type { DatedWatch } from '../data/history'
+import type { Profile } from '../data/profiles'
+import type { Rating } from '../types'
+
+/** "You ❤️ · Brian 👍 · your pick": your rating, others' once you can see them, and the picker. */
+export function ratingsSummary(entry: DatedWatch, me: string, profiles: Profile[]): string[] {
+  const parts: string[] = []
+  const mine = ratingOf(entry, me)
+  if (mine) parts.push(`You ${glyphFor(mine)}`)
+  if (canSeeOthers(entry, me)) {
+    for (const p of profiles) {
+      const r = p.id === me ? undefined : entry.ratings?.[p.id]
+      if (r) parts.push(`${p.name} ${glyphFor(r)}`)
+    }
+  }
+  const pick = pickLabel(entry, me, profiles)
+  if (pick) parts.push(pick)
+  return parts
+}
 
 /**
  * One row in the History list, plus its own dropdown menu. A div, not a
@@ -12,10 +33,17 @@ import type { DatedWatch } from '../data/history'
  * `MovieCard`. Menu-open/deleting state is lifted to `HistoryScreen`, the
  * same way `TonightRow` receives `cancelling` as a prop — only one row's menu
  * can be open at a time, so the screen owns that, not each row.
+ *
+ * With `rating`, a line under the meta shows the ratings and whose pick it
+ * was (Figma 03 Screens · 16, frame 5); before you've rated, it starts with
+ * "Rate it →", which opens a RatingPicker under the row.
  */
 export function HistoryRow({
-  entry, count, onOpenMovie, isMenuOpen, isDeleting, onToggleMenu, onDelete, onMoveToSeenBefore,
+  entry, count, onOpenMovie, isMenuOpen, isDeleting, onToggleMenu, onDelete, onMoveToSeenBefore, onChangePick, rating,
 }: {
+  /** Omit to hide "Change whose pick" from the menu. */
+  onChangePick?: () => void
+  rating?: { me: string; profiles: Profile[]; onRate: (rating: Rating | null) => void; pending?: boolean }
   entry: DatedWatch
   count: number
   onOpenMovie?: (movie: DatedWatch['movie']) => void
@@ -27,10 +55,13 @@ export function HistoryRow({
   onMoveToSeenBefore?: () => void
 }) {
   const poster = posterUrl(entry.movie.posterPath)
+  const [rateOpen, setRateOpen] = useState(false)
+  const summary = rating ? ratingsSummary(entry, rating.me, rating.profiles) : []
+  const unrated = rating !== undefined && ratingOf(entry, rating.me) === undefined
 
   return (
     <div className="history-row">
-      <div className="card">
+      <div className={rating && unrated ? 'card has-rate' : 'card'}>
         <button
           className="card-main"
           onClick={() => onOpenMovie?.(entry.movie)}
@@ -62,6 +93,9 @@ export function HistoryRow({
                 {' '}from {entry.discoveredVia.fromMovie.title}
               </div>
             )}
+            {rating && !unrated && summary.length > 0 && (
+              <div className="history-ratings" data-testid="history-ratings">{summary.join(' · ')}</div>
+            )}
           </div>
         </button>
 
@@ -76,10 +110,30 @@ export function HistoryRow({
             }}
           />
         </div>
+        {rating && unrated && (
+          <div className="history-rate-inline">
+            {!rateOpen ? (
+              <div className="history-ratings">
+                <button className="link history-rate-link" aria-expanded={false} onClick={() => setRateOpen(true)}>
+                  Rate it →<span className="sr-only"> {entry.movie.title}</span>
+                </button>
+                {summary.length > 0 && <> · {summary.join(' · ')}</>}
+              </div>
+            ) : (
+              <RatingPicker
+                fill
+                label={`Your rating of ${entry.movie.title}`}
+                value={undefined}
+                disabled={rating.pending}
+                onChange={(r) => { rating.onRate(r); setRateOpen(false) }}
+              />
+            )}
+          </div>
+        )}
       </div>
 
       {isMenuOpen && (
-        <HistoryMenu onMoveToSeenBefore={onMoveToSeenBefore} onDelete={onDelete} isDeleting={isDeleting} />
+        <HistoryMenu onChangePick={onChangePick} onMoveToSeenBefore={onMoveToSeenBefore} onDelete={onDelete} isDeleting={isDeleting} />
       )}
     </div>
   )

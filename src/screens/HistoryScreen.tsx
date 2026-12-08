@@ -6,7 +6,8 @@ import { SectionHeading } from '../components/SectionHeading'
 import { TonightRow } from '../components/TonightRow'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
 import { HISTORY_ROUTE_KEY } from '../router'
-import type { WatchEntry, WatchingEntry } from '../types'
+import type { Rating, WatchEntry, WatchingEntry } from '../types'
+import type { Profile } from '../data/profiles'
 import { ScoreLegend } from '../components/ScoreLegend'
 
 function download(): void {
@@ -80,10 +81,19 @@ type Props = {
   onMoveToSeenBefore?: (entry: DatedWatch, count: number) => void
   /** Opens Log a film: search for a film that is on no list and ✓ it. Omitted, the link is hidden. */
   onAddFilm?: () => void
+  /** With these, rows show ratings and "Rate it →". */
+  rating?: {
+    me: string
+    profiles: Profile[]
+    onRate: (entry: DatedWatch, rating: Rating | null) => void
+    isPending: (entry: DatedWatch) => boolean
+  }
+  /** Opens the Change sheet for a movie night that has a recorded pick. */
+  onChangePick?: (entry: DatedWatch) => void
 }
 
 export function HistoryScreen({
-  onOpenMovie, onCancelWatching, optimisticallyCancelled, cancellingKeys, hiddenWatches, onDeleteWatch, onOpenSeenBefore, onAddFilm, onMoveToSeenBefore,
+  onOpenMovie, onCancelWatching, optimisticallyCancelled, cancellingKeys, hiddenWatches, onDeleteWatch, onOpenSeenBefore, onAddFilm, onMoveToSeenBefore, rating, onChangePick,
 }: Props = {}) {
   useScrollRestoration(HISTORY_ROUTE_KEY, true)
 
@@ -174,6 +184,16 @@ export function HistoryScreen({
             isMenuOpen={isMenuOpen}
             isDeleting={isDeleting}
             onToggleMenu={() => setOpenMenuKey(isMenuOpen ? null : menuKey)}
+            rating={rating && {
+              me: rating.me,
+              profiles: rating.profiles,
+              onRate: (r) => rating.onRate(entry, r),
+              pending: rating.isPending(entry),
+            }}
+            onChangePick={onChangePick && entry.pickedBy !== undefined ? () => {
+              setOpenMenuKey(null)
+              onChangePick(entry)
+            } : undefined}
             onMoveToSeenBefore={onMoveToSeenBefore && (() => {
               setOpenMenuKey(null)
               onMoveToSeenBefore(entry, count)

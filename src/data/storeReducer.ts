@@ -13,6 +13,11 @@
 // single shared implementation means that class of drift can't happen again.
 import { ALL_SERVICE_KEYS } from '../types.js'
 import type { Store, StoreOp, ServiceKey, WatchEntry, WatchlistEntry } from '../types.js'
+import { carriedRatings, isRating } from './ratings.js'
+import { PROFILES } from './profiles.js'
+
+/** Ops come from the browser: only act for a profile that exists. */
+const isProfile = (id: unknown): boolean => PROFILES.some((p) => p.id === id)
 
 export class SeedRejectedError extends Error {
   constructor() {
@@ -60,9 +65,11 @@ export function applyOp(store: Store, op: StoreOp): Store {
       // Append: rewatches are meaningful signal and must not overwrite.
       // Watching a film also takes it off the watchlist — in the same op, so
       // the two can never disagree if one of two separate writes failed.
+      // A ✓ rewatch (it has a picker) starts with each person's earlier rating
+      // of the film, so nobody is asked to rate it again.
       return {
         ...store,
-        history: [...store.history, op.entry],
+        history: [...store.history, withCarriedRatings(store.history, op.entry)],
         watchlist: withoutFilm(store.watchlist ?? [], op.entry.movie.tmdbId),
       }
 
@@ -140,9 +147,57 @@ export function applyOp(store: Store, op: StoreOp): Store {
     case 'removeFromWatchlist':
       return { ...store, watchlist: withoutFilm(store.watchlist ?? [], op.tmdbId) }
 
+    case 'setPickedBy':
+      if (!isProfile(op.profileId)) return store
+      return { ...store, history: updateWatch(store.history, op.tmdbId, op.watchedAt, (e) => ({ ...e, pickedBy: op.profileId })) }
+
+    case 'setRuntime':
+      if (!Number.isFinite(op.runtimeMin) || op.runtimeMin <= 0) return store
+      return { ...store, history: updateWatch(store.history, op.tmdbId, op.watchedAt, (e) => ({ ...e, runtimeMin: op.runtimeMin })) }
+
+    case 'rateWatch': {
+      if (!isProfile(op.profileId) || (op.rating !== null && !isRating(op.rating))) return store
+      return {
+        ...store,
+        history: updateWatch(store.history, op.tmdbId, op.watchedAt, (e) => {
+          const ratings = { ...(e.ratings ?? {}) }
+          if (op.rating === null) delete ratings[op.profileId]
+          else ratings[op.profileId] = op.rating
+          return { ...e, ratings }
+        }),
+      }
+    }
+
+    case 'dismissRatingPrompt': {
+      if (!isProfile(op.profileId) || !Array.isArray(op.watches)) return store
+      let history = store.history
+      for (const w of op.watches) {
+        history = updateWatch(history, w.tmdbId, w.watchedAt, (e) => {
+          const done = e.ratingPromptDone ?? []
+          return done.includes(op.profileId) ? e : { ...e, ratingPromptDone: [...done, op.profileId] }
+        })
+      }
+      return { ...store, history }
+    }
+
     default: {
       const exhaustive: never = op
       throw new Error(`Unknown store operation: ${JSON.stringify(exhaustive)}`)
     }
   }
+}
+
+/** Applies `change` to the first watch of this film on this date (null = its Seen before entry). */
+function updateWatch(
+  history: WatchEntry[], tmdbId: number, watchedAt: string | null, change: (e: WatchEntry) => WatchEntry,
+): WatchEntry[] {
+  const i = history.findIndex((e) => e.movie.tmdbId === tmdbId && e.watchedAt === watchedAt)
+  return i < 0 ? history : history.map((e, j) => (j === i ? change(e) : e))
+}
+
+function withCarriedRatings(history: WatchEntry[], entry: WatchEntry): WatchEntry {
+  if (entry.pickedBy === undefined) return entry
+  const carried = carriedRatings(history, entry.movie.tmdbId)
+  if (Object.keys(carried).length === 0) return entry
+  return { ...entry, ratings: { ...carried, ...(entry.ratings ?? {}) } }
 }

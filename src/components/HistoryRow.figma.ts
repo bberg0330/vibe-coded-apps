@@ -16,6 +16,8 @@ export default {
   onToggleMenu={onToggleMenu}
   onDelete={onDelete}
   onMoveToSeenBefore={onMoveToSeenBefore}
+  onChangePick={onChangePick}
+  rating={{ me, profiles, onRate }}
 />`,
   metadata: { nestable: true },
 }
