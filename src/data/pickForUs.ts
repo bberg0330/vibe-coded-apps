@@ -28,7 +28,7 @@ export function streamableOnly(
   return films.filter((e) => streaming.get(e.movie.tmdbId)?.some((k) => enabled.includes(k)) ?? false)
 }
 
-export function runtimeFilter(id: RuntimeFilter) {
+function runtimeFilter(id: RuntimeFilter) {
   return RUNTIME_FILTERS.find((f) => f.id === id) ?? RUNTIME_FILTERS[0]
 }
 

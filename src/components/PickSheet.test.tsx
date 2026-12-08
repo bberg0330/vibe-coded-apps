@@ -59,7 +59,7 @@ describe('PickSheet when the list changes underneath it', () => {
     expect(screen.getByRole('heading', { name: 'Heat' })).toBeInTheDocument()
     rerender(<PickSheet {...props} films={[films[1]]} />)
     expect(screen.getByRole('heading', { name: 'Short' })).toBeInTheDocument()
-    rerender(<PickSheet {...props} films={[]} onEmptyList />)
+    rerender(<PickSheet {...props} films={[]} watchlistEmpty />)
     expect(props.onClose).toHaveBeenCalled()
   })
 

@@ -1030,10 +1030,9 @@ export default function App() {
         const who = owner === null ? null : possessive(owner, activeProfileId, PROFILES)
         return (
           <PickSheet
-            key={streamable === null ? 'checking' : 'ready'}
             films={films}
             checking={streamable === null}
-            onEmptyList={visibleWatchlist.length === 0}
+            watchlistEmpty={visibleWatchlist.length === 0}
             sourceLabel={who ? `${who} Watchlist` : 'the Watchlist'}
             savedBy={(id) => (id === activeProfileId ? 'you' : profileName(id))}
             onWatch={(entry) => { setPickOpen(false); markWatchlistWatched(entry) }}

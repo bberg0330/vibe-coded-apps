@@ -16,13 +16,13 @@ const TITLE = 'Pick for us'
  * before repeating. ✓ Watch tonight hands the film back to App to log.
  * Figma: 03 Screens · 19 (frames 2 and 3). .sheet.pick-sheet
  */
-export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, random = Math.random, checking = false, onEmptyList = false }: {
+export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, random = Math.random, checking = false, watchlistEmpty = false }: {
   /** The films in the draw: on the household's services already. */
   films: WatchlistEntry[]
   /** True while the where-to-watch lookups are still answering. */
   checking?: boolean
   /** True when the Watchlist itself is empty: the sheet closes. */
-  onEmptyList?: boolean
+  watchlistEmpty?: boolean
   /** "Brian’s Watchlist" or "the Watchlist". */
   sourceLabel: string
   savedBy: (profileId: string) => string
@@ -53,9 +53,9 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
   // removed elsewhere): draw another. An empty Watchlist closes the sheet.
   const fittingKey = fitting.map((e) => e.movie.tmdbId).join(',')
   useEffect(() => {
-    if (onEmptyList) onClose()
+    if (watchlistEmpty) onClose()
     else if (!film && fitting.length > 0) draw(fitting)
-  }, [fittingKey, onEmptyList])
+  }, [fittingKey, watchlistEmpty])
 
   const count = films.length === 1 ? '1 film' : `${films.length} films`
 
