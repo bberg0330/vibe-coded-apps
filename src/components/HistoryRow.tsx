@@ -4,7 +4,7 @@ import { IconButton } from './IconButton'
 import { useState } from 'react'
 import { Poster } from './Poster'
 import { RatingPicker } from './RatingPicker'
-import { canSeeOthers, glyphFor, ratingOf } from '../data/ratings'
+import { canSeeOthers, glyphFor, pickLabel, ratingOf } from '../data/ratings'
 import type { DatedWatch } from '../data/history'
 import type { Profile } from '../data/profiles'
 import type { Rating } from '../types'
@@ -20,10 +20,8 @@ export function ratingsSummary(entry: DatedWatch, me: string, profiles: Profile[
       if (r) parts.push(`${p.name} ${glyphFor(r)}`)
     }
   }
-  if (entry.pickedBy) {
-    const name = entry.pickedBy === me ? 'your' : `${profiles.find((p) => p.id === entry.pickedBy)?.name ?? 'Someone'}’s`
-    parts.push(`${name} pick`)
-  }
+  const pick = pickLabel(entry, me, profiles)
+  if (pick) parts.push(pick)
   return parts
 }
 

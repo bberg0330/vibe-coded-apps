@@ -107,6 +107,11 @@ export async function rateWatch(tmdbId: number, watchedAt: string | null, profil
   await applyRemoteOp({ type: 'rateWatch', tmdbId, watchedAt, profileId, rating })
 }
 
+/** Saves a movie night's runtime (looked up after the ✓ was saved). */
+export async function setRuntime(tmdbId: number, watchedAt: string, runtimeMin: number): Promise<void> {
+  await applyRemoteOp({ type: 'setRuntime', tmdbId, watchedAt, runtimeMin })
+}
+
 /** Changes who picked a movie night. */
 export async function setPickedBy(tmdbId: number, watchedAt: string, profileId: string): Promise<void> {
   await applyRemoteOp({ type: 'setPickedBy', tmdbId, watchedAt, profileId })

@@ -14,6 +14,10 @@
 import { ALL_SERVICE_KEYS } from '../types.js'
 import type { Store, StoreOp, ServiceKey, WatchEntry, WatchlistEntry } from '../types.js'
 import { carriedRatings, isRating } from './ratings.js'
+import { PROFILES } from './profiles.js'
+
+/** Ops come from the browser: only act for a profile that exists. */
+const isProfile = (id: unknown): boolean => PROFILES.some((p) => p.id === id)
 
 export class SeedRejectedError extends Error {
   constructor() {
@@ -144,10 +148,15 @@ export function applyOp(store: Store, op: StoreOp): Store {
       return { ...store, watchlist: withoutFilm(store.watchlist ?? [], op.tmdbId) }
 
     case 'setPickedBy':
+      if (!isProfile(op.profileId)) return store
       return { ...store, history: updateWatch(store.history, op.tmdbId, op.watchedAt, (e) => ({ ...e, pickedBy: op.profileId })) }
 
+    case 'setRuntime':
+      if (!Number.isFinite(op.runtimeMin) || op.runtimeMin <= 0) return store
+      return { ...store, history: updateWatch(store.history, op.tmdbId, op.watchedAt, (e) => ({ ...e, runtimeMin: op.runtimeMin })) }
+
     case 'rateWatch': {
-      if (op.rating !== null && !isRating(op.rating)) return store
+      if (!isProfile(op.profileId) || (op.rating !== null && !isRating(op.rating))) return store
       return {
         ...store,
         history: updateWatch(store.history, op.tmdbId, op.watchedAt, (e) => {
@@ -160,6 +169,7 @@ export function applyOp(store: Store, op: StoreOp): Store {
     }
 
     case 'dismissRatingPrompt': {
+      if (!isProfile(op.profileId) || !Array.isArray(op.watches)) return store
       let history = store.history
       for (const w of op.watches) {
         history = updateWatch(history, w.tmdbId, w.watchedAt, (e) => {

@@ -42,6 +42,19 @@ describe('applyOp: ratings and picks', () => {
     expect(s.history.map((e) => e.pickedBy)).toEqual(['laura', 'brian'])
   })
 
+  it('ignores ops for unknown profiles or a malformed watch list', () => {
+    const s = store([entry(at('1'), { pickedBy: 'laura' })])
+    expect(applyOp(s, { type: 'rateWatch', tmdbId: 1, watchedAt: at('1'), profileId: 'mallory', rating: 'up' })).toBe(s)
+    expect(applyOp(s, { type: 'setPickedBy', tmdbId: 1, watchedAt: at('1'), profileId: 'mallory' })).toBe(s)
+    expect(applyOp(s, { type: 'dismissRatingPrompt', profileId: 'laura', watches: 'x' } as never)).toBe(s)
+  })
+
+  it('setRuntime saves a positive runtime only', () => {
+    const s = store([entry(at('1'))])
+    expect(applyOp(s, { type: 'setRuntime', tmdbId: 1, watchedAt: at('1'), runtimeMin: 170 }).history[0].runtimeMin).toBe(170)
+    expect(applyOp(s, { type: 'setRuntime', tmdbId: 1, watchedAt: at('1'), runtimeMin: 0 })).toBe(s)
+  })
+
   it('dismissRatingPrompt records the profile once', () => {
     let s = store([entry(at('1'), { pickedBy: 'laura' })])
     const op = { type: 'dismissRatingPrompt' as const, profileId: 'laura', watches: [{ tmdbId: 1, watchedAt: at('1') }] }

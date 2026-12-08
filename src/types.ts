@@ -161,6 +161,8 @@ export type StoreOp =
   /** Sets (or, with null, clears) one profile's rating of one viewing. */
   | { type: 'rateWatch'; tmdbId: number; watchedAt: string | null; profileId: string; rating: Rating | null }
   /** The rating prompt was skipped: don't ask this profile about these viewings again. */
+  /** Saves a movie night's runtime once TMDB has answered (after the ✓ is already saved). */
+  | { type: 'setRuntime'; tmdbId: number; watchedAt: string; runtimeMin: number }
   | { type: 'dismissRatingPrompt'; profileId: string; watches: { tmdbId: number; watchedAt: string }[] }
 
 /** A film in a Rewind year's saved list (api/_lib/rewind.ts → /api/rewind). */

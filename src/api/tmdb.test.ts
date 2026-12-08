@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
-  searchMovies, getMovieCredits, posterUrl, getMovieDetails, getPerson, getActorFilmography,
+  searchMovies, getMovieCredits, posterUrl, getMovieDetails, getPerson, getActorFilmography, getMovieRuntime,
 } from './tmdb'
 import { clearHttpCache } from './http'
 
@@ -165,5 +165,16 @@ describe('getPerson', () => {
     stub({ id: 1532, name: 'Bill Murray', profile_path: null })
     const person = await getPerson(1532)
     expect(person.profilePath).toBeNull()
+  })
+})
+
+describe('getMovieRuntime', () => {
+  it('returns whole minutes', async () => {
+    stub({ id: 1, runtime: 170 })
+    expect(await getMovieRuntime(1)).toBe(170)
+  })
+  it.each([[0], [undefined], ['170'], [-5]])('is null for %s', async (runtime) => {
+    stub({ id: 1, runtime })
+    expect(await getMovieRuntime(1)).toBeNull()
   })
 })

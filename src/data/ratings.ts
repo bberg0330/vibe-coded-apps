@@ -3,6 +3,7 @@
 // Pure rules for post-film ratings and "whose pick". No store import, so the
 // shared reducer (storeReducer.ts, also used by api/store.ts) can use it.
 import type { Rating, WatchEntry } from '../types.js'
+import type { Profile } from './profiles.js'
 
 /** The prompt only asks about movie nights from the last 30 days. */
 export const RATING_PROMPT_WINDOW_DAYS = 30
@@ -90,7 +91,43 @@ export function latestDatedWatch(history: WatchEntry[], tmdbId: number): (WatchE
   return best
 }
 
+/** The film's latest movie night, else its Seen before entry: the viewing the film screen rates. */
+export function latestWatch(history: WatchEntry[], tmdbId: number): WatchEntry | null {
+  return latestDatedWatch(history, tmdbId) ?? history.find((e) => e.movie.tmdbId === tmdbId && e.watchedAt === null) ?? null
+}
+
 /** True when the value is one of the four ratings (for untrusted input). */
 export function isRating(value: unknown): value is Rating {
   return value === 'down' || value === 'up' || value === 'love' || value === 'notWatched'
 }
+
+/** "Last night", "Sat 5 Dec" — when the film was watched, relative to now. */
+export function nightLabel(watchedAt: string, now = new Date()): string {
+  const d = new Date(watchedAt)
+  const days = Math.round((startOfDay(now) - startOfDay(d)) / 86_400_000)
+  if (days <= 0) return 'Tonight'
+  if (days === 1) return 'Last night'
+  const sameYear = d.getFullYear() === now.getFullYear()
+  return d.toLocaleDateString(undefined, sameYear
+    ? { weekday: 'short', day: 'numeric', month: 'short' }
+    : { day: 'numeric', month: 'short', year: 'numeric' })
+}
+function startOfDay(d: Date): number { return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
+
+/** "your pick" / "Brian's pick", or null when nobody is recorded. */
+export function pickLabel(entry: WatchEntry, me: string, profiles: Profile[]): string | null {
+  if (!entry.pickedBy) return null
+  if (entry.pickedBy === me) return 'your pick'
+  const name = profiles.find((p) => p.id === entry.pickedBy)?.name
+  return name ? `${name}’s pick` : null
+}
+
+/** Others' ratings of this viewing, "Brian: 👍 Liked it", once you can see them. */
+export function othersLine(entry: WatchEntry, me: string, profiles: Profile[]): string | null {
+  if (!canSeeOthers(entry, me)) return null
+  const parts = profiles
+    .filter((p) => p.id !== me && entry.ratings?.[p.id] !== undefined)
+    .map((p) => `${p.name}: ${describeRating(entry.ratings![p.id])}`)
+  return parts.length ? parts.join(' · ') : null
+}
+

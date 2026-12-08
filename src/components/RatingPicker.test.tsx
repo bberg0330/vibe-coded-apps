@@ -3,6 +3,9 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RatingPicker } from './RatingPicker'
 import { MarkWatchedSheet } from './MarkWatchedSheet'
+import { PickOption } from './PickOption'
+import { RatingOption } from './RatingOption'
+import { HistoryMenu } from './HistoryMenu'
 import { PROFILES } from '../data/profiles'
 import type { Movie } from '../types'
 
@@ -48,5 +51,42 @@ describe('MarkWatchedSheet: whose pick and rating', () => {
     render(<MarkWatchedSheet movie={movie} onTonight={noop} onEarlier={noop} onClose={noop} />)
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
     expect(screen.queryByText('Whose pick?')).not.toBeInTheDocument()
+  })
+})
+
+describe('PickOption and RatingOption', () => {
+  it('PickOption is a named radio with its state', async () => {
+    const onSelect = vi.fn()
+    render(<PickOption name="Laura" selected onSelect={onSelect} />)
+    const r = screen.getByRole('radio', { name: 'Laura' })
+    expect(r).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(r)
+    expect(onSelect).toHaveBeenCalled()
+  })
+  it('RatingOption without a glyph is the text kind', () => {
+    render(<RatingOption label="Didn’t watch" selected={false} onSelect={() => {}} />)
+    expect(screen.getByRole('radio', { name: 'Didn’t watch' })).toHaveClass('text-only')
+  })
+})
+
+describe('HistoryMenu: Change whose pick', () => {
+  it('shows the row only when handled', async () => {
+    const onChangePick = vi.fn()
+    const { unmount } = render(<HistoryMenu onChangePick={onChangePick} onDelete={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Change whose pick' }))
+    expect(onChangePick).toHaveBeenCalled()
+    unmount()
+    render(<HistoryMenu onDelete={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Change whose pick' })).not.toBeInTheDocument()
+  })
+})
+
+describe('MarkWatchedSheet: pick only', () => {
+  it('asks only whose pick, with no Tonight / Some time ago', () => {
+    render(<MarkWatchedSheet movie={{ tmdbId: 1, title: 'Heat', year: 1995, posterPath: null } as never} showWhen={false}
+      onTonight={() => {}} onEarlier={() => {}} onClose={() => {}}
+      pick={{ profiles: PROFILES, selected: PROFILES[0].id, onSelect: () => {} }} />)
+    expect(screen.getByRole('dialog', { name: 'Whose pick was it?' })).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'Some time ago' })).not.toBeInTheDocument()
   })
 })

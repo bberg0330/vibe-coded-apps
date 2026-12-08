@@ -10,6 +10,7 @@ import type { Movie, Rating } from '../types'
 
 /** Asks a question, unlike the noun titles of the picker sheets: it wants a choice. */
 const TITLE = 'When did you watch it?'
+const PICK_TITLE = 'Whose pick was it?'
 
 /**
  * The "Mark as watched" sheet a ✓ opens for a film with no history: which
@@ -24,8 +25,10 @@ const TITLE = 'When did you watch it?'
  * saves straight away. Figma: 03 Screens · 16 (frames 2 and 6).
  */
 export function MarkWatchedSheet({
-  movie, onTonight, onEarlier, onClose, tonightTicked = false, pick, rating,
+  movie, onTonight, onEarlier, onClose, tonightTicked = false, pick, rating, showWhen = true,
 }: {
+  /** False for History's "Change whose pick": only the pick question, never a move. */
+  showWhen?: boolean
   movie: Movie
   /** Opened from "Not tonight?": Tonight is what's logged now, so it shows ticked. */
   tonightTicked?: boolean
@@ -36,12 +39,13 @@ export function MarkWatchedSheet({
   onClose: () => void
 }) {
   const dialogRef = useDialogFocus<HTMLDivElement>(onClose)
+  const title = showWhen ? TITLE : PICK_TITLE
   return (
     <>
-      <button className="scrim" aria-label={`Close ${TITLE}`} tabIndex={-1} onClick={onClose} />
-      <div className="sheet mark-sheet" role="dialog" tabIndex={-1} ref={dialogRef} aria-modal="true" aria-label={TITLE}>
+      <button className="scrim" aria-label={`Close ${title}`} tabIndex={-1} onClick={onClose} />
+      <div className="sheet mark-sheet" role="dialog" tabIndex={-1} ref={dialogRef} aria-modal="true" aria-label={title}>
         <div className="topbar">
-          <SectionHeading>{TITLE}</SectionHeading>
+          <SectionHeading>{title}</SectionHeading>
           <button className="link tap-target" onClick={onClose}>{pick ? 'Close' : 'Cancel'}</button>
         </div>
         <div className="mark-sheet-film">
@@ -57,7 +61,7 @@ export function MarkWatchedSheet({
             <RatingPicker fill label={`How was ${movie.title}? (optional)`} value={rating.value} onChange={rating.onChange} />
           </>
         )}
-        <div role="radiogroup" aria-label={TITLE}>
+        {showWhen && <div role="radiogroup" aria-label={TITLE}>
           <SheetOption
             label="Tonight"
             description="Goes in History with today's date"
@@ -70,11 +74,11 @@ export function MarkWatchedSheet({
             selected={false}
             onSelect={onEarlier}
           />
-        </div>
+        </div>}
         {pick && (
           <>
-            <p className="pick-label" id="mark-sheet-pick">Whose pick?</p>
-            <div className="pick-options" role="radiogroup" aria-labelledby="mark-sheet-pick">
+            {showWhen && <p className="pick-label" id="mark-sheet-pick">Whose pick?</p>}
+            <div className="pick-options" role="radiogroup" aria-label="Whose pick?">
               {pick.profiles.map((p) => (
                 <PickOption key={p.id} name={p.name} selected={pick.selected === p.id} onSelect={() => pick.onSelect(p.id)} />
               ))}

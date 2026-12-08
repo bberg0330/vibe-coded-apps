@@ -10,8 +10,7 @@ import { castRouteKey } from '../router'
 import type { CastMember, Movie } from '../types'
 import { SkeletonRows } from '../components/SkeletonRows'
 import { RatingPicker } from '../components/RatingPicker'
-import { nightLabel, othersLine, pickLabel } from '../components/RatingSheet'
-import { ratingOf } from '../data/ratings'
+import { nightLabel, othersLine, pickLabel, ratingOf } from '../data/ratings'
 import type { Profile } from '../data/profiles'
 import type { Rating, WatchEntry } from '../types'
 
@@ -32,7 +31,7 @@ type Props = {
    * Screens · 16, frame 7). Omitted, or with no watch, the card is hidden.
    */
   yourRating?: {
-    watch: (WatchEntry & { watchedAt: string }) | null
+    watch: WatchEntry | null
     me: string
     profiles: Profile[]
     onRate: (rating: Rating | null) => void
@@ -128,7 +127,7 @@ export function CastScreen({
         const others = othersLine(watch, me, profiles)
         return (
           <section className="your-rating" aria-label="Your rating">
-            <p className="your-rating-label">{['Your rating', nightLabel(watch.watchedAt), pick].filter(Boolean).join(' · ')}</p>
+            <p className="your-rating-label">{['Your rating', watch.watchedAt ? nightLabel(watch.watchedAt) : 'Seen before', pick].filter(Boolean).join(' · ')}</p>
             <RatingPicker
               fill
               label={`Your rating of ${watch.movie.title}`}

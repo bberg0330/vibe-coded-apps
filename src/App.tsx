@@ -18,7 +18,7 @@ import { OptionSheet } from './components/OptionSheet'
 import { MarkWatchedSheet } from './components/MarkWatchedSheet'
 import { WhatsNewSheet } from './components/WhatsNewSheet'
 import { RatingSheet } from './components/RatingSheet'
-import { pendingRatings, latestDatedWatch, ratingOf } from './data/ratings'
+import { pendingRatings, latestWatch, ratingOf } from './data/ratings'
 import { getMovieRuntime } from './api/tmdb'
 import { latestRelease, getSeenRelease, markReleaseSeen } from './data/releaseNotes'
 import { AlertsPanel } from './components/AlertsPanel'
@@ -26,7 +26,7 @@ import type { Alert } from './api/alerts'
 import { useAlerts } from './hooks/useAlerts'
 import { Button } from './components/Button'
 import { Toast } from './components/Toast'
-import { logWatch, undoLastWatch, getHistory, watchCount, deleteWatch, markSeenBefore, unmarkSeenBefore, getSeenBefore, restoreWatch, setSeenBeforeDate, moveToSeenBefore, rateWatch, setPickedBy, dismissRatingPrompt, type DatedWatch } from './data/history'
+import { logWatch, undoLastWatch, getHistory, watchCount, deleteWatch, markSeenBefore, unmarkSeenBefore, getSeenBefore, restoreWatch, setSeenBeforeDate, moveToSeenBefore, rateWatch, setPickedBy, setRuntime, dismissRatingPrompt, type DatedWatch } from './data/history'
 import { SeenBeforeScreen } from './screens/SeenBeforeScreen'
 import { getCachedScores } from './data/scores'
 import { RewindScreen } from './screens/RewindScreen'
@@ -51,15 +51,6 @@ function tabFor(screen: Screen): Tab | null {
   if (screen.kind === 'rewind' || screen.kind === 'rewindYear') return 'rewind'
   if (screen.kind === 'seenBefore' || screen.kind === 'logFilm') return 'history'
   return screen.kind === 'history' || screen.kind === 'watchlist' ? screen.kind : 'search'
-}
-
-/** How long a ✓ waits for the film's runtime before logging without it (the prompt then assumes two hours). */
-const RUNTIME_WAIT_MS = 1500
-
-/** The runtime, or null if TMDB fails or is slow: a ✓ never waits long for it. */
-async function runtimeOrNull(tmdbId: number): Promise<number | null> {
-  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), RUNTIME_WAIT_MS))
-  return Promise.race([getMovieRuntime(tmdbId).catch(() => null), timeout])
 }
 
 /** How long a tab tap waits for the browser's history.go to land before resetting the stack itself. */
@@ -199,13 +190,16 @@ export default function App() {
   // The film a ✓ is asking "when?" about (the Mark as watched sheet), if any. `moveFrom` is
   // set when it was opened by "Not tonight?": the tonight watch (its date) that Some time ago moves.
   const [markSheet, setMarkSheet] = useState<
-    { movie: Movie; via: WatchEntry['discoveredVia']; forceLog: boolean; moveFrom?: string } | null
+    { movie: Movie; via: WatchEntry['discoveredVia']; forceLog: boolean; moveFrom?: string; pickOnly?: boolean } | null
   >(null)
   // Log a film: the optional rating chosen in the sheet before Tonight / Some time ago.
   const [logRating, setLogRating] = useState<Rating | undefined>(undefined)
   // The "How was movie night?" prompt: the watches it asks about, frozen at open. Asked at most once per app load.
   const [ratingPrompt, setRatingPrompt] = useState<DatedWatch[] | null>(null)
   const ratingPromptAsked = useRef(false)
+  // The open prompt, for closers that run outside a render (the Back gesture's flushSync).
+  const ratingPromptRef = useRef<DatedWatch[] | null>(null)
+  ratingPromptRef.current = ratingPrompt
   // Rating / pick writes in flight, by `${tmdbId}:${watchedAt}`.
   const { pending: pendingRate, start: startRate, finish: finishRate } = usePendingSet<string>()
   // Settings, the Mark as watched sheet, What's new and the rating prompt are modals, not routes: Back closes them without moving through history.
@@ -445,7 +439,8 @@ export default function App() {
 
   /** Closing the prompt any way: films still unrated are never asked about again, for this profile. */
   function closeRatingPrompt() {
-    const open = ratingPrompt
+    const open = ratingPromptRef.current
+    ratingPromptRef.current = null
     setRatingPrompt(null)
     if (!open || !activeProfileId) return
     const history = getStoreSnapshot().history
@@ -531,12 +526,18 @@ export default function App() {
         })
       } else {
         const picker = pick ? activeProfileId ?? undefined : undefined
-        const extra: Pick<WatchEntry, 'pickedBy' | 'runtimeMin' | 'ratings'> = picker
-          ? { pickedBy: picker, runtimeMin: await runtimeOrNull(movie.tmdbId) }
-          : {}
+        const extra: Pick<WatchEntry, 'pickedBy' | 'ratings'> = picker ? { pickedBy: picker } : {}
         if (rating && activeProfileId) extra.ratings = { [activeProfileId]: rating }
         const logged = await logWatch(movie, via, extra)
         if (listEntry) removedOnWatchRef.current.set(movie.tmdbId, listEntry)
+        // The runtime only times the rating prompt, so it is looked up after the save:
+        // a ✓ never waits for TMDB. Without it the prompt assumes two hours.
+        if (picker && logged.watchedAt) {
+          const watchedAt = logged.watchedAt
+          void getMovieRuntime(movie.tmdbId)
+            .then((min) => (min ? setRuntime(movie.tmdbId, watchedAt, min) : undefined))
+            .catch(() => { /* No runtime: the two-hour fallback applies. */ })
+        }
         if (announce) {
           showUndo({
             message: picker ? `Logged ${movie.title} for tonight · your pick` : `Logged ${movie.title} for tonight`,
@@ -897,6 +898,7 @@ export default function App() {
           } : undefined}
           rating={markSheet.moveFrom ? undefined : { value: logRating, onChange: (r) => setLogRating(r ?? undefined) }}
           tonightTicked={Boolean(markSheet.moveFrom)}
+          showWhen={!markSheet.pickOnly}
           onTonight={() => chooseWhen(markSheet, false)}
           onEarlier={() => chooseWhen(markSheet, true)}
           onClose={() => setMarkSheet(null)}
@@ -953,7 +955,7 @@ export default function App() {
           onWatchlist={onWatchlistNow(current.movie.tmdbId)}
           watchlistPending={isWatchlistPending(current.movie.tmdbId)}
           yourRating={(() => {
-            const watch = latestDatedWatch(getStoreSnapshot().history, current.movie.tmdbId)
+            const watch = latestWatch(getStoreSnapshot().history, current.movie.tmdbId)
             return {
               watch,
               me: activeProfileId,
@@ -999,7 +1001,7 @@ export default function App() {
             onRate: (entry, r) => { void rate(entry, r) },
             isPending: (entry) => pendingRate.has(watchKey(entry)),
           }}
-          onChangePick={(entry) => setMarkSheet({ movie: asMovie(entry.movie), via: entry.discoveredVia, forceLog: false, moveFrom: entry.watchedAt })}
+          onChangePick={(entry) => setMarkSheet({ movie: asMovie(entry.movie), via: entry.discoveredVia, forceLog: false, moveFrom: entry.watchedAt, pickOnly: true })}
           optimisticallyCancelled={optimisticallyCancelled}
           cancellingKeys={pendingCancel}
         />
