@@ -111,6 +111,12 @@ export type WatchlistEntry = {
 /** Everything that lives in data/store.json. */
 export type Store = {
   version: number
+  /**
+   * Goes up by one on every server write (movie_night_store.revision). Lets the
+   * client ignore a response older than the snapshot it holds. Absent from the
+   * local dev mock.
+   */
+  revision?: number
   history: WatchEntry[]
   enabledServices: ServiceKey[]
   nowWatching: WatchingEntry[]
