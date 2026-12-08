@@ -9,6 +9,7 @@
 // Lives under api/_lib so Vercel doesn't deploy it as a function of its own.
 import { toMovie, toCast, type TmdbMovie, type TmdbCast } from '../../src/api/tmdbMap.js'
 import { buildRecommendations, type ScoreLookup } from '../../src/data/recommendationEngine.js'
+import type { ActorFilms } from '../../src/types.js'
 import { tmdbFetch, UpstreamError } from './upstream.js'
 import { resolveScores, type ScoreCache } from './ratings.js'
 
@@ -124,7 +125,7 @@ export async function handleRecommendations(
 
   // Each sampled actor's films, so the app can weigh them against the household's ratings.
   // Not household data, so the list stays cacheable for everyone.
-  const actorFilms: Record<string, number[]> = {}
+  const actorFilms: ActorFilms = {}
   try {
     const items = await buildRecommendations(source, {
       getCredits: async (id) => toCast((await tmdbFetch<{ cast: TmdbCast[] }>(token, `/movie/${id}/credits`, {})).cast),

@@ -2,7 +2,7 @@ import { getHistory, getSeenBefore } from './history'
 import { apiFetch } from './session'
 import { getAllWatchingTonight, getRecentlyWatchedBy } from './watching'
 import type { RecommendationWithAttribution } from './recommendationEngine'
-import { chooseSource, rankForHousehold } from './recommendationRanking'
+import { chooseSource, householdRatings, parseActorFilms, rankForHousehold } from './recommendationRanking'
 import type { WatchEntry } from '../types'
 
 export type { RecommendationWithAttribution } from './recommendationEngine'
@@ -26,7 +26,8 @@ const ENDPOINT = '/api/recommendations'
  */
 export function pickSourceMovie(profileId: string): WatchEntry['movie'] | null {
   const latest = getRecentlyWatchedBy(profileId)?.movie ?? getHistory()[0]?.movie ?? null
-  return chooseSource(latest, ratedWatches(), profileId)
+  const watches = ratedWatches()
+  return chooseSource(latest, watches, householdRatings(watches), profileId)
 }
 
 /** Every viewing that can carry a rating: movie nights newest first, then Seen before. */
@@ -52,11 +53,10 @@ export async function getRecommendationsFor(profileId: string): Promise<Recommen
 
   const res = await apiFetch(`${ENDPOINT}?${new URLSearchParams({ source: String(source.tmdbId) })}`)
   if (!res.ok) throw new Error(`Recommendations request failed with ${res.status}`)
-  const { items, actorFilms = {} } = (await res.json()) as {
-    items: RecommendationWithAttribution[]
-    /** Each sampled cast member's films (tmdbIds), for weighing their films you've rated. */
-    actorFilms?: Record<string, number[]>
-  }
+  const body = (await res.json()) as { items: RecommendationWithAttribution[]; actorFilms?: unknown }
+  const { items } = body
+  // Untrusted shape, and missing from lists cached before it existed.
+  const actorFilms = parseActorFilms(body.actorFilms)
 
   const seen = new Set<number>([
     ...getHistory().map((e) => e.movie.tmdbId),
@@ -65,5 +65,5 @@ export async function getRecommendationsFor(profileId: string): Promise<Recommen
   ])
 
   const unseen = items.filter((m) => !seen.has(m.tmdbId))
-  return { source, items: rankForHousehold(unseen, actorFilms, ratedWatches()).slice(0, MAX_RESULTS) }
+  return { source, items: rankForHousehold(unseen, actorFilms, householdRatings(ratedWatches()), source.tmdbId).slice(0, MAX_RESULTS) }
 }
