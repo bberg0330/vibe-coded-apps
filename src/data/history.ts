@@ -118,7 +118,7 @@ export async function setPickedBy(tmdbId: number, watchedAt: string, profileId: 
 }
 
 /** The rating prompt was skipped for these viewings: never ask this profile about them again. */
-export async function dismissRatingPrompt(profileId: string, watches: { tmdbId: number; watchedAt: string }[]): Promise<void> {
+export async function dismissRatingPrompt(profileId: string, watches: { tmdbId: number; watchedAt: string | null }[]): Promise<void> {
   if (watches.length === 0) return
   await applyRemoteOp({ type: 'dismissRatingPrompt', profileId, watches })
 }

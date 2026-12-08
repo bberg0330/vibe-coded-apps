@@ -163,7 +163,7 @@ export type StoreOp =
   /** The rating prompt was skipped: don't ask this profile about these viewings again. */
   /** Saves a movie night's runtime once TMDB has answered (after the ✓ is already saved). */
   | { type: 'setRuntime'; tmdbId: number; watchedAt: string; runtimeMin: number }
-  | { type: 'dismissRatingPrompt'; profileId: string; watches: { tmdbId: number; watchedAt: string }[] }
+  | { type: 'dismissRatingPrompt'; profileId: string; watches: { tmdbId: number; watchedAt: string | null }[] }
 
 /** A film in a Rewind year's saved list (api/_lib/rewind.ts → /api/rewind). */
 export type RewindFilm = {
@@ -197,3 +197,4 @@ export type Screen =
   | { kind: 'rewindYear'; year: number }
   | { kind: 'seenBefore' }
   | { kind: 'logFilm' }
+  | { kind: 'ratePast' }

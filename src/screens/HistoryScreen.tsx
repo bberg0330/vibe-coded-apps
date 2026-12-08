@@ -90,10 +90,14 @@ type Props = {
   }
   /** Opens the Change sheet for a movie night that has a recorded pick. */
   onChangePick?: (entry: DatedWatch) => void
+  /** How many films you haven't rated; the "Rate past films" row shows while it's above 0. */
+  ratePastCount?: number
+  /** Opens the Rate past films sweep. */
+  onRatePast?: () => void
 }
 
 export function HistoryScreen({
-  onOpenMovie, onCancelWatching, optimisticallyCancelled, cancellingKeys, hiddenWatches, onDeleteWatch, onOpenSeenBefore, onAddFilm, onMoveToSeenBefore, rating, onChangePick,
+  onOpenMovie, onCancelWatching, optimisticallyCancelled, cancellingKeys, hiddenWatches, onDeleteWatch, onOpenSeenBefore, onAddFilm, onMoveToSeenBefore, rating, onChangePick, ratePastCount = 0, onRatePast,
 }: Props = {}) {
   useScrollRestoration(HISTORY_ROUTE_KEY, true)
 
@@ -168,6 +172,12 @@ export function HistoryScreen({
       )}
 
       {entries.length > 0 && <button className="link" onClick={download}>Download JSON</button>}
+      {ratePastCount > 0 && onRatePast && (
+        <button className="rate-past-link" onClick={onRatePast}>
+          <span className="rate-past-link-title"><span aria-hidden="true">⭐ </span>Rate past films</span>
+          <span className="rate-past-link-count">{ratePastCount}<span aria-hidden="true"> →</span></span>
+        </button>
+      )}
       {groups.length > 0 && <ScoreLegend />}
 
       {groups.map(({ entry, count }) => {
