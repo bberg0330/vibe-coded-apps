@@ -47,6 +47,8 @@ export function hashFor(screen: Screen): string {
       return '#/rewind'
     case 'rewindYear':
       return `#/rewind/${screen.year}`
+    case 'yourYear':
+      return `#/rewind/you/${screen.year}`
     case 'cast':
       return `#/movie/${slugify(screen.movie.title)}-${screen.movie.tmdbId}`
     case 'filmography':
@@ -65,6 +67,7 @@ export type ParsedRoute =
   | { kind: 'watchlist' }
   | { kind: 'rewind' }
   | { kind: 'rewindYear'; year: number }
+  | { kind: 'yourYear'; year: number }
   | { kind: 'seenBefore' }
   | { kind: 'logFilm' }
   | { kind: 'ratePast' }
@@ -86,6 +89,8 @@ export function parseHash(hash: string): ParsedRoute | null {
   if (path === 'rewind') return { kind: 'rewind' }
   const rewind = /^rewind\/(\d{4})$/.exec(path)
   if (rewind) return { kind: 'rewindYear', year: Number(rewind[1]) }
+  const yourYearMatch = /^rewind\/you\/(\d{4})$/.exec(path)
+  if (yourYearMatch) return { kind: 'yourYear', year: Number(yourYearMatch[1]) }
 
   const parts = path.split('/')
   if (parts[0] !== 'movie' || parts.length < 2) return null
@@ -142,6 +147,8 @@ export async function rehydrate(route: ParsedRoute): Promise<Screen[]> {
       return [{ kind: 'search' }, { kind: 'rewind' }]
     case 'rewindYear':
       return [{ kind: 'search' }, { kind: 'rewind' }, { kind: 'rewindYear', year: route.year }]
+    case 'yourYear':
+      return [{ kind: 'search' }, { kind: 'rewind' }, { kind: 'yourYear', year: route.year }]
     case 'cast': {
       const movie = await fetchOrThrow(() => getMovieDetails(route.movieId))
       return [{ kind: 'search' }, { kind: 'cast', movie }]

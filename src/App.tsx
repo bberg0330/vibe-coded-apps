@@ -9,6 +9,7 @@ import { CastScreen } from './screens/CastScreen'
 import { FilmographyScreen } from './screens/FilmographyScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
 import { WatchlistScreen } from './screens/WatchlistScreen'
+import { YourYearScreen } from './screens/YourYearScreen'
 import { SettingsSheet } from './screens/SettingsSheet'
 import { ProfileGate } from './components/ProfileGate'
 import { PasscodeGate } from './components/PasscodeGate'
@@ -53,7 +54,7 @@ import type { Movie, Rating, WatchEntry, WatchingEntry, WatchlistEntry, Screen }
 /** The tab a screen belongs to. Cast and Filmography are drill-downs reached from any tab, so none is highlighted. */
 function tabFor(screen: Screen): Tab | null {
   if (screen.kind === 'cast' || screen.kind === 'filmography') return null
-  if (screen.kind === 'rewind' || screen.kind === 'rewindYear') return 'rewind'
+  if (screen.kind === 'rewind' || screen.kind === 'rewindYear' || screen.kind === 'yourYear') return 'rewind'
   if (screen.kind === 'seenBefore' || screen.kind === 'logFilm' || screen.kind === 'ratePast') return 'history'
   return screen.kind === 'history' || screen.kind === 'watchlist' ? screen.kind : 'search'
 }
@@ -69,6 +70,7 @@ function backLabelFor(screen: Screen): string {
     case 'history': return 'History'
     case 'rewind': return 'Rewind'
     case 'rewindYear': return String(screen.year)
+    case 'yourYear': return `Your ${screen.year}`
     case 'seenBefore': return 'Seen before'
     case 'logFilm': return 'Log a film'
     case 'ratePast': return 'Rate past films'
@@ -135,6 +137,13 @@ export default function App() {
     setPointer(nextPointer)
     setLocationError(null)
     history.pushState({ pointer: nextPointer }, '', hashFor(screen))
+  }
+
+  /** Swaps the current screen in place (e.g. Your year's ‹ › switcher), so Back still leaves it in one step. */
+  const replace = (screen: Screen) => {
+    setNavigation('forward') // the new year opens at the top
+    setEntries((prev) => prev.map((s, i) => (i === pointer ? screen : s)))
+    history.replaceState({ pointer }, '', hashFor(screen))
   }
 
   const goBack = () => history.back()
@@ -1207,7 +1216,20 @@ export default function App() {
         />
       )}
       {current.kind === 'rewind' && (
-        <RewindScreen onOpenYear={(year) => navigate({ kind: 'rewindYear', year })} />
+        <RewindScreen
+          onOpenYear={(year) => navigate({ kind: 'rewindYear', year })}
+          history={getStoreSnapshot().history}
+          onOpenYourYear={(year) => navigate({ kind: 'yourYear', year })}
+        />
+      )}
+      {current.kind === 'yourYear' && (
+        <YourYearScreen
+          year={current.year}
+          history={getStoreSnapshot().history}
+          profiles={PROFILES}
+          onChangeYear={(year) => replace({ kind: 'yourYear', year })}
+          onOpenFilm={(movie) => navigate({ kind: 'cast', movie: asMovie(movie) })}
+        />
       )}
       {current.kind === 'rewindYear' && (
         <RewindYearScreen

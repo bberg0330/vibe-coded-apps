@@ -215,6 +215,8 @@ describe('Rewind routes', () => {
     expect(parseHash('#/rewind')).toEqual({ kind: 'rewind' })
     expect(parseHash('#/rewind/2019')).toEqual({ kind: 'rewindYear', year: 2019 })
     expect(parseHash('#/rewind/19')).toBeNull()
+    expect(hashFor({ kind: 'yourYear', year: 2026 })).toBe('#/rewind/you/2026')
+    expect(parseHash('#/rewind/you/2026')).toEqual({ kind: 'yourYear', year: 2026 })
   })
 
   it('rebuilds Search → Rewind → year so Back walks out', async () => {
