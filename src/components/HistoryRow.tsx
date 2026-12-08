@@ -1,7 +1,7 @@
 import { posterUrl } from '../api/tmdb'
 import { HistoryMenu } from './HistoryMenu'
 import { IconButton } from './IconButton'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Poster } from './Poster'
 import { RatingPicker } from './RatingPicker'
 import { canSeeOthers, glyphFor, pickLabel, ratingOf } from '../data/ratings'
@@ -67,12 +67,31 @@ export function HistoryRow({
       {pick} <span aria-hidden="true">✎</span>
     </button>
   )
-  // A link can't sit inside the row's own button, so a rated row with one moves its line below, like "Rate it →".
+  // A link can't sit inside the row's own button, so a rated row with one renders its line outside it, like "Rate it →".
   const lineOutside = rating !== undefined && (unrated || pickLink)
+  // That line is laid over an invisible copy inside the row (the slot), so the row keeps its
+  // Figma height instead of growing a line. Not while the RatingPicker is open: that sits below.
+  const overlay = lineOutside && !rateOpen
+  const cardRef = useRef<HTMLDivElement>(null)
+  const slotRef = useRef<HTMLDivElement>(null)
+  const [lineTop, setLineTop] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const card = cardRef.current, slot = slotRef.current
+    if (!overlay || !card || !slot) { setLineTop(null); return }
+    const place = () => setLineTop(slot.getBoundingClientRect().top - card.getBoundingClientRect().top)
+    place()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(place)
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [overlay])
+  const slotText = unrated
+    ? ['Rate it →', ...beforePick, ...(pickLink ? [`${pick} ✎`] : [])].join(' · ')
+    : [...beforePick, `${pick} ✎`].join(' · ')
 
   return (
     <div className="history-row">
-      <div className={lineOutside ? 'card has-rate' : 'card'}>
+      <div ref={cardRef} className={overlay ? 'card has-rate has-overlay' : lineOutside ? 'card has-rate' : 'card'}>
         <button
           className="card-main"
           onClick={() => onOpenMovie?.(entry.movie)}
@@ -104,6 +123,9 @@ export function HistoryRow({
                 {' '}from {entry.discoveredVia.fromMovie.title}
               </div>
             )}
+            {overlay && (
+              <div ref={slotRef} className="history-ratings history-line-slot" aria-hidden="true">{slotText}</div>
+            )}
             {rating && !lineOutside && summary.length > 0 && (
               <div className="history-ratings" data-testid="history-ratings">{summary.join(' · ')}</div>
             )}
@@ -122,14 +144,14 @@ export function HistoryRow({
           />
         </div>
         {rating && !unrated && pickLink && (
-          <div className="history-rate-inline">
+          <div className="history-rate-inline" style={lineTop !== null ? { top: lineTop } : undefined}>
             <div className="history-ratings" data-testid="history-ratings">
               {beforePick.length > 0 && <>{beforePick.join(' · ')} · </>}{pickButton}
             </div>
           </div>
         )}
         {rating && unrated && (
-          <div className="history-rate-inline">
+          <div className="history-rate-inline" style={overlay && lineTop !== null ? { top: lineTop } : undefined}>
             {!rateOpen ? (
               <div className="history-ratings">
                 <button className="link history-rate-link" aria-expanded={false} onClick={() => setRateOpen(true)}>
