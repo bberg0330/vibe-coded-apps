@@ -56,7 +56,7 @@ describe('App tabs', () => {
     expect(await screen.findByRole('heading', { name: 'Learn' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Signs you’re overdoing actives/ }))
     expect(screen.getByRole('heading', { level: 1, name: 'Signs you’re overdoing actives' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '‹ Learn' }))
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Article' })).getByRole('button', { name: 'Learn' }))
     expect(screen.getByRole('button', { name: /Signs you’re overdoing actives.*Read$/ })).toBeInTheDocument()
     fireEvent.click(within(nav).getByRole('button', { name: 'Shelf' }))
     expect(await screen.findByRole('heading', { name: 'Start with what you own' })).toBeInTheDocument()

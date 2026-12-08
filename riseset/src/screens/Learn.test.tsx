@@ -6,7 +6,7 @@ import { Article, Learn } from './Learn'
 describe('Learn', () => {
   it('picks an article for the week and lists the rest by section, with read ticks', () => {
     const onOpen = vi.fn()
-    render(<Learn week={testWeek()} read={new Set(['how-much'])} onOpen={onOpen} />)
+    render(<Learn week={testWeek()} owned={new Set(['retinoid', 'vitamin_c'])} read={new Set(['how-much'])} onOpen={onOpen} />)
     expect(screen.getByRole('heading', { name: 'Why a recovery night follows every retinal night' })).toBeInTheDocument()
     const basics = screen.getByRole('region', { name: 'The basics' })
     expect(within(basics).getByRole('button', { name: /How much product is enough\?.*Read$/ })).toBeInTheDocument()
@@ -17,7 +17,7 @@ describe('Learn', () => {
 
   it('shows every active when the week has none', () => {
     const quiet = testWeek({ morning: [], nights: testWeek().nights.map((n) => recoveryNight(n.date)) })
-    render(<Learn week={quiet} read={new Set()} onOpen={() => {}} />)
+    render(<Learn week={quiet} owned={new Set()} read={new Set()} onOpen={() => {}} />)
     expect(screen.getByRole('heading', { name: 'Cleanse, moisturise, protect: the three that matter' })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Actives on your shelf' })).getAllByRole('button')).toHaveLength(4)
   })
@@ -34,13 +34,13 @@ describe('Article', () => {
     expect(screen.getByText(/Leave retinoids out/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Tue and Fri are retinoid nights/ }))
     expect(onGoToWeek).toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: '‹ Learn' }))
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Article' })).getByRole('button', { name: 'Learn' }))
     expect(onBack).toHaveBeenCalled()
   })
 
   it('leaves out "In your routine" when the active isn’t planned', () => {
     render(<Article article={articleById('basics')!} week={testWeek()} backLabel="Back" onBack={() => {}} onGoToWeek={() => {}} />)
     expect(screen.queryByText('In your routine')).toBeNull()
-    expect(screen.getByRole('button', { name: '‹ Back' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument()
   })
 })

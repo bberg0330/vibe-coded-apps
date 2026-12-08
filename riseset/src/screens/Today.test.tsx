@@ -71,7 +71,7 @@ describe('Today', () => {
     const onOpenArticle = vi.fn()
     render(<Today week={week()} now={morning} {...props} onOpenArticle={onOpenArticle} />)
     fireEvent.click(screen.getByRole('button', { name: 'Why Vitamin C 10%' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Read more: Vitamin C in the morning ›' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Read more: Vitamin C in the morning' }))
     expect(onOpenArticle).toHaveBeenCalledWith('vitamin-c')
     expect(screen.queryByRole('dialog')).toBeNull()
   })

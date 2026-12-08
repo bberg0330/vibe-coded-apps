@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Button } from '../components/Button'
-import type { Article as ArticleData } from '../content/learn'
+import type { Article as ArticleData, ArticleId } from '../content/learn'
+import type { ActiveClass } from '../engine/week'
 import { pickedArticle, routineLine, sectionArticles } from '../lib/learn'
 import type { Week } from '../lib/today'
 
@@ -8,9 +9,14 @@ const minutes = (a: ArticleData) => `${a.minutes} min read`
 
 /**
  * Learn (Figma "Learn — Home"): an article picked for this week's plan, then the
- * basics, the actives in this week's plan (all of them if none) and myths.
+ * basics, the actives on the shelf (all of them if none) and myths.
  */
-export function Learn({ week, read, onOpen }: { week: Week | null; read: Set<string>; onOpen: (id: string) => void }) {
+export function Learn({ week, owned, read, onOpen }: {
+  week: Week | null
+  owned: ReadonlySet<ActiveClass>
+  read: ReadonlySet<ArticleId>
+  onOpen: (id: ArticleId) => void
+}) {
   const picked = pickedArticle(week)
   return (
     <main className="screen learn">
@@ -25,7 +31,7 @@ export function Learn({ week, read, onOpen }: { week: Week | null; read: Set<str
         <p className="footnote secondary">{minutes(picked)}</p>
         <Button className="learn-pick__read" onClick={() => onOpen(picked.id)}>Read now</Button>
       </section>
-      {sectionArticles(week, picked).map((s) => (
+      {sectionArticles(owned, picked).map((s) => (
         <section key={s.id} className="learn-section" aria-labelledby={`learn-${s.id}`}>
           <h2 id={`learn-${s.id}`} className="headline">{s.title}</h2>
           <ul className="learn-list">
@@ -62,11 +68,17 @@ export function Article({ article, week, backLabel, onBack, onGoToWeek }: {
 }) {
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => { title.current?.focus() }, [article.id])
+  // The page behind stays put while the article scrolls.
+  useEffect(() => {
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [])
   const routine = routineLine(article, week)
   return (
     <main className="screen article">
-      <nav className="article__nav">
-        <button type="button" className="article__back" onClick={onBack}>‹ {backLabel}</button>
+      <nav className="article__nav" aria-label="Article">
+        <button type="button" className="article__back" onClick={onBack}><span aria-hidden="true">‹ </span>{backLabel}</button>
       </nav>
       <p className="footnote secondary">{minutes(article)}</p>
       <h1 ref={title} tabIndex={-1} className="large-title">{article.title}</h1>

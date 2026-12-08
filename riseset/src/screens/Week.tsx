@@ -7,6 +7,7 @@ import { RoutineStep } from '../components/RoutineStep'
 import { Sheet } from '../components/Sheet'
 import { api } from '../lib/api'
 import { isIrritated } from '../lib/feeling'
+import type { ArticleId } from '../content/learn'
 import { dateLabel, routineView, stepLabel, type Feeling, type Week as WeekData, type WeekNight } from '../lib/today'
 import {
   ADJUST_OPTIONS,
@@ -21,7 +22,7 @@ import {
   shortDay,
 } from '../lib/week'
 
-type Props = { week: WeekData; skinType?: string | null; onWeekChanged: () => void; onGoToShelf: () => void; onOpenArticle?: (id: string) => void }
+type Props = { week: WeekData; skinType?: string | null; onWeekChanged: () => void; onGoToShelf: () => void; onOpenArticle?: (id: ArticleId) => void }
 
 /**
  * Week (Figma "Week — This week" and states): the seven nights, a sheet per
@@ -105,7 +106,7 @@ export function Week({ week, skinType, onWeekChanged, onGoToShelf, onOpenArticle
         </section>
       )}
       {recovery && onOpenArticle && (
-        <button type="button" className="plan-note__link read-more" onClick={() => onOpenArticle('overdoing')}>Signs you’re overdoing actives ›</button>
+        <button type="button" className="plan-note__link read-more" onClick={() => onOpenArticle('overdoing')}>Signs you’re overdoing actives<span aria-hidden="true"> ›</span></button>
       )}
       {error && <p className="field-error" role="alert">{error}</p>}
 

@@ -5,14 +5,19 @@ export type Block = { p: string } | { myth: string; fact: string } | { caution: 
 
 export type Section = 'basics' | 'actives' | 'myths'
 
+export type ArticleId =
+  | 'basics' | 'how-much' | 'sunscreen'
+  | 'retinoids' | 'vitamin-c' | 'acids' | 'recovery-nights'
+  | 'niacinamide-vitamin-c' | 'overdoing'
+
 export type Article = {
-  id: string
+  id: ArticleId
   title: string
   /** One line for the "Picked for your week" card. */
   summary: string
   minutes: number
   section: Section
-  /** The night actives this article is about: drives "Actives on your shelf" and "In your routine". */
+  /** The actives this article is about: drives "Actives on your shelf" and "In your routine". */
   actives?: ActiveClass[]
   body: Block[]
 }
@@ -95,7 +100,7 @@ export const ARTICLES: Article[] = [
     section: 'actives',
     actives: ['bha', 'aha'],
     body: [
-      { p: 'Exfoliating acids lift away dull surface skin so it looks brighter and smoother. AHAs, like glycolic and lactic acid, work on the surface. BHA (salicylic acid) also works inside pores, so it suits skin that gets congested.' },
+      { p: 'Exfoliating acids lift away dull surface skin so it looks brighter and smoother. AHAs, like glycolic and lactic acid, work on the surface. BHA (salicylic acid) also works in pores, so it suits skin that looks congested.' },
       { p: 'Acids make skin more sensitive to the sun, so they go on at night. Riseset never puts an acid and a retinoid on the same night, and follows each active night with a recovery night.' },
       { myth: 'Myth: if it doesn’t tingle, it isn’t working', fact: 'Stinging is irritation, not progress. Skip a night if it stings.' },
     ],
@@ -108,8 +113,8 @@ export const ARTICLES: Article[] = [
     section: 'actives',
     actives: ['retinoid'],
     body: [
-      { p: 'Retinal tells your skin to renew faster. That’s how it smooths texture over time, but for the first few months it can also leave skin dry, tight or flaky.' },
-      { p: 'A recovery night gives your barrier time to catch up: just cleanser and a good moisturiser. Ceramides help rebuild what retinal wears down.' },
+      { p: 'Retinal helps skin look smoother and more even over time, but for the first few months it can also leave skin feeling dry, tight or flaky.' },
+      { p: 'A recovery night gives your skin time to settle: just cleanser and a good moisturiser. A moisturiser with ceramides helps skin feel comfortable again.' },
       { myth: 'Myth: more nights means faster results', fact: 'Starting slowly gets you there sooner, because you don’t have to stop when your skin gets irritated.' },
       { caution: PREGNANCY },
     ],
@@ -137,6 +142,7 @@ export const ARTICLES: Article[] = [
       { p: 'Skin that feels tight, looks shiny but flaky, stings when you put on moisturiser, or turns red is telling you it needs a break. It happens to almost everyone who starts actives.' },
       { p: 'Take a few recovery nights: cleanser and moisturiser only, and sunscreen in the morning. In Riseset, tell the Week tab your skin feels tight or red and it plans them for you. Then start again more slowly.' },
       { caution: 'Still stinging after 3 days, or swelling or blistering? Stop your actives and see a dermatologist.' },
+      { caution: PREGNANCY },
     ],
   },
 ]

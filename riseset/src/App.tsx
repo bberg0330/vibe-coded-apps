@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './lib/api'
 import { supabase } from './lib/supabase'
 import { Button } from './components/Button'
@@ -17,9 +17,12 @@ import { Today } from './screens/Today'
 import { TabBar } from './components/TabBar'
 import { Week as WeekScreen } from './screens/Week'
 import { Article, Learn } from './screens/Learn'
-import { articleById, markRead, readArticles } from './lib/learn'
+import { articleById, markRead, ownedActives, readArticles } from './lib/learn'
+import type { ArticleId } from './content/learn'
 
 type Stage = 'loading' | 'error' | 'quiz' | 'results' | 'today' | 'week' | 'learn' | 'shelf' | 'add'
+const isTab = (s: Stage): s is 'today' | 'week' | 'learn' => s === 'today' || s === 'week' || s === 'learn'
+
 type Me = { onboarded: boolean; profile: { pregnant: boolean; skinType?: string | null }; shelf: ShelfRow[] }
 
 /** Routes between sign-in, the quiz, the results and the four tabs (Today, Week, Learn and Shelf). */
@@ -34,7 +37,13 @@ export default function App() {
   const [pregnant, setPregnant] = useState(true)
   const [skinType, setSkinType] = useState<string | null>(null)
   // An open Learn article sits over the tab it was opened from, which keeps its scroll position.
-  const [articleId, setArticleId] = useState<string | null>(null)
+  const [articleId, setArticleId] = useState<ArticleId | null>(null)
+  // Back returns focus to whatever opened the article, if it is still on screen.
+  const opener = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (articleId === null && opener.current?.isConnected) opener.current.focus()
+    if (articleId === null) opener.current = null
+  }, [articleId])
   const [read, setRead] = useState(readArticles)
 
   const userId = session?.user?.id
@@ -75,7 +84,7 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
   useEffect(() => {
-    if (stage !== 'today' && stage !== 'week' && stage !== 'learn') return
+    if (!isTab(stage)) return
     let cancelled = false
     setWeekError(null)
     api<Week>('week')
@@ -127,9 +136,14 @@ export default function App() {
       onClose={() => setStage(addFrom)}
     />
   )
-  const tabs = <TabBar active={stage === 'today' || stage === 'week' || stage === 'learn' ? stage : 'shelf'} onChange={(t) => { setArticleId(null); setStage(t) }} />
+  const tabs = <TabBar active={isTab(stage) ? stage : 'shelf'} onChange={(t) => { setArticleId(null); setStage(t) }} />
   const weekChanged = () => setWeekVersion((n) => n + 1)
-  const openArticle = (id: string) => { markRead(id); setRead((r) => new Set(r).add(id)); setArticleId(id) }
+  const openArticle = (id: ArticleId) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    markRead(id)
+    setRead((r) => new Set(r).add(id))
+    setArticleId(id)
+  }
   const article = articleId ? articleById(articleId) : null
   const articleView = article && (
     <Article
@@ -140,15 +154,20 @@ export default function App() {
       onGoToWeek={() => { setArticleId(null); setStage('week') }}
     />
   )
+  // While an article is open, the tab behind it (and the tab bar) is hidden from focus and screen readers.
+  const behind = article ? { inert: '' } : {}
   if (stage === 'learn') return (
     <div className="tabbed">
-      <Learn week={week} read={read} onOpen={openArticle} />
-      {articleView}
+      <div className="tabbed__page" {...behind}>
+      <Learn week={week} owned={ownedActives(shelf)} read={read} onOpen={openArticle} />
       {tabs}
+      </div>
+      {articleView}
     </div>
   )
   if (stage === 'today' || stage === 'week') return (
     <div className="tabbed">
+      <div className="tabbed__page" {...behind}>
       {week ? (
         stage === 'today'
           ? <Today key={week.today} week={week} onWeekChanged={weekChanged} onAddProducts={() => { setAddFrom('today'); setStage('add') }} onOpenArticle={openArticle} />
@@ -164,14 +183,17 @@ export default function App() {
       ) : (
         <main className="screen" aria-busy="true" />
       )}
-      {articleView}
       {tabs}
+      </div>
+      {articleView}
     </div>
   )
   return (
     <div className="tabbed">
-      <Shelf shelf={shelf} pregnant={pregnant} onAdd={() => { setAddFrom('shelf'); setStage('add') }} />
-      {tabs}
+      <div className="tabbed__page">
+        <Shelf shelf={shelf} pregnant={pregnant} onAdd={() => { setAddFrom('shelf'); setStage('add') }} />
+        {tabs}
+      </div>
     </div>
   )
 }

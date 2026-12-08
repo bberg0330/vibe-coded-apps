@@ -343,7 +343,7 @@ button.list-row { cursor: pointer; }
 
 /* Today (Figma "Today — Morning (rise)" / "Night (set)" and states) */
 .screen.today { gap: var(--space-16); padding-top: calc(env(safe-area-inset-top, 0px) + 12px); }
-.tabbed > .screen { padding-bottom: calc(83px + var(--space-16)); }
+.tabbed__page > .screen { padding-bottom: calc(83px + var(--space-16)); }
 .today__header { display: flex; flex-direction: column; gap: var(--space-4); }
 .today__header > * { margin: 0; }
 .card { padding: var(--space-16); border-radius: 16px; background: var(--bg-surface); }

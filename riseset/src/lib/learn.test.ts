@@ -1,5 +1,5 @@
 import { bha, item, recoveryNight, retinal, testWeek } from '../test/week'
-import { articleForItem, markRead, pickedArticle, readArticles, routineLine, sectionArticles, articleById } from './learn'
+import { articleById, articleForItem, markRead, ownedActives, pickedArticle, readArticles, routineLine, sectionArticles } from './learn'
 
 const ids = (s: ReturnType<typeof sectionArticles>) => Object.fromEntries(s.map((x) => [x.id, x.articles.map((a) => a.id)]))
 const quiet = () => testWeek({ morning: [], nights: testWeek().nights.map((n) => recoveryNight(n.date)), shelfHasNightActives: false })
@@ -13,15 +13,17 @@ describe('learn', () => {
     expect(pickedArticle(null).id).toBe('basics')
   })
 
-  it('lists the actives in this week’s plan, or all of them when there are none', () => {
+  it('lists the actives on the shelf, or all of them when there are none', () => {
     const w = testWeek()
-    expect(ids(sectionArticles(w, pickedArticle(w)))).toEqual({
+    const shelf = [{ activeClass: 'retinoid' as const, inUse: true }, { activeClass: 'vitamin_c' as const, inUse: true }, { activeClass: 'bha' as const, inUse: false }, { activeClass: null, inUse: true }]
+    expect([...ownedActives(shelf)]).toEqual(['retinoid', 'vitamin_c'])
+    expect(ids(sectionArticles(ownedActives(shelf), pickedArticle(w)))).toEqual({
       basics: ['basics', 'how-much', 'sunscreen'],
       actives: ['retinoids', 'vitamin-c'],
       myths: ['niacinamide-vitamin-c', 'overdoing'],
     })
     const q = quiet()
-    expect(ids(sectionArticles(q, pickedArticle(q)))).toEqual({
+    expect(ids(sectionArticles(new Set(), pickedArticle(q)))).toEqual({
       basics: ['how-much', 'sunscreen'],
       actives: ['retinoids', 'vitamin-c', 'acids', 'recovery-nights'],
       myths: ['niacinamide-vitamin-c', 'overdoing'],
@@ -39,6 +41,7 @@ describe('learn', () => {
   it('names the nights in this week’s plan that use the article’s active', () => {
     expect(routineLine(articleById('recovery-nights')!, testWeek())).toBe('Tue and Fri are retinoid nights, each followed by recovery')
     expect(routineLine(articleById('acids')!, testWeek())).toBeNull()
+    expect(routineLine(articleById('vitamin-c'), testWeek())).toBe('Vitamin C 10% is in your morning routine, every day')
     expect(routineLine(articleById('basics')!, testWeek())).toBeNull()
     const one = testWeek({ nights: testWeek().nights.map((n, i) => (i === 1 ? n : recoveryNight(n.date))) })
     expect(routineLine(articleById('retinoids')!, one)).toBe('Tue is your retinoid night, followed by recovery')
@@ -47,6 +50,8 @@ describe('learn', () => {
   it('remembers read articles on this device, and copes without storage', () => {
     localStorage.clear()
     markRead('sunscreen')
+    expect([...readArticles()]).toEqual(['sunscreen'])
+    localStorage.setItem('riseset.learn.read', JSON.stringify(['sunscreen', 'gone', 3]))
     expect([...readArticles()]).toEqual(['sunscreen'])
     localStorage.setItem('riseset.learn.read', 'not json')
     expect(readArticles().size).toBe(0)

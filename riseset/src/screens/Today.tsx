@@ -6,6 +6,7 @@ import { Sheet } from '../components/Sheet'
 import { WhyCard } from '../components/WhyCard'
 import { api } from '../lib/api'
 import { articleForItem } from '../lib/learn'
+import type { ArticleId } from '../content/learn'
 import type { Routine } from '../lib/mode'
 import {
   allDone,
@@ -54,7 +55,7 @@ export function Today({ week, now, onWeekChanged, onAddProducts, onOpenArticle }
   now?: Date
   onWeekChanged: () => void
   onAddProducts: () => void
-  onOpenArticle?: (id: string) => void
+  onOpenArticle?: (id: ArticleId) => void
 }) {
   // The clock moves on while the app stays open, so the routine flips from night to morning by itself.
   const [clock, setClock] = useState(() => now ?? new Date())
@@ -233,9 +234,10 @@ function otherSummary(other: RoutineView, fromCurrent: boolean) {
 }
 
 /** The Why sheet (Figma "Today — Why sheet"): Esc or Done closes it and focus returns. */
-function WhySheet({ item, routine, stepIndex, onClose, onOpenArticle }: { item: ShelfItem; routine: Routine; stepIndex: number; onClose: () => void; onOpenArticle?: (id: string) => void }) {
+function WhySheet({ item, routine, stepIndex, onClose, onOpenArticle }: { item: ShelfItem; routine: Routine; stepIndex: number; onClose: () => void; onOpenArticle?: (id: ArticleId) => void }) {
   const text = stepWhy(item, routine)
   const article = onOpenArticle ? articleForItem(item) : null
+  const open = article && onOpenArticle
   return (
     <Sheet labelledBy="why-title" onClose={onClose}>
       <p className={`caption${item.activeClass ? ' active-text' : ' secondary'}`}>{stepLabel(stepIndex, item.step)}</p>
@@ -244,7 +246,7 @@ function WhySheet({ item, routine, stepIndex, onClose, onOpenArticle }: { item: 
       <section><h3 className="headline">{routine === 'morning' ? 'Why this morning' : 'Why tonight'}</h3><p className="callout secondary">{text.why}</p></section>
       <section><h3 className="headline">How to apply</h3><p className="callout secondary">{text.how}</p></section>
       {text.caution && <p className="sheet__caution footnote">{text.caution}</p>}
-      {article && <button type="button" className="plan-note__link read-more" onClick={() => onOpenArticle!(article.id)}>Read more: {article.title} ›</button>}
+      {article && open && <button type="button" className="plan-note__link read-more" onClick={() => open(article.id)}>Read more: {article.title}<span aria-hidden="true"> ›</span></button>}
       <Button variant="secondary" onClick={onClose} autoFocus>Done</Button>
     </Sheet>
   )

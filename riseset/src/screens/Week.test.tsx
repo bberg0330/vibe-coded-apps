@@ -69,7 +69,7 @@ describe('Week', () => {
     const { rerender } = render(<Week week={testWeek({ recovery: { through: '2026-12-11', canUndo: false } })} {...props} />)
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
     rerender(<Week week={testWeek({ recovery: { through: '2026-12-11', canUndo: false } })} {...props} onOpenArticle={onOpenArticle} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Signs you’re overdoing actives ›' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Signs you’re overdoing actives' }))
     expect(onOpenArticle).toHaveBeenCalledWith('overdoing')
     rerender(<Week week={testWeek({ checkinToday: 'red', recovery: { through: '2026-12-11', canUndo: true } })} {...props} onWeekChanged={onWeekChanged} />)
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))

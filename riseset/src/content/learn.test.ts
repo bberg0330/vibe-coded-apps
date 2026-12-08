@@ -15,8 +15,8 @@ describe('Learn articles', () => {
     }
   })
 
-  it('cautions about pregnancy wherever retinoids are the subject', () => {
-    for (const a of ARTICLES.filter((x) => x.actives?.length === 1 && x.actives[0] === 'retinoid')) {
+  it('cautions about pregnancy wherever retinoids come up', () => {
+    for (const a of ARTICLES.filter((x) => x.actives?.includes('retinoid'))) {
       expect(a.body.some((b) => 'caution' in b && /pregnan/i.test(b.caution))).toBe(true)
     }
   })
