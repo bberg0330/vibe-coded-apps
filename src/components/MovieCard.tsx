@@ -54,7 +54,7 @@ export function MovieCard({
     <>
       <Poster src={poster} />
       <div className="card-body">
-        <div className="card-title" title={recommendationTooltip ?? undefined}>{movie.title}</div>
+        <div className={noOpen ? 'card-title card-title-full' : 'card-title'} title={recommendationTooltip ?? undefined}>{movie.title}</div>
         <div className="card-meta">
           {movie.year !== null && <span>{movie.year}</span>}
           <span className={movie.tomatometer === null ? 'score-none' : 'score'} title="Critic score">
