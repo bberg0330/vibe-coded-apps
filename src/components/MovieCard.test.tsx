@@ -139,6 +139,16 @@ describe('MovieCard', () => {
   })
 })
 
+describe('MovieCard where to watch', () => {
+  it('says nothing was found once a lookup answered empty', () => {
+    const none = { ...movie, availability: { streaming: [], rent: [] } }
+    const { rerender } = render(<MovieCard movie={none} watched={false} onToggleWatched={() => {}} />)
+    expect(screen.queryByText('No streaming or rental found')).not.toBeInTheDocument()
+    rerender(<MovieCard movie={none} watched={false} availabilityChecked onToggleWatched={() => {}} />)
+    expect(screen.getByText('No streaming or rental found')).toBeInTheDocument()
+  })
+})
+
 describe('MovieCard title wrapping', () => {
   it('clamps the title in lists but shows it whole on the film screen', () => {
     const { rerender } = render(<MovieCard movie={movie} watched={false} onToggleWatched={() => {}} />)

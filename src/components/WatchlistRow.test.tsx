@@ -64,3 +64,25 @@ describe('WatchlistRow scores', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
+
+describe('WatchlistRow where to watch', () => {
+  beforeEach(() => { vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') })) })
+
+  it('shows up to two service badges, then +N', () => {
+    render(<WatchlistRow entry={entry(null, null)} {...props} streaming={['netflix', 'prime', 'hbomax']} />)
+    expect(screen.getByText('Netflix')).toBeInTheDocument()
+    expect(screen.getByText('Prime Video')).toBeInTheDocument()
+    expect(screen.getByText('+1')).toBeInTheDocument()
+    expect(screen.queryByText('HBO Max')).not.toBeInTheDocument()
+  })
+
+  it('says so when the film is on none of your services', () => {
+    render(<WatchlistRow entry={entry(null, null)} {...props} streaming={[]} />)
+    expect(screen.getByText('Not on your services')).toBeInTheDocument()
+  })
+
+  it('shows nothing while the lookup is unknown', () => {
+    render(<WatchlistRow entry={entry(null, null)} {...props} />)
+    expect(screen.queryByText('Not on your services')).not.toBeInTheDocument()
+  })
+})

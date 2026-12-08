@@ -175,3 +175,20 @@ describe('CastScreen', () => {
     expect(screen.getByText('Peacock')).toBeInTheDocument()
   })
 })
+
+describe('CastScreen where to watch', () => {
+  it('says nothing was found when the lookup answers with no known service', async () => {
+    render(<CastScreen movie={movie} onOpenActor={vi.fn()} onToggleWatched={vi.fn()} watchedCount={0} />)
+    expect(await screen.findByText('No streaming or rental found')).toBeInTheDocument()
+  })
+
+  it('stays quiet when the lookup fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('watch/providers')) throw new Error('offline')
+      return { ok: true, status: 200, json: async () => ({ cast }) }
+    }))
+    render(<CastScreen movie={movie} onOpenActor={vi.fn()} onToggleWatched={vi.fn()} watchedCount={0} />)
+    expect(await screen.findByText('Actor 1')).toBeInTheDocument()
+    expect(screen.queryByText('No streaming or rental found')).not.toBeInTheDocument()
+  })
+})
