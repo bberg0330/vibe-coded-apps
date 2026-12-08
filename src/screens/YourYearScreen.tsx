@@ -18,10 +18,10 @@ export function YourYearScreen({ year, history, profiles, onChangeYear, onOpenFi
   onOpenFilm?: (movie: WatchEntry['movie']) => void
 }) {
   const years = recapYears(history) // newest first
-  const i = years.indexOf(year)
-  const older = i >= 0 ? years[i + 1] : years.find((y) => y < year)
-  const newer = i > 0 ? years[i - 1] : i < 0 ? [...years].reverse().find((y) => y > year) : undefined
-  const r = yearRecap(history, year, profiles)
+  const index = years.indexOf(year)
+  const older = index >= 0 ? years[index + 1] : years.find((y) => y < year)
+  const newer = index > 0 ? years[index - 1] : index < 0 ? [...years].reverse().find((y) => y > year) : undefined
+  const recap = yearRecap(history, year, profiles)
   const nameOf = (id: string) => profiles.find((p) => p.id === id)?.name ?? id
 
   return (
@@ -32,21 +32,21 @@ export function YourYearScreen({ year, history, profiles, onChangeYear, onOpenFi
         <YearStep label="Next year" glyph="›" target={newer} onGo={onChangeYear} />
       </div>
 
-      {r.films === 0 ? (
+      {recap.films === 0 ? (
         <p className="empty">No movie nights logged in {year}.</p>
       ) : (
         <>
           <section className="stat-card" aria-label="Totals">
             <div className="stat-totals">
-              <div><p className="stat-big">{r.films}</p><p className="stat-sub">{r.films === 1 ? 'film' : 'films'}</p></div>
-              <div><p className="stat-big">{hours(r.minutes)}</p><p className="stat-sub">{hours(r.minutes) === 1 ? 'hour' : 'hours'}</p></div>
+              <Total n={recap.films} unit="film" />
+              <Total n={hours(recap.minutes)} unit="hour" />
             </div>
-            {r.timedFilms < r.films && <p className="stat-note">Hours from {r.timedFilms} of {plural(r.films, 'film')}</p>}
+            {recap.timedFilms < recap.films && <p className="stat-note">Hours from {recap.timedFilms} of {plural(recap.films, 'film')}</p>}
           </section>
 
           <section className="stat-card" aria-labelledby="chose-best">
             <h2 className="stat-label" id="chose-best">Who chose best</h2>
-            {r.pickers.map((p) => (
+            {recap.pickers.map((p) => (
               <div className="stat-row" key={p.profileId}>
                 <div>
                   <p className="stat-title">{nameOf(p.profileId)}</p>
@@ -59,26 +59,26 @@ export function YourYearScreen({ year, history, profiles, onChangeYear, onOpenFi
             ))}
           </section>
 
-          {r.streak && (
+          {recap.streak && (
             <section className="stat-card" aria-labelledby="streak">
               <h2 className="stat-label" id="streak">Longest streak</h2>
               <div className="stat-pair">
-                <p className="stat-title">{plural(r.streak.weeks, 'week')}</p>
-                <p className="stat-sub">{shortDate(r.streak.from)} – {shortDate(r.streak.to)}</p>
+                <p className="stat-title">{plural(recap.streak.weeks, 'week')}</p>
+                <p className="stat-sub">{shortDate(recap.streak.from)} – {shortDate(recap.streak.to)}</p>
               </div>
             </section>
           )}
 
-          {r.topFilms.length > 0 && (
+          {recap.topFilms.length > 0 && (
             <section className="stat-card" aria-labelledby="top-film">
-              <h2 className="stat-label" id="top-film">Top-rated film{r.topFilms.length > 1 ? 's (tie)' : ''}</h2>
-              {r.topFilms.map(({ entry, likedBy }) => (
+              <h2 className="stat-label" id="top-film">Top-rated film{recap.topFilms.length > 1 ? 's (tie)' : ''}</h2>
+              {recap.topFilms.map(({ entry, likedBy }) => (
                 <button type="button" className="stat-film" key={`${entry.movie.tmdbId}-${entry.watchedAt}`} onClick={() => onOpenFilm?.(entry.movie)}>
                   <Poster src={posterUrl(entry.movie.posterPath)} />
                   <span className="stat-pair">
                     <span className="stat-title">{entry.movie.title}</span>
                     <span className="stat-sub">
-                      👍 from {likedBy.length === profiles.length && profiles.length > 1 ? 'both' : likedBy.map(nameOf).join(' and ')} · {shortDate(entry.watchedAt)}
+                      <span aria-hidden="true">👍 </span>from {likedBy.length === profiles.length && profiles.length > 1 ? 'both' : likedBy.map(nameOf).join(' and ')} · {shortDate(entry.watchedAt)}
                     </span>
                   </span>
                 </button>
@@ -86,10 +86,10 @@ export function YourYearScreen({ year, history, profiles, onChangeYear, onOpenFi
             </section>
           )}
 
-          {r.busiestMonth && (
+          {recap.busiestMonth && (
             <section className="stat-card" aria-labelledby="busiest">
               <h2 className="stat-label" id="busiest">Busiest month</h2>
-              <p className="stat-title">{monthName(r.busiestMonth.month)} · {plural(r.busiestMonth.nights, 'night')}</p>
+              <p className="stat-title">{monthName(recap.busiestMonth.month)} · {plural(recap.busiestMonth.nights, 'night')}</p>
             </section>
           )}
         </>
@@ -110,4 +110,8 @@ function YearStep({ label, glyph, target, onGo }: { label: string; glyph: string
       <span aria-hidden="true">{glyph}</span>
     </button>
   )
+}
+
+function Total({ n, unit }: { n: number; unit: string }) {
+  return <div><p className="stat-big">{n}</p><p className="stat-sub">{n === 1 ? unit : `${unit}s`}</p></div>
 }

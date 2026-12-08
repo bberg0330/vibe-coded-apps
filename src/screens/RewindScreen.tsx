@@ -5,7 +5,7 @@ import { ErrorRetry } from '../components/ErrorRetry'
 import { SkeletonRows } from '../components/SkeletonRows'
 import { YearTile } from '../components/YearTile'
 import { YourYearCard } from '../components/YourYearCard'
-import { recapYears, yearRecap } from '../data/yourYear'
+import { recapYears, yearSummary } from '../data/yourYear'
 import type { WatchEntry } from '../types'
 
 /** Rewind home: a grid of every year that's ready, newest first, with household progress. */
@@ -27,14 +27,14 @@ export function RewindScreen({ onOpenYear, history = [], onOpenYourYear }: {
   }, [attempt])
 
   const latest = recapYears(history)[0]
+  const summary = latest === undefined ? null : yearSummary(history, latest)
 
   return (
     <div className="screen">
       <h1 className="rewind-title">Rewind</h1>
-      {latest !== undefined && onOpenYourYear && (() => {
-        const r = yearRecap(history, latest, [])
-        return <YourYearCard year={latest} films={r.films} minutes={r.minutes} onOpen={() => onOpenYourYear(latest)} />
-      })()}
+      {summary && latest !== undefined && onOpenYourYear && (
+        <YourYearCard year={latest} films={summary.films} minutes={summary.minutes} onOpen={() => onOpenYourYear(latest)} />
+      )}
       <p className="empty rewind-sub">The best of each year you missed in theaters.</p>
       {error && <ErrorRetry message="Couldn't load Rewind." onRetry={() => setAttempt((a) => a + 1)} />}
       {!error && years === null && <SkeletonRows label="Loading years" count={2} />}

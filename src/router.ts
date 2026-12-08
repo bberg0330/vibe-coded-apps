@@ -89,8 +89,8 @@ export function parseHash(hash: string): ParsedRoute | null {
   if (path === 'rewind') return { kind: 'rewind' }
   const rewind = /^rewind\/(\d{4})$/.exec(path)
   if (rewind) return { kind: 'rewindYear', year: Number(rewind[1]) }
-  const you = /^rewind\/you\/(\d{4})$/.exec(path)
-  if (you) return { kind: 'yourYear', year: Number(you[1]) }
+  const yourYearMatch = /^rewind\/you\/(\d{4})$/.exec(path)
+  if (yourYearMatch) return { kind: 'yourYear', year: Number(yourYearMatch[1]) }
 
   const parts = path.split('/')
   if (parts[0] !== 'movie' || parts.length < 2) return null

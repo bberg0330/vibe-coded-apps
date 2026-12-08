@@ -64,3 +64,11 @@ describe('yearRecap', () => {
     expect(yearRecap(h, 2026, profiles).busiestMonth).toEqual({ month: 10, nights: 2 })
   })
 })
+
+describe('yearRecap: top film', () => {
+  it('ignores ratings from ids that are not current profiles', () => {
+    const a = rated('2026-01-01', 'laura', { laura: 'up', ghost: 'up' } as never)
+    const b = rated('2026-02-01', 'laura', { laura: 'up', brian: 'up' })
+    expect(yearRecap([a, b], 2026, profiles).topFilms.map((f) => f.entry)).toEqual([b])
+  })
+})

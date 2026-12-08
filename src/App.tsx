@@ -141,7 +141,8 @@ export default function App() {
 
   /** Swaps the current screen in place (e.g. Your year's ‹ › switcher), so Back still leaves it in one step. */
   const replace = (screen: Screen) => {
-    setEntries([...entries.slice(0, pointer), screen, ...entries.slice(pointer + 1)])
+    setNavigation('forward') // the new year opens at the top
+    setEntries((prev) => prev.map((s, i) => (i === pointer ? screen : s)))
     history.replaceState({ pointer }, '', hashFor(screen))
   }
 

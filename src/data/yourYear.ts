@@ -9,11 +9,14 @@ const liked = (r: Rating) => r === 'up' || r === 'love'
 const opinions = (e: WatchEntry): Rating[] => Object.values(e.ratings ?? {}).filter((r) => r !== 'notWatched')
 
 /** Dated movie nights only (Seen before has no date), oldest first. */
-function nights(history: WatchEntry[]): (WatchEntry & { watchedAt: string })[] {
+function nights(history: WatchEntry[]): DatedEntry[] {
   return history
-    .filter((e): e is WatchEntry & { watchedAt: string } => e.watchedAt !== null)
+    .filter((e): e is DatedEntry => e.watchedAt !== null)
     .sort((a, b) => Date.parse(a.watchedAt) - Date.parse(b.watchedAt))
 }
+
+/** A movie night: a history entry with a date. */
+type DatedEntry = WatchEntry & { watchedAt: string }
 
 const localYear = (iso: string) => new Date(iso).getFullYear()
 
@@ -31,7 +34,7 @@ function weekStart(iso: string): number {
 
 export type PickerScore = { profileId: string; liked: number; rated: number; share: number | null }
 export type Streak = { weeks: number; from: string; to: string }
-export type TopFilm = { entry: WatchEntry & { watchedAt: string }; likedBy: string[] }
+export type TopFilm = { entry: DatedEntry; likedBy: string[] }
 
 export type YearRecap = {
   year: number
@@ -50,12 +53,23 @@ export type YearRecap = {
   busiestMonth: { month: number; nights: number } | null
 }
 
+/** Minutes over the nights whose runtime is known, and how many those are. */
+function yearTotals(inYear: DatedEntry[]): { minutes: number; timedFilms: number } {
+  const runtimes = inYear.map((e) => e.runtimeMin).filter((m): m is number => typeof m === 'number')
+  return { minutes: runtimes.reduce((a, b) => a + b, 0), timedFilms: runtimes.length }
+}
+
+/** Films and minutes for one year: what the Rewind card shows, without the full recap. */
+export function yearSummary(history: WatchEntry[], year: number): { films: number; minutes: number } {
+  const inYear = nights(history).filter((e) => localYear(e.watchedAt) === year)
+  return { films: inYear.length, minutes: yearTotals(inYear).minutes }
+}
+
 export function yearRecap(history: WatchEntry[], year: number, profiles: Profile[]): YearRecap {
   const all = nights(history)
   const inYear = all.filter((e) => localYear(e.watchedAt) === year)
 
-  const timed = inYear.filter((e) => typeof e.runtimeMin === 'number')
-  const minutes = timed.reduce((sum, e) => sum + (e.runtimeMin as number), 0)
+  const { minutes, timedFilms } = yearTotals(inYear)
 
   const pickers = profiles.map(({ id }) => {
     const rated = inYear.filter((e) => e.pickedBy === id && opinions(e).length > 0)
@@ -79,7 +93,8 @@ export function yearRecap(history: WatchEntry[], year: number, profiles: Profile
   }
 
   const scored = inYear
-    .map((entry) => ({ entry, likedBy: Object.entries(entry.ratings ?? {}).filter(([, r]) => liked(r)).map(([id]) => id) }))
+    // Only current profiles count, so a stale id can't tip a tie or the "both" label.
+    .map((entry) => ({ entry, likedBy: profiles.map((p) => p.id).filter((id) => { const r = entry.ratings?.[id]; return r !== undefined && liked(r) }) }))
     .filter((f) => f.likedBy.length > 0)
   const best = Math.max(0, ...scored.map((f) => f.likedBy.length))
   const topFilms = scored.filter((f) => f.likedBy.length === best)
@@ -89,7 +104,7 @@ export function yearRecap(history: WatchEntry[], year: number, profiles: Profile
   let busiestMonth: YearRecap['busiestMonth'] = null
   perMonth.forEach((n, month) => { if (n > 0 && (!busiestMonth || n >= busiestMonth.nights)) busiestMonth = { month, nights: n } })
 
-  return { year, films: inYear.length, minutes, timedFilms: timed.length, pickers, streak, topFilms, busiestMonth }
+  return { year, films: inYear.length, minutes, timedFilms, pickers, streak, topFilms, busiestMonth }
 }
 
 /** "81" hours, rounded to the nearest hour. */
