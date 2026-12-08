@@ -160,4 +160,8 @@ has no public URL, so it needs no `CRON_SECRET`. Apply
 `supabase/migrations/20261124010000_watchlist_alerts.sql` and
 `supabase/migrations/20261124020000_clear_alerts_function.sql` and
 `supabase/migrations/20261124030000_rewind_former_ids.sql` and
-`supabase/migrations/20261125000000_rewind_ranking_version.sql` before deploying.
+`supabase/migrations/20261125000000_rewind_ranking_version.sql` and
+`supabase/migrations/20261208000000_store_revision.sql` before deploying.
+The last adds `movie_night_store.revision`, which `/api/store` writes against
+(compare-and-swap, retried up to 5 times, then 409): without it every store
+read and write fails.
