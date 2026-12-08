@@ -148,3 +148,12 @@ describe('MovieCard where to watch', () => {
     expect(screen.getByText('No streaming or rental found')).toBeInTheDocument()
   })
 })
+
+describe('MovieCard title wrapping', () => {
+  it('clamps the title in lists but shows it whole on the film screen', () => {
+    const { rerender } = render(<MovieCard movie={movie} watched={false} onToggleWatched={() => {}} />)
+    expect(screen.getByText(movie.title)).not.toHaveClass('card-title-full')
+    rerender(<MovieCard movie={movie} noOpen watched={false} onToggleWatched={() => {}} />)
+    expect(screen.getByText(movie.title)).toHaveClass('card-title', 'card-title-full')
+  })
+})
