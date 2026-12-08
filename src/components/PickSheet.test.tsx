@@ -40,7 +40,7 @@ describe('PickSheet', () => {
   it('says when nothing fits, and Show any length puts Any back', async () => {
     setup({ films: [entry(1, 'Heat', 170)] })
     await userEvent.click(screen.getByRole('button', { name: 'Under 90m' }))
-    expect(screen.getByText('Nothing under 90m on Brian’s Watchlist.')).toBeInTheDocument()
+    expect(screen.getByText('Nothing on your services fits. Try a longer runtime.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Show any length' }))
     expect(screen.getByRole('heading', { name: 'Heat' })).toBeInTheDocument()
   })
@@ -59,7 +59,20 @@ describe('PickSheet when the list changes underneath it', () => {
     expect(screen.getByRole('heading', { name: 'Heat' })).toBeInTheDocument()
     rerender(<PickSheet {...props} films={[films[1]]} />)
     expect(screen.getByRole('heading', { name: 'Short' })).toBeInTheDocument()
-    rerender(<PickSheet {...props} films={[]} />)
+    rerender(<PickSheet {...props} films={[]} onEmptyList />)
     expect(props.onClose).toHaveBeenCalled()
+  })
+
+  it('says so when nothing on the list streams on your services, without closing', () => {
+    const onClose = vi.fn()
+    render(<PickSheet films={[]} sourceLabel="the Watchlist" savedBy={() => 'Brian'} onWatch={vi.fn()} onClose={onClose} />)
+    expect(screen.getByText('Nothing on the Watchlist is on your services right now.')).toBeInTheDocument()
+    expect(screen.getByText('From the Watchlist')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('waits while the where-to-watch lookups answer', () => {
+    render(<PickSheet films={[]} checking sourceLabel="the Watchlist" savedBy={() => 'Brian'} onWatch={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.getByText('Checking what’s streaming…')).toBeInTheDocument()
   })
 })
