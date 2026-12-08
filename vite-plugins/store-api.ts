@@ -25,7 +25,12 @@ function serialise<T>(work: () => Promise<T>): Promise<T> {
 export function handleOp(dir: string, op: StoreOp): Promise<Store> {
   return serialise(async () => {
     const current = await readStore(dir)
-    const next = applyOp(current, op)      // throws for a rejected op, before any write
+    const applied = applyOp(current, op)  // throws for a rejected op, before any write
+    // Bumped on every write, like movie_night_store.revision, so the client can
+    // ignore a response that arrives after a newer one. Saved with the store. A
+    // store without one (new, or reset) starts from the clock, so it is still
+    // ahead of whatever an open tab last saw.
+    const next = { ...applied, revision: current.revision === undefined ? Date.now() : current.revision + 1 }
     await writeStoreAtomic(dir, next)
     await commitStore(dir, commitMessageFor(op))  // best-effort, never throws
     return next

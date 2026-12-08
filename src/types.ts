@@ -113,8 +113,8 @@ export type Store = {
   version: number
   /**
    * Goes up by one on every server write (movie_night_store.revision). Lets the
-   * client ignore a response older than the snapshot it holds. Absent from the
-   * local dev mock.
+   * client ignore a response older than the snapshot it holds. The local dev
+   * mock keeps one too, in data/store.json; absent only from an older store.
    */
   revision?: number
   history: WatchEntry[]
