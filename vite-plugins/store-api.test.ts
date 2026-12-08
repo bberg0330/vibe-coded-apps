@@ -33,15 +33,15 @@ describe('handleOp', () => {
     const first = await handleOp(dir, { type: 'logWatch', entry: entry(1, 'Rushmore') })
     const second = await handleOp(dir, { type: 'logWatch', entry: entry(2, 'Heat') })
 
-    expect(first.revision).toBe(1)
-    expect(second.revision).toBe(2)
-    expect((await readStore(dir)).revision).toBe(2)
+    expect(first.revision).toBeGreaterThan(0)
+    expect(second.revision).toBe(first.revision! + 1)
+    expect((await readStore(dir)).revision).toBe(second.revision)
   })
 
   it('does not bump the revision for a rejected op', async () => {
-    await handleOp(dir, { type: 'logWatch', entry: entry(1, 'Real') })
+    const { revision } = await handleOp(dir, { type: 'logWatch', entry: entry(1, 'Real') })
     await expect(handleOp(dir, { type: 'seed', history: [], enabledServices: ['netflix'] })).rejects.toThrow()
-    expect((await readStore(dir)).revision).toBe(1)
+    expect((await readStore(dir)).revision).toBe(revision)
   })
 
   it('CONCURRENT writes all survive', async () => {

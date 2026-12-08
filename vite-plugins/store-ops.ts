@@ -54,6 +54,6 @@ export function parseStore(raw: string | null): Store {
     enabledServices: enabled,
     nowWatching,
     watchlist,
-    ...(typeof obj.revision === 'number' ? { revision: obj.revision } : {}),
+    ...(Number.isInteger(obj.revision) && (obj.revision as number) >= 0 ? { revision: obj.revision } : {}),
   }
 }
