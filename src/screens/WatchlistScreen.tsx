@@ -11,7 +11,7 @@ import { WatchlistRow } from '../components/WatchlistRow'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
 import { WATCHLIST_ROUTE_KEY } from '../router'
 import type { Profile } from '../data/profiles'
-import type { WatchEntry, WatchlistEntry } from '../types'
+import type { ServiceKey, WatchEntry, WatchlistEntry } from '../types'
 import { ScoreLegend } from '../components/ScoreLegend'
 import { PruneCard } from '../components/PruneCard'
 import { ReviewSheet } from '../components/ReviewSheet'
@@ -61,6 +61,12 @@ function useFilmFacts(entries: WatchlistEntry[]): ReadonlyMap<number, FilmFacts>
   return facts
 }
 
+/** The film's streaming services that the household has switched on; undefined while unknown. */
+function onOurServices(facts: FilmFacts | undefined): ServiceKey[] | undefined {
+  const enabled = getEnabledServices()
+  return facts?.streaming?.filter((k) => enabled.includes(k))
+}
+
 /** The shared household backlog. Reachable from the top bar and "See all" under Up next. */
 export function WatchlistScreen({
   entries, profiles, profileName, onOpenMovie, onMarkWatched, onRemove, isPending,
@@ -73,9 +79,8 @@ export function WatchlistScreen({
   const [sheet, setSheet] = useState<'sort' | 'genre' | 'review' | null>(null)
 
   const facts = useFilmFacts(entries)
-  const enabledServices = getEnabledServices()
   const shown = useMemo(
-    () => applyView(entries, view, facts, enabledServices),
+    () => applyView(entries, view, facts, getEnabledServices()),
     [entries, view, facts],
   )
   const genres = genreCounts(entries, facts)
@@ -129,7 +134,7 @@ export function WatchlistScreen({
           onMarkWatched={onMarkWatched}
           onRemove={onRemove}
           pending={isPending?.(entry.movie.tmdbId) ?? false}
-          streaming={facts.get(entry.movie.tmdbId)?.streaming?.filter((k) => enabledServices.includes(k))}
+          streaming={onOurServices(facts.get(entry.movie.tmdbId))}
         />
       ))}
 

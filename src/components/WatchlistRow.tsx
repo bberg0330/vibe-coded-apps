@@ -6,8 +6,7 @@ import { IconButton } from './IconButton'
 import { Poster } from './Poster'
 import { Badge } from './Badge'
 import { SERVICES } from '../data/providers'
-import type { ServiceKey } from '../types'
-import type { WatchEntry, WatchlistEntry } from '../types'
+import type { ServiceKey, WatchEntry, WatchlistEntry } from '../types'
 
 /** Rows show this many service badges, then "+N" (Figma 03 Screens · 21). */
 const MAX_BADGES = 2

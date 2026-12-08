@@ -129,3 +129,13 @@ describe('WatchlistScreen sort & filter', () => {
     expect(screen.queryByTestId('score-legend')).not.toBeInTheDocument()
   })
 })
+
+describe('WatchlistScreen where to watch', () => {
+  it('badges only switched-on services and flags films on none of them', async () => {
+    renderScreen()
+    // Alpha streams on Netflix (switched on); Beta and Gamma only on HBO Max (off).
+    expect(await screen.findByText('Netflix')).toBeInTheDocument()
+    expect(screen.queryByText('HBO Max')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText('Not on your services')).toHaveLength(2))
+  })
+})
