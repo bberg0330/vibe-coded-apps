@@ -5,14 +5,16 @@
 import figma from 'figma'
 
 // The Figma component has no props: it always shows every row. In code,
-// "Change whose pick" (only movie nights with a recorded pick) and "Move to
-// Seen before" are left out when nothing handles them, and the delete
-// row reads "Deleting…" (disabled) while a delete is in flight.
+// the pick row and "Move to Seen before" are left out when nothing handles
+// them; the pick row reads "Add who picked" when `hasPick` is false (Figma
+// 03 Screens · 22 shows that as a text override); and the delete row reads
+// "Deleting…" (disabled) while a delete is in flight.
 export default {
   id: 'HistoryMenu',
   imports: ["import { HistoryMenu } from './HistoryMenu'"],
   example: figma.code`<HistoryMenu
   onChangePick={onChangePick}
+  hasPick
   onMoveToSeenBefore={onMoveToSeenBefore}
   onDelete={onDelete}
 />`,

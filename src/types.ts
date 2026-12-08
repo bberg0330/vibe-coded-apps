@@ -165,7 +165,8 @@ export type StoreOp =
   | { type: 'addToWatchlist'; entry: WatchlistEntry }
   | { type: 'removeFromWatchlist'; tmdbId: number }
   /** Changes who picked a movie night. Identified like deleteWatch: film + date. */
-  | { type: 'setPickedBy'; tmdbId: number; watchedAt: string; profileId: string }
+  /** `profileId: null` removes the pick (only Undo after adding one sends it). */
+  | { type: 'setPickedBy'; tmdbId: number; watchedAt: string; profileId: string | null }
   /** Sets (or, with null, clears) one profile's rating of one viewing. */
   | { type: 'rateWatch'; tmdbId: number; watchedAt: string | null; profileId: string; rating: Rating | null }
   /** The rating prompt was skipped: don't ask this profile about these viewings again. */

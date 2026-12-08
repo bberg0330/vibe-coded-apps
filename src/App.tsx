@@ -518,13 +518,29 @@ export default function App() {
   const ratingPromptRows = (ratingPrompt ?? []).map((w) =>
     (getStoreSnapshot().history.find((e) => e.movie.tmdbId === w.movie.tmdbId && e.watchedAt === w.watchedAt) as DatedWatch | undefined) ?? w)
 
-  /** Changes who picked a movie night (the Change sheet and History's ⋯ menu). */
-  const changePick = async (tmdbId: number, watchedAt: string, profileId: string) => {
+  const pickOf = (tmdbId: number, watchedAt: string) =>
+    getStoreSnapshot().history.find((e) => e.movie.tmdbId === tmdbId && e.watchedAt === watchedAt)?.pickedBy
+
+  /**
+   * Changes who picked a movie night (the Change sheet, History's pick link and
+   * ⋯ menu), then "Now Brian’s pick · Undo". Undo puts back the old pick, or
+   * none, through the same in-flight guard as the change.
+   */
+  const changePick = async (tmdbId: number, watchedAt: string, profileId: string | null, announce = true) => {
     const key = `${tmdbId}:${watchedAt}`
     if (!startRate(key)) return
+    const before = pickOf(tmdbId, watchedAt)
+    if (before === (profileId ?? undefined)) { finishRate(key); return }
     setSaveError(null)
     try {
       await setPickedBy(tmdbId, watchedAt, profileId)
+      if (announce && profileId) {
+        const whose = possessive(profileId, activeProfileId, PROFILES)
+        showUndo({
+          message: whose ? `Now ${whose} pick` : 'Pick changed',
+          action: () => { void changePick(tmdbId, watchedAt, before ?? null, false) },
+        })
+      }
     } catch {
       setSaveError("Couldn't change whose pick it was — is the Movie Night server still running?")
     } finally {
@@ -1048,10 +1064,13 @@ export default function App() {
         return (
         <MarkWatchedSheet
           movie={markSheet.movie}
-          pick={night?.pickedBy !== undefined && markSheet.moveFrom ? {
+          pick={night && markSheet.moveFrom && (night.pickedBy !== undefined || markSheet.pickOnly) ? {
             profiles: PROFILES,
             selected: night.pickedBy,
             hint: pickHint(whoseTurn(getStoreSnapshot().history, PROFILES, markSheet.moveFrom), activeProfileId, PROFILES),
+            help: !markSheet.pickOnly ? undefined : night.pickedBy !== undefined
+              ? 'Saves straight away. Changes Whose turn? and Your year.'
+              : 'No pick was recorded for this night. Saves straight away.',
             onSelect: (id) => { void changePick(markSheet.movie.tmdbId, markSheet.moveFrom!, id) },
           } : undefined}
           rating={markSheet.moveFrom ? undefined : { value: logRating, onChange: (r) => setLogRating(r ?? undefined) }}

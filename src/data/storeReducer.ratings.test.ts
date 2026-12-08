@@ -42,6 +42,12 @@ describe('applyOp: ratings and picks', () => {
     expect(s.history.map((e) => e.pickedBy)).toEqual(['laura', 'brian'])
   })
 
+  it('setPickedBy null removes the pick (Undo after adding one)', () => {
+    const s = applyOp(store([entry(at('1'), { pickedBy: 'laura' })]),
+      { type: 'setPickedBy', tmdbId: 1, watchedAt: at('1'), profileId: null })
+    expect(s.history[0]).not.toHaveProperty('pickedBy')
+  })
+
   it('ignores ops for unknown profiles or a malformed watch list', () => {
     const s = store([entry(at('1'), { pickedBy: 'laura' })])
     expect(applyOp(s, { type: 'rateWatch', tmdbId: 1, watchedAt: at('1'), profileId: 'mallory', rating: 'up' })).toBe(s)
