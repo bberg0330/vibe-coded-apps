@@ -126,7 +126,9 @@ body {
 .card-body { min-width: 0; }
 .card-title {
   font-weight: 600;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  /* Long titles wrap to two lines, then ellipsis (Figma 03 Screens, section 21). */
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere;
 }
 .card-meta { display: flex; gap: 8px; color: var(--muted); font-size: 14px; }
 .score { color: var(--accent-text); font-weight: 600; }
@@ -734,7 +736,11 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .seen-year-label { font-size: 11px; line-height: 15.4px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; }
 .seen-year-count { font-size: 14px; line-height: 19.6px; }
 .seen-year-count.more { color: var(--accent-text); }
-.seen-film-title { font-size: 16px; line-height: 22.4px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seen-film-title {
+  font-size: 16px; line-height: 22.4px; font-weight: 600;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere;
+}
 .seen-film-menu { position: relative; flex: none; margin-right: -16px; }
 .seen-more { color: var(--muted); font-size: 16px; font-weight: 600; }
 .seen-date { display: flex; align-items: center; gap: 4px; flex: none; }
