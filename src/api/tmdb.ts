@@ -120,6 +120,15 @@ export async function getMovieDetails(movieId: number): Promise<Movie> {
 }
 
 /**
+ * A film's runtime in minutes, or null when TMDB doesn't know it (0 or
+ * missing). Same URL as getMovieDetails, so the session cache serves both.
+ */
+export async function getMovieRuntime(movieId: number): Promise<number | null> {
+  const raw = await tmdbGet<{ runtime?: unknown }>(`/movie/${movieId}`, {})
+  return typeof raw.runtime === 'number' && Number.isFinite(raw.runtime) && raw.runtime > 0 ? Math.round(raw.runtime) : null
+}
+
+/**
  * A film's genre names ("Drama", "Comedy"). Same URL as getMovieDetails, so
  * the session cache in http.ts serves both from one request.
  */

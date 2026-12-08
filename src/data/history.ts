@@ -1,5 +1,5 @@
 import { getStoreSnapshot, applyRemoteOp } from './store'
-import type { Movie, WatchEntry } from '../types'
+import type { Movie, Rating, WatchEntry } from '../types'
 
 /** A movie night: a watch with a real date. */
 export type DatedWatch = WatchEntry & { watchedAt: string }
@@ -40,12 +40,17 @@ function toEntryMovie(movie: Movie): WatchEntry['movie'] {
   }
 }
 
-/** Appends a watch. Rewatches add a new entry rather than overwriting. */
+/**
+ * Appends a watch. Rewatches add a new entry rather than overwriting.
+ * `pickedBy` (a ✓ tonight) also makes the watch eligible for the rating
+ * prompt; `ratings` is a rating given while logging (Log a film).
+ */
 export async function logWatch(
   movie: Movie,
   discoveredVia: WatchEntry['discoveredVia'],
+  extra: Pick<WatchEntry, 'pickedBy' | 'runtimeMin' | 'ratings'> = {},
 ): Promise<WatchEntry> {
-  const entry: WatchEntry = { watchedAt: new Date().toISOString(), movie: toEntryMovie(movie), discoveredVia }
+  const entry: WatchEntry = { watchedAt: new Date().toISOString(), movie: toEntryMovie(movie), discoveredVia, ...extra }
   await applyRemoteOp({ type: 'logWatch', entry })
   return entry
 }
@@ -55,9 +60,9 @@ export async function logWatch(
  * Rewind). Does nothing if it's already in history in any form. Like any
  * watch, it also comes off the watchlist.
  */
-export async function markSeenBefore(movie: Movie): Promise<WatchEntry | null> {
+export async function markSeenBefore(movie: Movie, ratings?: WatchEntry['ratings']): Promise<WatchEntry | null> {
   if (watchCount(movie.tmdbId) > 0) return null
-  const entry: WatchEntry = { watchedAt: null, movie: toEntryMovie(movie), discoveredVia: null }
+  const entry: WatchEntry = { watchedAt: null, movie: toEntryMovie(movie), discoveredVia: null, ...(ratings ? { ratings } : {}) }
   await applyRemoteOp({ type: 'logWatch', entry })
   return entry
 }
@@ -95,6 +100,22 @@ export async function undoLastWatch(tmdbId: number): Promise<void> {
 /** Removes a specific movie night by timestamp. For deleting individual duplicate watches. */
 export async function deleteWatch(tmdbId: number, watchedAt: string, opts: { keepalive?: boolean } = {}): Promise<void> {
   await applyRemoteOp({ type: 'deleteWatch', tmdbId, watchedAt }, opts)
+}
+
+/** Sets (or clears, with null) this profile's rating of one viewing. */
+export async function rateWatch(tmdbId: number, watchedAt: string | null, profileId: string, rating: Rating | null): Promise<void> {
+  await applyRemoteOp({ type: 'rateWatch', tmdbId, watchedAt, profileId, rating })
+}
+
+/** Changes who picked a movie night. */
+export async function setPickedBy(tmdbId: number, watchedAt: string, profileId: string): Promise<void> {
+  await applyRemoteOp({ type: 'setPickedBy', tmdbId, watchedAt, profileId })
+}
+
+/** The rating prompt was skipped for these viewings: never ask this profile about them again. */
+export async function dismissRatingPrompt(profileId: string, watches: { tmdbId: number; watchedAt: string }[]): Promise<void> {
+  if (watches.length === 0) return
+  await applyRemoteOp({ type: 'dismissRatingPrompt', profileId, watches })
 }
 
 export function exportJson(): string {

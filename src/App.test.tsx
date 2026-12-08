@@ -11,7 +11,7 @@ import { resetStoreForTests, getStoreSnapshot } from './data/store'
 import { applyOp } from '../vite-plugins/store-ops'
 import { emptyStore } from './types'
 import type { WatchlistEntry } from './types'
-import type { StoreOp, Movie } from './types'
+import type { StoreOp, Movie, WatchEntry } from './types'
 import { hashFor } from './router'
 import { PROFILES, type ProfileId } from './data/profiles'
 import { getActiveProfileId, setActiveProfileId } from './data/activeProfile'
@@ -777,14 +777,14 @@ describe('App - one-tap Tonight', () => {
     expect(getSeenBefore()).toHaveLength(0)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Logged Rushmore for tonight')
-    expect(screen.getByRole('button', { name: 'Not tonight?' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument()
   })
 
-  it('"Not tonight?" opens the sheet with Tonight ticked; Tonight keeps the watch', async () => {
+  it('"Change" opens the sheet with Tonight ticked; Tonight keeps the watch', async () => {
     await renderApp()
     await tapRushmore()
     await waitFor(() => expect(getHistory()).toHaveLength(1))
-    await userEvent.click(screen.getByRole('button', { name: 'Not tonight?' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
 
     const sheet = await screen.findByRole('dialog', { name: 'When did you watch it?' })
     expect(within(sheet).getByRole('radio', { name: 'Tonight' })).toHaveAttribute('aria-checked', 'true')
@@ -801,7 +801,7 @@ describe('App - one-tap Tonight', () => {
     await tapRushmore()
     await waitFor(() => expect(getHistory()).toHaveLength(1))
     const watchedAt = getHistory()[0].watchedAt
-    await userEvent.click(screen.getByRole('button', { name: 'Not tonight?' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
     await chooseWhen('Some time ago')
 
     await waitFor(() => expect(getSeenBefore()).toHaveLength(1))
@@ -817,7 +817,7 @@ describe('App - one-tap Tonight', () => {
     await renderApp()
     await tapRushmore()
     await waitFor(() => expect(getHistory()).toHaveLength(1))
-    await userEvent.click(screen.getByRole('button', { name: 'Not tonight?' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
     await chooseWhen('Some time ago')
     await waitFor(() => expect(getSeenBefore()).toHaveLength(1))
 
@@ -831,7 +831,7 @@ describe('App - one-tap Tonight', () => {
     await renderApp()
     await tapRushmore()
     await waitFor(() => expect(getHistory()).toHaveLength(1))
-    await userEvent.click(screen.getByRole('button', { name: 'Not tonight?' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
     await chooseWhen('Some time ago')
     await waitFor(() => expect(getSeenBefore()).toHaveLength(1))
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
@@ -842,14 +842,14 @@ describe('App - one-tap Tonight', () => {
     expect(getSeenBefore()).toHaveLength(0)
   })
 
-  it('a stale "Not tonight?" (the watch was undone meanwhile) moves nothing and says so', async () => {
+  it('a stale "Change" (the watch was undone meanwhile) moves nothing and says so', async () => {
     await renderApp()
     await tapRushmore()
     await waitFor(() => expect(getHistory()).toHaveLength(1))
     // ✓ again undoes the log; that undo shows no toast, so the old one is still up.
     await userEvent.click(await screen.findByRole('button', { name: /undo watched for rushmore/i }))
     await waitFor(() => expect(getHistory()).toHaveLength(0))
-    await userEvent.click(screen.getByRole('button', { name: 'Not tonight?' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
     await chooseWhen('Some time ago')
 
     expect(await screen.findByText(/isn't in history any more/i)).toBeInTheDocument()
@@ -861,7 +861,7 @@ describe('App - one-tap Tonight', () => {
     await renderApp()
     await tapRushmore()
     await waitFor(() => expect(getHistory()).toHaveLength(1))
-    await userEvent.click(screen.getByRole('button', { name: 'Not tonight?' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
     // Another device marks it seen before while the sheet is open.
     resetStoreForTests({
       ...getStoreSnapshot(),
@@ -978,7 +978,7 @@ describe('App - alerts', () => {
     await waitFor(() => expect(getHistory().map((e) => e.movie.tmdbId)).toEqual([1585]))
     await waitFor(() => expect(clears).toEqual([{ profile: PROFILES[0].id, ids: [7] }]))
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Not tonight?' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument()
   })
 })
 
@@ -1249,5 +1249,81 @@ describe('App - What\u2019s new', () => {
     expect(getSeenRelease(PROFILES[0].id)).toBeNull()
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Search' }))
     expect(await screen.findByRole('dialog', { name: release.title })).toBeInTheDocument()
+  })
+})
+
+describe('App - ratings and whose pick', () => {
+  const heat = { tmdbId: 949, title: 'Heat', year: 1995, posterPath: null, tomatometer: null, popcornmeter: null }
+  const [laura, brian] = PROFILES
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString()
+  const seed = (history: WatchEntry[]) => resetStoreForTests({ ...getStoreSnapshot(), history })
+
+  it('a ✓ records the tapper as the picker, and Change can hand it to someone else', async () => {
+    await renderApp(laura.id)
+    await userEvent.type(screen.getByRole('searchbox'), 'rushmore')
+    await userEvent.click(await screen.findByRole('button', { name: /mark rushmore as watched/i }))
+    await waitFor(() => expect(getHistory()).toHaveLength(1))
+    expect(getHistory()[0].pickedBy).toBe(laura.id)
+    expect(screen.getByRole('status')).toHaveTextContent('Logged Rushmore for tonight · your pick')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
+    const sheet = await screen.findByRole('dialog', { name: 'When did you watch it?' })
+    expect(within(sheet).getByRole('radio', { name: laura.name })).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(within(sheet).getByRole('radio', { name: brian.name }))
+    await waitFor(() => expect(getHistory()[0].pickedBy).toBe(brian.id))
+    expect(within(sheet).getByRole('radio', { name: brian.name })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('a film logged on Log a film is not a pick, and keeps the rating given in the sheet', async () => {
+    window.location.hash = '#/history/log'
+    setActiveProfileId(laura.id)
+    render(<App />)
+    await userEvent.type(await screen.findByRole('searchbox'), 'rushmore')
+    await userEvent.click(await screen.findByRole('button', { name: /mark rushmore as watched/i }))
+    await userEvent.click(await screen.findByRole('radio', { name: 'Loved it' }))
+    await chooseWhen('Tonight')
+    await waitFor(() => expect(getHistory()).toHaveLength(1))
+    expect(getHistory()[0].pickedBy).toBeUndefined()
+    expect(getHistory()[0].ratings).toEqual({ [laura.id]: 'love' })
+  })
+
+  it('asks "How was movie night?" on open, saves a tap, then reveals the other rating', async () => {
+    seed([{ watchedAt: hoursAgo(5), movie: heat, discoveredVia: null, pickedBy: laura.id, ratings: { [brian.id]: 'up' } }])
+    await renderApp(laura.id)
+    const sheet = await screen.findByRole('dialog', { name: 'How was movie night?' })
+    expect(within(sheet).getByText('Heat')).toBeInTheDocument()
+    expect(within(sheet).queryByText(/Brian: /)).not.toBeInTheDocument()
+
+    await userEvent.click(within(sheet).getByRole('radio', { name: 'Loved it' }))
+    await waitFor(() => expect(getHistory()[0].ratings?.[laura.id]).toBe('love'))
+    expect(within(sheet).getByText(`${brian.name}: 👍 Liked it`)).toBeInTheDocument()
+  })
+
+  it('Skip never asks about those films again, for this profile only', async () => {
+    seed([{ watchedAt: hoursAgo(5), movie: heat, discoveredVia: null, pickedBy: laura.id }])
+    await renderApp(laura.id)
+    const sheet = await screen.findByRole('dialog', { name: 'How was movie night?' })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Skip' }))
+    await waitFor(() => expect(getHistory()[0].ratingPromptDone).toEqual([laura.id]))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('does not ask while the film is still on, or about watches with no pick', async () => {
+    seed([
+      { watchedAt: hoursAgo(0.5), movie: heat, discoveredVia: null, pickedBy: laura.id, runtimeMin: 170 },
+      { watchedAt: hoursAgo(5), movie: { ...heat, tmdbId: 1, title: 'Old' }, discoveredVia: null },
+    ])
+    await renderApp(laura.id)
+    expect(screen.queryByRole('dialog', { name: 'How was movie night?' })).not.toBeInTheDocument()
+  })
+
+  it('History: "Rate it →" opens a picker on the row, and a rating shows in the summary', async () => {
+    seed([{ watchedAt: hoursAgo(50), movie: heat, discoveredVia: null, ratingPromptDone: [laura.id], pickedBy: brian.id }])
+    window.location.hash = '#/history'
+    setActiveProfileId(laura.id)
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /^Rate it →\s*Heat$/ }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Liked it' }))
+    await waitFor(() => expect(screen.getByTestId('history-ratings')).toHaveTextContent(`You 👍 · ${brian.name}’s pick`))
   })
 })

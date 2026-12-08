@@ -9,6 +9,11 @@ import { useScrollRestoration } from '../hooks/useScrollRestoration'
 import { castRouteKey } from '../router'
 import type { CastMember, Movie } from '../types'
 import { SkeletonRows } from '../components/SkeletonRows'
+import { RatingPicker } from '../components/RatingPicker'
+import { nightLabel, othersLine, pickLabel } from '../components/RatingSheet'
+import { ratingOf } from '../data/ratings'
+import type { Profile } from '../data/profiles'
+import type { Rating, WatchEntry } from '../types'
 
 const INITIAL_CAST = 15
 
@@ -22,11 +27,22 @@ type Props = {
   onToggleWatchlist?: (movie: Movie) => void
   onWatchlist?: boolean
   watchlistPending?: boolean
+  /**
+   * The film's latest movie night, for the "Your rating" card (Figma 03
+   * Screens · 16, frame 7). Omitted, or with no watch, the card is hidden.
+   */
+  yourRating?: {
+    watch: (WatchEntry & { watchedAt: string }) | null
+    me: string
+    profiles: Profile[]
+    onRate: (rating: Rating | null) => void
+    pending?: boolean
+  }
 }
 
 export function CastScreen({
   movie, onOpenActor, onToggleWatched, watchedCount, pending,
-  watchingLabel, onToggleWatchlist, onWatchlist, watchlistPending,
+  watchingLabel, onToggleWatchlist, onWatchlist, watchlistPending, yourRating,
 }: Props) {
   const [cast, setCast] = useState<CastMember[]>([])
   const [status, setStatus] = useState<'loading' | 'done' | 'error'>('loading')
@@ -105,6 +121,25 @@ export function CastScreen({
         onWatchlist={onWatchlist}
         watchlistPending={watchlistPending}
       />
+
+      {yourRating?.watch && (() => {
+        const { watch, me, profiles } = yourRating
+        const pick = pickLabel(watch, me, profiles)
+        const others = othersLine(watch, me, profiles)
+        return (
+          <section className="your-rating" aria-label="Your rating">
+            <p className="your-rating-label">{['Your rating', nightLabel(watch.watchedAt), pick].filter(Boolean).join(' · ')}</p>
+            <RatingPicker
+              fill
+              label={`Your rating of ${watch.movie.title}`}
+              value={ratingOf(watch, me)}
+              disabled={yourRating.pending}
+              onChange={yourRating.onRate}
+            />
+            {others && <span className="your-rating-others">{others}</span>}
+          </section>
+        )
+      })()}
 
       {displayMovie.overview && (
         <>

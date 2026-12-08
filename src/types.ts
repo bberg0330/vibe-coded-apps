@@ -70,7 +70,21 @@ export type WatchEntry = {
     fromMovie: { tmdbId: number; title: string }
     viaActor: { tmdbId: number; name: string }
   } | null
+  /**
+   * Who chose tonight's film (a profile id). Only set on watches logged with
+   * ✓ since ratings shipped; older watches and Log a film entries have none.
+   */
+  pickedBy?: string
+  /** The film's runtime in minutes, saved when ✓ was tapped (null if TMDB didn't say). */
+  runtimeMin?: number | null
+  /** Each profile's answer for THIS viewing (a rewatch has its own). */
+  ratings?: Record<string, Rating>
+  /** Profiles that skipped the rating prompt for this viewing: never asked again. */
+  ratingPromptDone?: string[]
 }
+
+/** 👎 / 👍 / ❤️, or "Didn't watch it" (that person wasn't there). */
+export type Rating = 'down' | 'up' | 'love' | 'notWatched'
 
 /** An in-progress "watching tonight" session, before it ages into history. */
 export type WatchingEntry = {
@@ -142,6 +156,12 @@ export type StoreOp =
   | { type: 'cancelWatching'; profileId: string; tmdbId: number }
   | { type: 'addToWatchlist'; entry: WatchlistEntry }
   | { type: 'removeFromWatchlist'; tmdbId: number }
+  /** Changes who picked a movie night. Identified like deleteWatch: film + date. */
+  | { type: 'setPickedBy'; tmdbId: number; watchedAt: string; profileId: string }
+  /** Sets (or, with null, clears) one profile's rating of one viewing. */
+  | { type: 'rateWatch'; tmdbId: number; watchedAt: string | null; profileId: string; rating: Rating | null }
+  /** The rating prompt was skipped: don't ask this profile about these viewings again. */
+  | { type: 'dismissRatingPrompt'; profileId: string; watches: { tmdbId: number; watchedAt: string }[] }
 
 /** A film in a Rewind year's saved list (api/_lib/rewind.ts → /api/rewind). */
 export type RewindFilm = {

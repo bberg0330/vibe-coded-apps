@@ -768,3 +768,71 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .alerts-note { margin: 0; font-size: 14px; }
 /* Dismiss keeps a 44px tap target without making its row taller than Figma's 36px. */
 .alert-actions .alert-dismiss { margin: -4px 0; }
+
+/*
+ * Ratings & Whose pick (Figma 03 Screens · 16; components RatingOption 456:789,
+ * PickOption 456:801). Options sit on --control-bg with a 1px --border edge;
+ * selected fills with --accent, text --accent-fg, and the emoji sits on a
+ * 28px --accent-fg disc so the yellow 👍/👎 stay visible on the yellow fill.
+ */
+.rating-picker { display: flex; gap: 8px; }
+.rating-option {
+  flex: none; width: 64px; height: 56px; border-radius: 10px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: var(--control-bg); border: 1px solid var(--border); color: var(--text);
+  font: inherit; cursor: pointer; padding: 0;
+}
+.rating-option.text-only { flex: 1 1 auto; width: auto; color: var(--muted); font-size: 13px; }
+.rating-option-glyph { font-size: 16px; line-height: 22px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 14px; }
+.rating-option-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.rating-option.text-only .rating-option-label { font-size: 13px; font-weight: 400; text-transform: none; letter-spacing: normal; }
+.rating-option.selected { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.rating-option.selected .rating-option-label { color: var(--accent-fg); }
+.rating-option.selected .rating-option-glyph { background: var(--accent-fg); font-size: 15px; }
+.rating-option:disabled { cursor: default; opacity: .6; }
+/* Full-width rows (the film screen, Log a film): the three emoji options share the width. */
+.rating-picker.fill .rating-option { flex: 1 1 0; width: auto; }
+
+.pick-label { margin: 12px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.pick-options { display: flex; gap: 8px; }
+.pick-option {
+  flex: 1 1 0; min-height: 48px; border-radius: 10px; padding: 0 12px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--control-bg); border: 1px solid var(--border); color: var(--text);
+  font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.pick-option-avatar {
+  width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--border); color: var(--text); font-size: 12px; font-weight: 600;
+}
+.pick-option.selected { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.pick-option.selected .pick-option-avatar { background: var(--accent-fg); color: var(--accent); }
+.pick-help { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+
+/* "How was movie night?" (Figma 16 · 3 and 4). */
+.rating-sheet { display: flex; flex-direction: column; gap: 4px; max-height: 85vh; overflow-y: auto; padding-top: 8px; padding-bottom: max(32px, calc(16px + env(safe-area-inset-bottom))); }
+.rating-sheet .topbar { margin-bottom: 0; }
+.rating-sheet .topbar h2 { margin: 0; }
+.rating-sheet-intro { margin: 0 0 4px; color: var(--muted); font-size: 14px; }
+.rate-row { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 12px; }
+.rate-row-film { display: flex; gap: 12px; align-items: center; }
+.rate-row-film .poster { width: 54px; height: 81px; }
+.rate-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rate-row-title { font-weight: 600; }
+.rate-row-meta, .rate-row-others { color: var(--muted); font-size: 14px; }
+.rating-sheet-done { width: 100%; margin-top: 8px; }
+
+/* Film screen: "Your rating" card (Figma 16 · 7). */
+.your-rating { background: var(--surface); border-radius: 10px; padding: 12px; margin: 8px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.your-rating-label { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.your-rating-others { color: var(--muted); font-size: 14px; }
+
+/* History rows: the ratings line and the inline picker "Rate it →" opens. */
+.history-ratings { color: var(--muted); font-size: 14px; }
+.history-rate-link { padding: 0; min-height: 0; color: var(--accent-text); font-size: 14px; position: relative; text-align: left; }
+.history-rate-link::after { content: ''; position: absolute; inset: -12px -8px; }
+.card.has-rate { flex-wrap: wrap; }
+/* Lines up with the card body: poster 54px + the card-main's 12px gap. */
+.history-rate-inline { flex: 0 0 calc(100% - 66px); margin: -4px 0 0 66px; }
+.history-rate-inline .rating-picker { margin: 4px 0 0 -66px; }
+.mark-sheet .pick-options, .mark-sheet .rating-picker { flex-direction: row; gap: 8px; }

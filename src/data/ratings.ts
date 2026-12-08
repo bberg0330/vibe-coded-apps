@@ -1,0 +1,96 @@
+// src/data/ratings.ts
+//
+// Pure rules for post-film ratings and "whose pick". No store import, so the
+// shared reducer (storeReducer.ts, also used by api/store.ts) can use it.
+import type { Rating, WatchEntry } from '../types.js'
+
+/** The prompt only asks about movie nights from the last 30 days. */
+export const RATING_PROMPT_WINDOW_DAYS = 30
+/** At most this many films in one prompt, newest first. */
+export const RATING_PROMPT_MAX = 5
+/** When TMDB gave no runtime, a film counts as over two hours after ✓. */
+export const FALLBACK_RUNTIME_MIN = 120
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** What each rating looks like, in the order the buttons show. */
+export const RATING_OPTIONS: { value: Exclude<Rating, 'notWatched'>; glyph: string; label: string; spoken: string }[] = [
+  { value: 'down', glyph: '👎', label: 'Nope', spoken: 'Didn’t like it' },
+  { value: 'up', glyph: '👍', label: 'Liked', spoken: 'Liked it' },
+  { value: 'love', glyph: '❤️', label: 'Loved', spoken: 'Loved it' },
+]
+
+/** "👍 Liked it" — how someone else's rating reads under a row. */
+export function describeRating(rating: Rating): string {
+  if (rating === 'notWatched') return 'Didn’t watch'
+  const o = RATING_OPTIONS.find((r) => r.value === rating)!
+  return `${o.glyph} ${o.spoken}`
+}
+
+export function glyphFor(rating: Rating): string {
+  return rating === 'notWatched' ? 'Didn’t watch' : RATING_OPTIONS.find((r) => r.value === rating)!.glyph
+}
+
+export function ratingOf(entry: WatchEntry, profileId: string): Rating | undefined {
+  return entry.ratings?.[profileId]
+}
+
+/** Other people's ratings show only once you've rated this viewing or skipped it. */
+export function canSeeOthers(entry: WatchEntry, profileId: string): boolean {
+  return ratingOf(entry, profileId) !== undefined || (entry.ratingPromptDone ?? []).includes(profileId)
+}
+
+/** True once the film should be over: ✓ time + runtime (or two hours). */
+export function isOver(entry: WatchEntry, now: number): boolean {
+  if (entry.watchedAt === null) return false
+  const runtime = typeof entry.runtimeMin === 'number' && entry.runtimeMin > 0 ? entry.runtimeMin : FALLBACK_RUNTIME_MIN
+  return now >= Date.parse(entry.watchedAt) + runtime * 60_000
+}
+
+/**
+ * The movie nights the prompt should ask this profile about, newest first:
+ * ✓ watches (they have `pickedBy`) from the last 30 days whose film is over,
+ * that this profile hasn't rated or skipped. Capped at RATING_PROMPT_MAX.
+ */
+export function pendingRatings(history: WatchEntry[], profileId: string, now: number): (WatchEntry & { watchedAt: string })[] {
+  return history
+    .filter((e): e is WatchEntry & { watchedAt: string } => e.watchedAt !== null)
+    .filter((e) => e.pickedBy !== undefined)
+    .filter((e) => now - Date.parse(e.watchedAt) <= RATING_PROMPT_WINDOW_DAYS * DAY_MS)
+    .filter((e) => isOver(e, now))
+    .filter((e) => ratingOf(e, profileId) === undefined && !(e.ratingPromptDone ?? []).includes(profileId))
+    .sort((a, b) => Date.parse(b.watchedAt) - Date.parse(a.watchedAt))
+    .slice(0, RATING_PROMPT_MAX)
+}
+
+/**
+ * For a rewatch: each profile's most recent real rating of this film from
+ * earlier viewings ("Didn't watch" doesn't carry — they may be there this time).
+ */
+export function carriedRatings(history: WatchEntry[], tmdbId: number): Record<string, Rating> {
+  const carried: Record<string, Rating> = {}
+  const earlier = history
+    .filter((e) => e.movie.tmdbId === tmdbId)
+    .sort((a, b) => (a.watchedAt === null ? -Infinity : Date.parse(a.watchedAt)) - (b.watchedAt === null ? -Infinity : Date.parse(b.watchedAt)))
+  for (const e of earlier) {
+    for (const [profile, rating] of Object.entries(e.ratings ?? {})) {
+      if (rating !== 'notWatched') carried[profile] = rating
+    }
+  }
+  return carried
+}
+
+/** The newest viewing of a film with a date, or null. */
+export function latestDatedWatch(history: WatchEntry[], tmdbId: number): (WatchEntry & { watchedAt: string }) | null {
+  let best: (WatchEntry & { watchedAt: string }) | null = null
+  for (const e of history) {
+    if (e.movie.tmdbId !== tmdbId || e.watchedAt === null) continue
+    if (!best || Date.parse(e.watchedAt) >= Date.parse(best.watchedAt)) best = e as WatchEntry & { watchedAt: string }
+  }
+  return best
+}
+
+/** True when the value is one of the four ratings (for untrusted input). */
+export function isRating(value: unknown): value is Rating {
+  return value === 'down' || value === 'up' || value === 'love' || value === 'notWatched'
+}

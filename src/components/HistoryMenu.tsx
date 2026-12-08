@@ -1,12 +1,15 @@
 import { Icon } from './icons'
 
 /**
- * A History row's ⋯ menu: Move to Seen before (when the caller handles it) and
+ * A History row's ⋯ menu: Change whose pick and Move to Seen before (each when
+ * the caller handles it) and
  * Delete this watch. Each row is 44px tall. Delete carries a trash glyph as well
  * as the danger colour, so "destructive" isn't carried by colour alone. The
  * clicks don't bubble to the row. Figma: HistoryMenu. .history-menu
  */
-export function HistoryMenu({ onMoveToSeenBefore, onDelete, isDeleting = false }: {
+export function HistoryMenu({ onChangePick, onMoveToSeenBefore, onDelete, isDeleting = false }: {
+  /** Omit to leave "Change whose pick" out (watches logged before picks were recorded). */
+  onChangePick?: () => void
   /** Omit to leave "Move to Seen before" out of the menu. */
   onMoveToSeenBefore?: () => void
   onDelete: () => void
@@ -15,6 +18,19 @@ export function HistoryMenu({ onMoveToSeenBefore, onDelete, isDeleting = false }
 }) {
   return (
     <div className="history-menu">
+      {onChangePick && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation()
+            onChangePick()
+          }}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+          </svg>
+          Change whose pick
+        </button>
+      )}
       {onMoveToSeenBefore && (
         <button
           onClick={(e) => {

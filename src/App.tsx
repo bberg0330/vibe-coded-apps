@@ -17,13 +17,16 @@ import { TabBar, type Tab } from './components/TabBar'
 import { OptionSheet } from './components/OptionSheet'
 import { MarkWatchedSheet } from './components/MarkWatchedSheet'
 import { WhatsNewSheet } from './components/WhatsNewSheet'
+import { RatingSheet } from './components/RatingSheet'
+import { pendingRatings, latestDatedWatch, ratingOf } from './data/ratings'
+import { getMovieRuntime } from './api/tmdb'
 import { latestRelease, getSeenRelease, markReleaseSeen } from './data/releaseNotes'
 import { AlertsPanel } from './components/AlertsPanel'
 import type { Alert } from './api/alerts'
 import { useAlerts } from './hooks/useAlerts'
 import { Button } from './components/Button'
 import { Toast } from './components/Toast'
-import { logWatch, undoLastWatch, getHistory, watchCount, deleteWatch, markSeenBefore, unmarkSeenBefore, getSeenBefore, restoreWatch, setSeenBeforeDate, moveToSeenBefore, type DatedWatch } from './data/history'
+import { logWatch, undoLastWatch, getHistory, watchCount, deleteWatch, markSeenBefore, unmarkSeenBefore, getSeenBefore, restoreWatch, setSeenBeforeDate, moveToSeenBefore, rateWatch, setPickedBy, dismissRatingPrompt, type DatedWatch } from './data/history'
 import { SeenBeforeScreen } from './screens/SeenBeforeScreen'
 import { getCachedScores } from './data/scores'
 import { RewindScreen } from './screens/RewindScreen'
@@ -33,14 +36,14 @@ import { getNowWatching, cancelWatching } from './data/watching'
 import {
   getWatchlist, getWatchlistEntry, isOnWatchlist, addToWatchlist, removeFromWatchlist, restoreToWatchlist,
 } from './data/watchlist'
-import { loadStore } from './data/store'
+import { loadStore, getStoreSnapshot } from './data/store'
 import { loadScores } from './data/scores'
 import { checkSession, onLocked, type SessionState } from './data/session'
 import { migrateFromLocalStorage } from './data/migrate'
 import { PROFILES, type ProfileId } from './data/profiles'
 import { getActiveProfileId, setActiveProfileId } from './data/activeProfile'
 import { hashFor, parseHash, rehydrate, RehydrationError } from './router'
-import type { Movie, WatchEntry, WatchingEntry, WatchlistEntry, Screen } from './types'
+import type { Movie, Rating, WatchEntry, WatchingEntry, WatchlistEntry, Screen } from './types'
 
 /** The tab a screen belongs to. Cast and Filmography are drill-downs reached from any tab, so none is highlighted. */
 function tabFor(screen: Screen): Tab | null {
@@ -48,6 +51,15 @@ function tabFor(screen: Screen): Tab | null {
   if (screen.kind === 'rewind' || screen.kind === 'rewindYear') return 'rewind'
   if (screen.kind === 'seenBefore' || screen.kind === 'logFilm') return 'history'
   return screen.kind === 'history' || screen.kind === 'watchlist' ? screen.kind : 'search'
+}
+
+/** How long a ✓ waits for the film's runtime before logging without it (the prompt then assumes two hours). */
+const RUNTIME_WAIT_MS = 1500
+
+/** The runtime, or null if TMDB fails or is slow: a ✓ never waits long for it. */
+async function runtimeOrNull(tmdbId: number): Promise<number | null> {
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), RUNTIME_WAIT_MS))
+  return Promise.race([getMovieRuntime(tmdbId).catch(() => null), timeout])
 }
 
 /** How long a tab tap waits for the browser's history.go to land before resetting the stack itself. */
@@ -189,8 +201,15 @@ export default function App() {
   const [markSheet, setMarkSheet] = useState<
     { movie: Movie; via: WatchEntry['discoveredVia']; forceLog: boolean; moveFrom?: string } | null
   >(null)
-  // Settings, the Mark as watched sheet and What's new are modals, not routes: Back closes them without moving through history.
-  const modalOpen = settingsOpen || markSheet !== null || whatsNewOpen
+  // Log a film: the optional rating chosen in the sheet before Tonight / Some time ago.
+  const [logRating, setLogRating] = useState<Rating | undefined>(undefined)
+  // The "How was movie night?" prompt: the watches it asks about, frozen at open. Asked at most once per app load.
+  const [ratingPrompt, setRatingPrompt] = useState<DatedWatch[] | null>(null)
+  const ratingPromptAsked = useRef(false)
+  // Rating / pick writes in flight, by `${tmdbId}:${watchedAt}`.
+  const { pending: pendingRate, start: startRate, finish: finishRate } = usePendingSet<string>()
+  // Settings, the Mark as watched sheet, What's new and the rating prompt are modals, not routes: Back closes them without moving through history.
+  const modalOpen = settingsOpen || markSheet !== null || whatsNewOpen || ratingPrompt !== null
   const { alerts, dropAlerts } = useAlerts(activeProfileId, () => setSaveError("Couldn't clear that alert — is the Movie Night server still running?"))
 
   // Films logged during THIS session. Undo is scoped to a misfired tap in
@@ -328,7 +347,7 @@ export default function App() {
         // on exactly the gesture this is meant to make seamless.
         pendingTab.current = null
         whatsNewFromSettings.current = false
-        flushSync(() => { setSettingsOpen(false); setMarkSheet(null); setWhatsNewOpen(false) })
+        flushSync(() => { setSettingsOpen(false); setMarkSheet(null); setWhatsNewOpen(false); closeRatingPrompt() })
         // Settings and the Mark as watched sheet are modals, not routes:
         // closing one must not actually move through history, so re-assert
         // the current entry to cancel the browser's own back navigation.
@@ -390,7 +409,7 @@ export default function App() {
   // reload never brings it back. A fresh household (nothing logged or saved yet)
   // has nothing to catch up on, so it is marked seen without showing.
   const homeReady = !booting && !bootError && activeProfileId !== null && current.kind === 'search'
-  const nothingOpen = !settingsOpen && !markSheet && !profileSheetOpen && !alertsOpen && !whatsNewOpen
+  const nothingOpen = !settingsOpen && !markSheet && !profileSheetOpen && !alertsOpen && !whatsNewOpen && !ratingPrompt
   useEffect(() => {
     if (!homeReady || !nothingOpen || !release || !activeProfileId) return
     if (getSeenRelease(activeProfileId) === release.id) return
@@ -398,6 +417,66 @@ export default function App() {
     const freshHousehold = getHistory().length === 0 && getSeenBefore().length === 0 && getWatchlist().length === 0
     if (!freshHousehold) setWhatsNewOpen(true)
   }, [homeReady, nothingOpen, activeProfileId, release])
+
+  // The rating prompt: once per app load, on Home, after What's new has had its turn.
+  useEffect(() => {
+    if (!homeReady || !nothingOpen || !activeProfileId || ratingPromptAsked.current) return
+    if (release && getSeenRelease(activeProfileId) !== release.id) return
+    ratingPromptAsked.current = true
+    const due = pendingRatings(getStoreSnapshot().history, activeProfileId, Date.now())
+    if (due.length > 0) setRatingPrompt(due)
+  }, [homeReady, nothingOpen, activeProfileId, release])
+
+  const watchKey = (w: { movie: { tmdbId: number }; watchedAt: string | null }) => `${w.movie.tmdbId}:${w.watchedAt}`
+
+  /** Saves this profile's rating of one viewing (null clears it). */
+  const rate = async (watch: Pick<WatchEntry, 'movie' | 'watchedAt'>, rating: Rating | null) => {
+    if (!activeProfileId || !startRate(watchKey(watch))) return
+    setSaveError(null)
+    try {
+      await rateWatch(watch.movie.tmdbId, watch.watchedAt, activeProfileId, rating)
+    } catch {
+      setSaveError("Couldn't save that rating — is the Movie Night server still running?")
+    } finally {
+      finishRate(watchKey(watch))
+      setHistoryVersion((v) => v + 1)
+    }
+  }
+
+  /** Closing the prompt any way: films still unrated are never asked about again, for this profile. */
+  function closeRatingPrompt() {
+    const open = ratingPrompt
+    setRatingPrompt(null)
+    if (!open || !activeProfileId) return
+    const history = getStoreSnapshot().history
+    const unrated = open.filter((w) => {
+      const now = history.find((e) => e.movie.tmdbId === w.movie.tmdbId && e.watchedAt === w.watchedAt)
+      return now !== undefined && ratingOf(now, activeProfileId) === undefined
+    })
+    void dismissRatingPrompt(activeProfileId, unrated.map((w) => ({ tmdbId: w.movie.tmdbId, watchedAt: w.watchedAt })))
+      // Not saved: the prompt may ask again on a later load, which is harmless.
+      .catch(() => {})
+      .finally(() => setHistoryVersion((v) => v + 1))
+  }
+
+  /** The prompt's rows, read fresh so a tap shows its rating and the other person's. */
+  const ratingPromptRows = (ratingPrompt ?? []).map((w) =>
+    (getStoreSnapshot().history.find((e) => e.movie.tmdbId === w.movie.tmdbId && e.watchedAt === w.watchedAt) as DatedWatch | undefined) ?? w)
+
+  /** Changes who picked a movie night (the Change sheet and History's ⋯ menu). */
+  const changePick = async (tmdbId: number, watchedAt: string, profileId: string) => {
+    const key = `${tmdbId}:${watchedAt}`
+    if (!startRate(key)) return
+    setSaveError(null)
+    try {
+      await setPickedBy(tmdbId, watchedAt, profileId)
+    } catch {
+      setSaveError("Couldn't change whose pick it was — is the Movie Night server still running?")
+    } finally {
+      finishRate(key)
+      setHistoryVersion((v) => v + 1)
+    }
+  }
 
   /**
    * `forceLog`: a ✓ on a watchlist row always means "we watched it" — never
@@ -407,10 +486,15 @@ export default function App() {
    * night (the sheet's "Some time ago"), with an Undo toast.
    * `announce`: after logging tonight, show "Logged … for tonight · Not tonight?"
    * (off when the person just picked Tonight in the sheet).
+   * `pick`: record the active profile as the picker (a ✓ tonight). Off on
+   * Log a film, whose films aren't picks. `rating`: Log a film's optional rating.
    */
   /** Returns true once the write is saved, false if it was dropped or failed. */
   const toggleWatched = async (
-    movie: Movie, via: WatchEntry['discoveredVia'], { forceLog = false, seenBefore = false, announce = true } = {},
+    movie: Movie, via: WatchEntry['discoveredVia'],
+    { forceLog = false, seenBefore = false, announce = true, pick = true, rating }: {
+      forceLog?: boolean; seenBefore?: boolean; announce?: boolean; pick?: boolean; rating?: Rating
+    } = {},
   ): Promise<boolean> => {
     // A second tap while this movie's save is still in flight is dropped
     // entirely, before it can read any state — this is what actually stops
@@ -433,7 +517,8 @@ export default function App() {
         await restoreRemovedOnWatch(movie.tmdbId)
       } else if (seenBefore) {
         // null: the film is already in history (two devices at once) — nothing was saved.
-        if (!(await markSeenBefore(movie))) {
+        const ratings = rating && activeProfileId ? { [activeProfileId]: rating } : undefined
+        if (!(await markSeenBefore(movie, ratings))) {
           revert()
           setSaveError("That film is already in your history.")
           setHistoryVersion((v) => v + 1)
@@ -445,12 +530,17 @@ export default function App() {
           action: () => { void undoSeenBeforeMark(movie.tmdbId) },
         })
       } else {
-        const logged = await logWatch(movie, via)
+        const picker = pick ? activeProfileId ?? undefined : undefined
+        const extra: Pick<WatchEntry, 'pickedBy' | 'runtimeMin' | 'ratings'> = picker
+          ? { pickedBy: picker, runtimeMin: await runtimeOrNull(movie.tmdbId) }
+          : {}
+        if (rating && activeProfileId) extra.ratings = { [activeProfileId]: rating }
+        const logged = await logWatch(movie, via, extra)
         if (listEntry) removedOnWatchRef.current.set(movie.tmdbId, listEntry)
         if (announce) {
           showUndo({
-            message: `Logged ${movie.title} for tonight`,
-            actionLabel: 'Not tonight?',
+            message: picker ? `Logged ${movie.title} for tonight · your pick` : `Logged ${movie.title} for tonight`,
+            actionLabel: picker ? 'Change' : 'Not tonight?',
             action: () => setMarkSheet({ movie, via, forceLog, moveFrom: logged.watchedAt ?? undefined }),
           })
         }
@@ -477,6 +567,7 @@ export default function App() {
     movie: Movie, via: WatchEntry['discoveredVia'], opts: { forceLog?: boolean } = {},
   ) => {
     if (current.kind === 'logFilm' && watchCount(movie.tmdbId) === 0 && !loggedThisSession.has(movie.tmdbId)) {
+      setLogRating(undefined)
       setMarkSheet({ movie, via, forceLog: opts.forceLog ?? false })
       return
     }
@@ -494,7 +585,9 @@ export default function App() {
       if (seenBefore) void moveWatchToSeenBefore(movie, moveFrom)
       return
     }
-    void toggleWatched(movie, via, { forceLog, seenBefore, announce: false })
+    // Log a film: not a pick, but it may carry the rating chosen in the sheet.
+    void toggleWatched(movie, via, { forceLog, seenBefore, announce: false, pick: false, rating: logRating })
+    setLogRating(undefined)
   }
 
   /**
@@ -779,15 +872,37 @@ export default function App() {
         />
       )}
 
-      {markSheet && (
+      {ratingPrompt && (
+        <RatingSheet
+          watches={ratingPromptRows}
+          me={activeProfileId}
+          profiles={PROFILES}
+          onRate={(w, r) => { void rate(w, r) }}
+          onClose={closeRatingPrompt}
+          isPending={(w) => pendingRate.has(watchKey(w))}
+        />
+      )}
+      {markSheet && (() => {
+        // Opened from Change (a logged movie night): Whose pick?, if this watch has one.
+        const night = markSheet.moveFrom
+          ? getStoreSnapshot().history.find((e) => e.movie.tmdbId === markSheet.movie.tmdbId && e.watchedAt === markSheet.moveFrom)
+          : undefined
+        return (
         <MarkWatchedSheet
           movie={markSheet.movie}
+          pick={night?.pickedBy !== undefined && markSheet.moveFrom ? {
+            profiles: PROFILES,
+            selected: night.pickedBy,
+            onSelect: (id) => { void changePick(markSheet.movie.tmdbId, markSheet.moveFrom!, id) },
+          } : undefined}
+          rating={markSheet.moveFrom ? undefined : { value: logRating, onChange: (r) => setLogRating(r ?? undefined) }}
           tonightTicked={Boolean(markSheet.moveFrom)}
           onTonight={() => chooseWhen(markSheet, false)}
           onEarlier={() => chooseWhen(markSheet, true)}
           onClose={() => setMarkSheet(null)}
         />
-      )}
+        )
+      })()}
 
       {alertsOpen && (
         <AlertsPanel
@@ -837,6 +952,16 @@ export default function App() {
           onToggleWatchlist={toggleWatchlist}
           onWatchlist={onWatchlistNow(current.movie.tmdbId)}
           watchlistPending={isWatchlistPending(current.movie.tmdbId)}
+          yourRating={(() => {
+            const watch = latestDatedWatch(getStoreSnapshot().history, current.movie.tmdbId)
+            return {
+              watch,
+              me: activeProfileId,
+              profiles: PROFILES,
+              onRate: (r: Rating | null) => { if (watch) void rate(watch, r) },
+              pending: watch ? pendingRate.has(watchKey(watch)) : false,
+            }
+          })()}
         />
       )}
       {current.kind === 'filmography' && (
@@ -868,6 +993,13 @@ export default function App() {
           onOpenSeenBefore={() => navigate({ kind: 'seenBefore' })}
           onAddFilm={() => navigate({ kind: 'logFilm' })}
           onMoveToSeenBefore={(entry, count) => { void moveWatchToSeenBefore(entry.movie, entry.watchedAt, count > 1) }}
+          rating={{
+            me: activeProfileId,
+            profiles: PROFILES,
+            onRate: (entry, r) => { void rate(entry, r) },
+            isPending: (entry) => pendingRate.has(watchKey(entry)),
+          }}
+          onChangePick={(entry) => setMarkSheet({ movie: asMovie(entry.movie), via: entry.discoveredVia, forceLog: false, moveFrom: entry.watchedAt })}
           optimisticallyCancelled={optimisticallyCancelled}
           cancellingKeys={pendingCancel}
         />
