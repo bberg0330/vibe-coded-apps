@@ -73,8 +73,9 @@ export function WatchlistScreen({
   const [sheet, setSheet] = useState<'sort' | 'genre' | 'review' | null>(null)
 
   const facts = useFilmFacts(entries)
+  const enabledServices = getEnabledServices()
   const shown = useMemo(
-    () => applyView(entries, view, facts, getEnabledServices()),
+    () => applyView(entries, view, facts, enabledServices),
     [entries, view, facts],
   )
   const genres = genreCounts(entries, facts)
@@ -128,6 +129,7 @@ export function WatchlistScreen({
           onMarkWatched={onMarkWatched}
           onRemove={onRemove}
           pending={isPending?.(entry.movie.tmdbId) ?? false}
+          streaming={facts.get(entry.movie.tmdbId)?.streaming?.filter((k) => enabledServices.includes(k))}
         />
       ))}
 

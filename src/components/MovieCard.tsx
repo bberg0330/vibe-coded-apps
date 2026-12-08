@@ -21,6 +21,8 @@ type Props = {
    * reads as broken.
    */
   noOpen?: boolean
+  /** True once a where-to-watch lookup has answered; with no services found, the card says so. */
+  availabilityChecked?: boolean
   /** True while a save for this film is in flight. Disables the button so a second tap can't race the first. */
   pending?: boolean
   /**
@@ -42,7 +44,7 @@ type Props = {
 export function MovieCard({
   movie, onOpen, onToggleWatched, watched, noOpen, pending = false,
   watchingLabel = null, recommendationTooltip = null,
-  onToggleWatchlist, onWatchlist = false, watchlistPending = false,
+  onToggleWatchlist, onWatchlist = false, watchlistPending = false, availabilityChecked = false,
 }: Props) {
   const poster = posterUrl(movie.posterPath)
   const badges = [
@@ -77,6 +79,7 @@ export function MovieCard({
         </div>
         <div className="badges">
           {badges.map((label) => <Badge label={label} key={label} />)}
+          {availabilityChecked && badges.length === 0 && <span className="badges-empty">No streaming or rental found</span>}
         </div>
       </div>
     </>

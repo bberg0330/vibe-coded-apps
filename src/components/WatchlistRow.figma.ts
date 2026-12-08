@@ -4,6 +4,13 @@
 
 import figma from 'figma'
 
+// "Show services" toggles the where-to-watch line; the services themselves come
+// from the Watchlist's provider lookup, so the snippet passes the caller's value.
+const streamingProp = figma.selectedInstance.getBoolean('Show services', {
+  true: '\n  streaming={streaming}',
+  false: '',
+})
+
 export default {
   id: 'WatchlistRow',
   imports: ["import { WatchlistRow } from './WatchlistRow'"],
@@ -13,7 +20,7 @@ export default {
   onOpenMovie={onOpenMovie}
   onMarkWatched={onMarkWatched}
   onRemove={onRemove}
-  pending={pending}
+  pending={pending}${streamingProp}
 />`,
   metadata: { nestable: true },
 }
