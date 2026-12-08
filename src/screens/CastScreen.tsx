@@ -48,6 +48,8 @@ export function CastScreen({
   const [expanded, setExpanded] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [displayMovie, setDisplayMovie] = useState(movie)
+  // Which film's where-to-watch lookup has answered, so an empty answer can say so.
+  const [checkedId, setCheckedId] = useState<number | null>(null)
 
   useScrollRestoration(castRouteKey(movie.tmdbId), status !== 'loading')
 
@@ -75,6 +77,7 @@ export function CastScreen({
     // arrives without this, so the screen looks it up itself.
     getWatchProviders(movie.tmdbId).then((availability) => {
       if (cancelled) return
+      setCheckedId(movie.tmdbId)
       const found = availability.streaming.length > 0 || availability.rent.length > 0
       if (found) setDisplayMovie((m) => ({ ...m, availability }))
     }).catch(() => {
@@ -114,6 +117,7 @@ export function CastScreen({
         watched={watchedCount > 0}
         pending={pending}
         noOpen
+        availabilityChecked={checkedId === movie.tmdbId}
         onToggleWatched={onToggleWatched}
         watchingLabel={watchingLabel}
         onToggleWatchlist={onToggleWatchlist}

@@ -11,7 +11,7 @@ import { WatchlistRow } from '../components/WatchlistRow'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
 import { WATCHLIST_ROUTE_KEY } from '../router'
 import type { Profile } from '../data/profiles'
-import type { WatchEntry, WatchlistEntry } from '../types'
+import type { ServiceKey, WatchEntry, WatchlistEntry } from '../types'
 import { ScoreLegend } from '../components/ScoreLegend'
 import { PruneCard } from '../components/PruneCard'
 import { ReviewSheet } from '../components/ReviewSheet'
@@ -59,6 +59,12 @@ function useFilmFacts(entries: WatchlistEntry[]): ReadonlyMap<number, FilmFacts>
   }, [ids])
 
   return facts
+}
+
+/** The film's streaming services that the household has switched on; undefined while unknown. */
+function onOurServices(facts: FilmFacts | undefined): ServiceKey[] | undefined {
+  const enabled = getEnabledServices()
+  return facts?.streaming?.filter((k) => enabled.includes(k))
 }
 
 /** The shared household backlog. Reachable from the top bar and "See all" under Up next. */
@@ -128,6 +134,7 @@ export function WatchlistScreen({
           onMarkWatched={onMarkWatched}
           onRemove={onRemove}
           pending={isPending?.(entry.movie.tmdbId) ?? false}
+          streaming={onOurServices(facts.get(entry.movie.tmdbId))}
         />
       ))}
 
