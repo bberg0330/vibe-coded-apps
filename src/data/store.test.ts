@@ -133,3 +133,26 @@ describe('getStoreSnapshot', () => {
     expect(getStoreSnapshot().history).toHaveLength(1)
   })
 })
+
+describe('applyRemoteOp with parallel ops', () => {
+  it('keeps the newer snapshot when an older response arrives last', async () => {
+    const newer = { ...emptyStore(), revision: 2, history: [entry('Rushmore'), entry('Heat')] }
+    const older = { ...emptyStore(), revision: 1, history: [entry('Rushmore')] }
+    stubJson(newer)
+    await applyRemoteOp({ type: 'logWatch', entry: entry('Heat') })
+    stubJson(older)
+    await applyRemoteOp({ type: 'logWatch', entry: entry('Rushmore') })
+
+    expect(getStoreSnapshot().revision).toBe(2)
+    expect(getStoreSnapshot().history).toHaveLength(2)
+  })
+
+  it('adopts every response when the server sends no revision (a store from before revisions)', async () => {
+    stubJson({ ...emptyStore(), history: [entry('Rushmore'), entry('Heat')] })
+    await applyRemoteOp({ type: 'logWatch', entry: entry('Heat') })
+    stubJson({ ...emptyStore(), history: [entry('Rushmore')] })
+    await applyRemoteOp({ type: 'logWatch', entry: entry('Rushmore') })
+
+    expect(getStoreSnapshot().history).toHaveLength(1)
+  })
+})

@@ -47,6 +47,7 @@ function makeBuilder(
   builder.limit = chain
   builder.eq = chain
   builder.single = chain
+  builder.maybeSingle = chain
   builder.update = (arg: Record<string, unknown>) => {
     onUpdate?.(arg)
     return builder

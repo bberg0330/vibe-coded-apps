@@ -22,6 +22,7 @@ let snapshot: Store = emptyStore()
 export function getStoreSnapshot(): Store {
   return {
     version: snapshot.version,
+    revision: snapshot.revision,
     history: [...snapshot.history],
     enabledServices: [...snapshot.enabledServices],
     // Tolerant default: a pre-migration row from before `now_watching` was
@@ -66,6 +67,16 @@ function isStoreShape(value: unknown): value is Store {
   )
 }
 
+/**
+ * Takes a server response as the new snapshot, unless it is older than the
+ * one held: ops sent in parallel can answer out of order, and an earlier
+ * answer must not roll back a later one.
+ */
+function adopt(body: Store): void {
+  if (body.revision !== undefined && snapshot.revision !== undefined && body.revision < snapshot.revision) return
+  snapshot = body
+}
+
 async function parseError(res: Response): Promise<never> {
   let message = `Store request failed (${res.status})`
   try {
@@ -88,7 +99,7 @@ export async function loadStore(): Promise<Store> {
 
   const body: unknown = await res.json()
   if (!isStoreShape(body)) throw new StoreUnavailableError('Store server returned an unexpected response')
-  snapshot = body
+  adopt(body)
   return getStoreSnapshot()
 }
 
@@ -117,6 +128,6 @@ export async function applyRemoteOp(op: StoreOp, { keepalive = false } = {}): Pr
 
   const body: unknown = await res.json()
   if (!isStoreShape(body)) throw new StoreUnavailableError('Store server returned an unexpected response')
-  snapshot = body
+  adopt(body)
   return getStoreSnapshot()
 }
