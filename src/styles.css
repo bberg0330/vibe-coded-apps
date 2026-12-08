@@ -840,8 +840,17 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .history-pick-link::after { inset: -12px 0; }
 .card.has-rate { flex-wrap: wrap; }
 /* Lines up with the card body: poster 54px + the card-main's 12px gap. */
-.history-rate-inline { flex: 0 0 calc(100% - 66px); margin: -4px 0 0 66px; }
-.history-rate-inline .rating-picker { margin: 4px 0 0 -66px; }
+.history-row { --body-inset: 66px; }
+.history-rate-inline { flex: 0 0 calc(100% - var(--body-inset)); margin: -4px 0 0 var(--body-inset); }
+.history-rate-inline .rating-picker { margin: 4px 0 0 calc(-1 * var(--body-inset)); }
+/* The line overlays its invisible slot inside the row, so the row stays 97pt (Figma 03 Screens · 16, 22).
+   Until it's measured it falls back to sitting below the row. */
+.card.has-overlay { position: relative; }
+/* left/right: the card's 8px padding; right also clears the 44px actions column and its 8px gap. */
+.card.has-overlay > .history-rate-inline[style] { position: absolute; left: 8px; right: 60px; margin: 0 0 0 var(--body-inset); width: auto; pointer-events: none; }
+/* Blank space beside the links still opens the film, like the rest of the row. */
+.card.has-overlay > .history-rate-inline[style] button { pointer-events: auto; }
+.history-line-slot { visibility: hidden; white-space: normal; }
 .mark-sheet .pick-options, .mark-sheet .rating-picker { flex-direction: row; gap: 8px; }
 
 /* Rate past films (Figma 03 Screens · 17). */
