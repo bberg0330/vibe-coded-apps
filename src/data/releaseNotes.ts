@@ -28,6 +28,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-08',
+    date: '2026-12-08',
+    title: 'Fresh reels this week',
+    subtitle: 'Four new tricks for movie night',
+    rows: [
+      { glyph: '★', title: 'Rate it after', body: 'Thumbs up, down or loved it, and we’ll remember whose pick it was.' },
+      { glyph: '↻', title: 'Whose turn?', body: 'We keep score of picks, so nobody hogs the remote.' },
+      { glyph: '🎲', title: 'Pick for us', body: 'Can’t decide? Set a runtime and we’ll choose from what’s on your services.' },
+      { icon: 'rewind', title: 'Your year', body: 'Rewind now recaps your year: films, hours, streaks and your favourites.' },
+    ],
+  },
+  {
     id: '2026-11-25',
     date: '2026-11-25',
     title: 'Now showing: what’s new',

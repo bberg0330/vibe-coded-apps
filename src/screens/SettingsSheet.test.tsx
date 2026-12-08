@@ -4,6 +4,7 @@ import { SettingsSheet } from './SettingsSheet'
 import { resetStoreForTests, getStoreSnapshot } from '../data/store'
 import { applyOp } from '../../vite-plugins/store-ops'
 import type { StoreOp } from '../types'
+import { formatReleaseDate, latestRelease } from '../data/releaseNotes'
 
 /** A fake server: applies the op to the current snapshot and echoes it back. */
 function stubStoreServer() {
@@ -27,7 +28,7 @@ describe('SettingsSheet - What\u2019s new row', () => {
     const onWhatsNew = vi.fn()
     const { unmount } = render(<SettingsSheet onClose={() => {}} onWhatsNew={onWhatsNew} />)
     const row = screen.getByRole('button', { name: /what.s new/i })
-    expect(row).toHaveTextContent('25 Nov')
+    expect(row).toHaveTextContent(formatReleaseDate(latestRelease()!.date))
     fireEvent.click(row)
     expect(onWhatsNew).toHaveBeenCalledTimes(1)
     unmount()
