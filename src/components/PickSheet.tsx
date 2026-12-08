@@ -4,7 +4,7 @@ import { Button } from './Button'
 import { Chip } from './Chip'
 import { SectionHeading } from './SectionHeading'
 import { useDialogFocus } from '../hooks/useDialogFocus'
-import { RUNTIME_FILTERS, fitsRuntime, formatRuntime, includesFilm, nextPick, runtimeFilter, type RuntimeFilter } from '../data/pickForUs'
+import { RUNTIME_FILTERS, fitsRuntime, formatRuntime, includesFilm, nextPick, type RuntimeFilter } from '../data/pickForUs'
 import type { WatchlistEntry } from '../types'
 
 const TITLE = 'Pick for us'
@@ -16,8 +16,13 @@ const TITLE = 'Pick for us'
  * before repeating. ✓ Watch tonight hands the film back to App to log.
  * Figma: 03 Screens · 19 (frames 2 and 3). .sheet.pick-sheet
  */
-export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, random = Math.random }: {
+export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, random = Math.random, checking = false, watchlistEmpty = false }: {
+  /** The films in the draw: on the household's services already. */
   films: WatchlistEntry[]
+  /** True while the where-to-watch lookups are still answering. */
+  checking?: boolean
+  /** True when the Watchlist itself is empty: the sheet closes. */
+  watchlistEmpty?: boolean
   /** "Brian’s Watchlist" or "the Watchlist". */
   sourceLabel: string
   savedBy: (profileId: string) => string
@@ -48,11 +53,10 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
   // removed elsewhere): draw another. An empty Watchlist closes the sheet.
   const fittingKey = fitting.map((e) => e.movie.tmdbId).join(',')
   useEffect(() => {
-    if (films.length === 0) onClose()
+    if (watchlistEmpty) onClose()
     else if (!film && fitting.length > 0) draw(fitting)
-  }, [fittingKey, films.length])
+  }, [fittingKey, watchlistEmpty])
 
-  const label = runtimeFilter(filter).label
   const count = films.length === 1 ? '1 film' : `${films.length} films`
 
   return (
@@ -63,13 +67,17 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
           <SectionHeading>{TITLE}</SectionHeading>
           <button className="link tap-target" onClick={onClose}>Close</button>
         </div>
-        <p className="pick-source">From {sourceLabel} · {count}</p>
+        <p className="pick-source">From {sourceLabel}{checking || films.length === 0 ? '' : ` · ${count}`}</p>
         <div className="pick-runtime" role="group" aria-label="Length">
           {RUNTIME_FILTERS.map((f) => (
             <Chip key={f.id} label={f.label} active={filter === f.id} onClick={() => setFilter(f.id)} />
           ))}
         </div>
-        {film ? (
+        {checking ? (
+          <div className="pick-empty" aria-live="polite"><p>Checking what’s streaming…</p></div>
+        ) : films.length === 0 ? (
+          <div className="pick-empty" aria-live="polite"><p>Nothing on {sourceLabel} is on your services right now.</p></div>
+        ) : film ? (
           <>
             <div className="pick-film" aria-live="polite">
               {film.movie.posterPath
@@ -92,7 +100,7 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
           </>
         ) : (
           <div className="pick-empty">
-            <p>Nothing {label.toLowerCase()} on {sourceLabel}.</p>
+            <p>Nothing on your services fits. Try a longer runtime.</p>
             <Button onClick={() => setFilter('any')}>Show any length</Button>
           </div>
         )}

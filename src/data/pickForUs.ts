@@ -1,5 +1,5 @@
 // Pure rules for Pick for us: which Watchlist films are in the draw, and which comes next.
-import type { WatchlistEntry } from '../types.js'
+import type { ServiceKey, WatchlistEntry } from '../types.js'
 
 export type RuntimeFilter = 'any' | 'under2h' | 'under90'
 
@@ -18,7 +18,17 @@ export function pickPool(watchlist: WatchlistEntry[], turn: string | null): { fi
   return theirs.length > 0 ? { films: theirs, owner: turn } : { films: watchlist, owner: null }
 }
 
-export function runtimeFilter(id: RuntimeFilter) {
+/**
+ * Films you can stream tonight: on at least one switched-on service. A film whose
+ * lookup failed (absent from `streaming`) is left out: if we can't confirm it, don't pick it.
+ */
+export function streamableOnly(
+  films: WatchlistEntry[], streaming: ReadonlyMap<number, ServiceKey[]>, enabled: ServiceKey[],
+): WatchlistEntry[] {
+  return films.filter((e) => streaming.get(e.movie.tmdbId)?.some((k) => enabled.includes(k)) ?? false)
+}
+
+function runtimeFilter(id: RuntimeFilter) {
   return RUNTIME_FILTERS.find((f) => f.id === id) ?? RUNTIME_FILTERS[0]
 }
 
