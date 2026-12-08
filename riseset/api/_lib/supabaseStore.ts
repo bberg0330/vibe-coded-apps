@@ -164,6 +164,11 @@ export function supabaseStore(db: SupabaseClient): RisesetStore {
       const { error } = await db.from('skin_checkins').insert({ user_id: userId, day, feeling })
       fail('add skin check-in', error)
     },
+    async deleteSkinCheckins(userId, day) {
+      const { data, error } = await db.from('skin_checkins').delete().eq('user_id', userId).eq('day', day).select('id')
+      fail('delete skin check-in', error)
+      return data?.length ?? 0
+    },
     async setStepCheck(userId, { day, routine, shelfItemId, done }) {
       const key = { user_id: userId, day, routine, shelf_item_id: shelfItemId }
       const { error } = done
@@ -171,10 +176,15 @@ export function supabaseStore(db: SupabaseClient): RisesetStore {
         : await db.from('step_checks').delete().match(key)
       fail('set step check', error)
     },
-    async stepChecksOn(userId, day) {
-      const { data, error } = await db.from('step_checks').select('routine, shelf_item_id').eq('user_id', userId).eq('day', day)
+    async stepChecksBetween(userId, from, to) {
+      const { data, error } = await db
+        .from('step_checks')
+        .select('day, routine, shelf_item_id')
+        .eq('user_id', userId)
+        .gte('day', from)
+        .lte('day', to)
       fail('read step checks', error)
-      return (data ?? []).map((r) => ({ routine: r.routine as 'morning' | 'night', shelfItemId: r.shelf_item_id as string }))
+      return (data ?? []).map((r) => ({ day: r.day as string, routine: r.routine as 'morning' | 'night', shelfItemId: r.shelf_item_id as string }))
     },
     async addFeedback(userId, kind, body, wouldMiss) {
       const { error } = await db.from('feedback').insert({ user_id: userId, kind, body, would_miss: wouldMiss })

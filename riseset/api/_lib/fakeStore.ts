@@ -51,16 +51,21 @@ export function fakeStore(products: Product[] = []) {
     async addSkinCheckin(userId, day, feeling) {
       skin.push({ userId, day, feeling })
     },
+    async deleteSkinCheckins(userId, day) {
+      const before = skin.length
+      for (let i = skin.length - 1; i >= 0; i--) if (skin[i].userId === userId && skin[i].day === day) skin.splice(i, 1)
+      return before - skin.length
+    },
     async setStepCheck(userId, { day, routine, shelfItemId, done }) {
       const key = [userId, day, routine, shelfItemId].join('|')
       if (done) checks.add(key)
       else checks.delete(key)
     },
-    async stepChecksOn(userId, day) {
+    async stepChecksBetween(userId, from, to) {
       return [...checks]
         .map((k) => k.split('|'))
-        .filter(([u, d]) => u === userId && d === day)
-        .map(([, , routine, shelfItemId]) => ({ routine: routine as 'morning' | 'night', shelfItemId }))
+        .filter(([u, d]) => u === userId && d >= from && d <= to)
+        .map(([, day, routine, shelfItemId]) => ({ day, routine: routine as 'morning' | 'night', shelfItemId }))
     },
     async addFeedback(userId, kind, body, wouldMiss) {
       if (kind !== 'note' && feedback.some((f) => f.userId === userId && f.kind === kind)) return 'duplicate'

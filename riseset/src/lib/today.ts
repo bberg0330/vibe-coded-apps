@@ -1,9 +1,12 @@
+import { isIrritated } from './feeling'
+import { IRRITATION_PAUSE_NIGHTS } from '../engine/week'
 import type { ActiveClass, ShelfItem, Step } from '../engine/week'
 import { routineAt, type Reminders, type Routine } from './mode'
+import { addDays, DAY_NAMES, parseDay, weekdayName } from './days'
 import { ACTIVE_LABEL } from './shelf'
 
-/** One night as `GET /api/week` returns it. */
-export type WeekNight = { date: string; kind: 'active' | 'recovery'; active: ShelfItem | null; steps: ShelfItem[]; reason: string }
+/** One night as `GET /api/week` returns it; `activeDone` says its active was ticked. */
+export type WeekNight = { date: string; kind: 'active' | 'recovery'; active: ShelfItem | null; steps: ShelfItem[]; reason: string; activeDone: boolean }
 export type Check = { routine: Routine; shelfItemId: string }
 export type Feeling = 'tight' | 'red' | 'breakout' | 'fine'
 
@@ -14,12 +17,17 @@ export type Week = {
   reminders: Reminders
   morning: ShelfItem[]
   nights: WeekNight[]
+  /** The seven nights from today (they may run into next week). */
+  ahead: WeekNight[]
   notes: string[]
   checked: Check[]
   checkedYesterday: Check[]
   /** Last night in full (it may sit in the previous week), plus whether its active was ticked. */
-  lastNight: WeekNight & { activeName: string | null; activeDone: boolean }
+  lastNight: WeekNight & { activeName: string | null }
   checkinToday: Feeling | null
+  /** A skin check-in has made nights recovery through `through`; `canUndo` while that check-in is today's. */
+  recovery: { through: string; canUndo: boolean } | null
+  shelfHasNightActives: boolean
 }
 
 /** A routine for one day: its steps, which are ticked, and the Why card text. */
@@ -33,19 +41,8 @@ export type RoutineView = {
   why: { title: string; body: string } | null
 }
 
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const STEP_WORD: Record<Step, string> = { cleanse: 'Cleanse', treat: 'Treat', moisturise: 'Moisturise', protect: 'Protect', other: 'Treat' }
 
-/** A YYYY-MM-DD day as a local Date. */
-export const parseDay = (day: string) => {
-  const [y, m, d] = day.split('-').map(Number)
-  return new Date(y, m - 1, d)
-}
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const addDays = (day: string, n: number) => {
-  const d = parseDay(day)
-  return iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n))
-}
 const indexIn = (week: Week, day: string) => Math.round((parseDay(day).getTime() - parseDay(week.weekStart).getTime()) / 86_400_000)
 
 /** "WEDNESDAY 15 · MORNING" */
@@ -54,12 +51,12 @@ export const dateLabel = (day: string, routine: Routine) => {
   return `${DAY_NAMES[d.getDay()]} ${d.getDate()} · ${routine === 'morning' ? 'Morning' : 'Night'}`.toUpperCase()
 }
 
-/** "STEP 2 · TREAT" */
 /** "this morning" / "tonight" */
 export const routineWhen = (routine: Routine) => (routine === 'morning' ? 'this morning' : 'tonight')
 /** "Morning" / "Night" */
 export const routineName = (routine: Routine) => (routine === 'morning' ? 'Morning' : 'Night')
 
+/** "STEP 2 · TREAT" */
 export const stepLabel = (index: number, step: Step) => `Step ${index + 1} · ${STEP_WORD[step]}`.toUpperCase()
 
 /** "3 steps · about 3 minutes": a minute a step, plus one for a leave-on active. */
@@ -109,8 +106,8 @@ export const missedLastNight = (week: Week) => week.lastNight.kind === 'active' 
 
 /** "Thanks. Recovery nights through Friday." The engine keeps today and the next two nights as recovery. */
 export function checkinThanks(feeling: Feeling, today: string) {
-  if (feeling !== 'tight' && feeling !== 'red') return 'Thanks.'
-  return `Thanks. Recovery nights through ${DAY_NAMES[parseDay(addDays(today, 2)).getDay()]}.`
+  if (!isIrritated(feeling)) return 'Thanks.'
+  return `Thanks. Recovery nights through ${weekdayName(addDays(today, IRRITATION_PAUSE_NIGHTS - 1))}.`
 }
 
 /** The Why sheet for one step: what it does, why it's in this routine, how to apply, and any caution. */

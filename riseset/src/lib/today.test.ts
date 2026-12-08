@@ -12,13 +12,16 @@ const week = (over: Partial<Week> = {}): Week => ({
   reminders: { morning: 450, evening: 1290 },
   morning: [cleanser, cream, item('spf', 'protect')],
   nights: days.map((d, i) => (i === 1 || i === 4
-    ? { date: `2026-12-${d}`, kind: 'active' as const, active: retinal, steps: [cleanser, retinal, cream], reason: 'Retinoid night.' }
-    : { date: `2026-12-${d}`, kind: 'recovery' as const, active: null, steps: [cleanser, cream], reason: 'Recovery night.' })),
+    ? { date: `2026-12-${d}`, kind: 'active' as const, active: retinal, steps: [cleanser, retinal, cream], reason: 'Retinoid night.', activeDone: false }
+    : { date: `2026-12-${d}`, kind: 'recovery' as const, active: null, steps: [cleanser, cream], reason: 'Recovery night.', activeDone: false })),
   notes: [],
   checked: [],
   checkedYesterday: [],
   lastNight: { date: '2026-12-08', kind: 'active', active: null, steps: [], reason: '', activeName: 'retinal', activeDone: false },
   checkinToday: null,
+  ahead: [],
+  recovery: null,
+  shelfHasNightActives: true,
   ...over,
 })
 

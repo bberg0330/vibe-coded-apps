@@ -390,3 +390,45 @@ button.list-row { cursor: pointer; }
   .sheet { animation: sheet-fade var(--duration-reduced) ease-out; }
 }
 @keyframes sheet-fade { from { opacity: 0; } }
+
+/* Week (Figma "Week — This week" and states) */
+.screen.week, .screen.plan-updated { gap: var(--space-16); padding-top: calc(env(safe-area-inset-top, 0px) + 12px); }
+.week__header { display: flex; flex-direction: column; gap: var(--space-4); }
+.week__header > * { margin: 0; }
+.week__legend { display: flex; gap: var(--space-16); margin: 0; }
+.week__key { display: inline-flex; align-items: center; gap: 6px; }
+.week__key::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--recover); }
+.week__key--active::before { background: var(--active); }
+.nights { list-style: none; margin: 0; padding: 0; border-radius: 16px; overflow: hidden; background: var(--bg-surface); }
+.night-row { border-bottom: 0.5px solid var(--separator); }
+.night-row:last-child { border-bottom: 0; }
+.night-row__button { width: 100%; min-height: 64px; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-12); padding: 12px var(--space-16); border: 0; background: var(--bg-surface); color: var(--label-primary); text-align: left; cursor: pointer; }
+.night-row--tonight .night-row__button { background: var(--accent-soft); border-radius: var(--radius-md); }
+.night-row__bar { flex: none; width: 4px; height: 36px; border-radius: 2px; background: var(--active); }
+.night-row--recovery .night-row__bar { background: var(--recover); }
+.night-row--past .night-row__bar { opacity: 0.7; }
+.night-row__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.night-row__title { font: var(--text-headline); letter-spacing: -0.43px; }
+.night-row--past .night-row__title { color: var(--label-secondary); }
+.night-row__products { font: var(--text-footnote); color: var(--label-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.night-row__used { flex: none; font: var(--text-headline); color: var(--accent); }
+.night-row__chevron { flex: none; font: var(--text-title-2); color: var(--label-secondary); }
+.adjust-card { display: flex; align-items: center; gap: var(--space-12); padding: 12px var(--space-8) 12px var(--space-16); border-radius: 16px; background: var(--warn-soft); color: var(--warn); }
+.adjust-card__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.adjust-card__text > * { margin: 0; }
+.adjust-card__text .footnote { color: var(--label-primary); }
+.adjust-card__action { flex: none; min-width: 72px; height: 44px; padding: 0 var(--space-8); border: 0; background: none; color: inherit; font: var(--text-headline); cursor: pointer; }
+.adjust-card--calm { background: var(--accent-soft); color: var(--label-primary); }
+.adjust-card--calm .adjust-card__text .footnote { color: var(--label-secondary); }
+.adjust-card--calm .adjust-card__action { color: var(--accent); }
+.plan-note { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); padding: 12px var(--space-16); border-radius: var(--radius-md); background: var(--bg-sunken); }
+.plan-note > p { margin: 0; }
+.plan-note__link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); font: 600 15px/20px var(--font-ui); cursor: pointer; }
+.routine-step--read-only { display: flex; align-items: center; min-height: 64px; padding: 0; }
+.routine-step--read-only .caption:not(.active-text) { color: var(--label-secondary); }
+.changes { list-style: none; margin: 0; padding: 0; }
+.changes__row { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; border-bottom: 0.5px solid var(--separator); }
+.derm-note { margin: 0; padding: 14px; border-radius: var(--radius-md); background: var(--bg-sunken); color: var(--label-secondary); }
+.screen.plan-updated { position: fixed; inset: 0; z-index: 20; overflow-y: auto; background: var(--bg-base); padding-bottom: var(--space-24); }
+.plan-updated__footer { margin-top: auto; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-8); }
+.night-row__button:focus-visible, .adjust-card__action:focus-visible, .plan-note__link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

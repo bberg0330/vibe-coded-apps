@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ShelfItem } from '../engine/week'
 import { Button } from '../components/Button'
 import { RoutineStep } from '../components/RoutineStep'
+import { Sheet } from '../components/Sheet'
 import { WhyCard } from '../components/WhyCard'
 import { api } from '../lib/api'
 import type { Routine } from '../lib/mode'
@@ -224,25 +225,11 @@ function otherSummary(other: RoutineView, fromCurrent: boolean) {
   return allDone(other) ? `Morning routine done · ${other.steps.length} of ${other.steps.length}` : `This morning: ${other.steps.length} steps`
 }
 
-/** The Why sheet (Figma "Today — Why sheet"): a modal bottom sheet; Esc or Done closes it and focus returns. */
+/** The Why sheet (Figma "Today — Why sheet"): Esc or Done closes it and focus returns. */
 function WhySheet({ item, routine, stepIndex, onClose }: { item: ShelfItem; routine: Routine; stepIndex: number; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const d = ref.current
-    if (!d) return
-    // Native modal: traps focus and closes on Esc. Focus goes back to the "Why" button afterwards.
-    const opener = document.activeElement as HTMLElement | null
-    if (typeof d.showModal === 'function') d.showModal()
-    else d.setAttribute('open', '')
-    return () => {
-      if (d.open && typeof d.close === 'function') d.close()
-      opener?.focus()
-    }
-  }, [])
   const text = stepWhy(item, routine)
   return (
-    <dialog ref={ref} className="sheet" aria-labelledby="why-title" onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose() }}>
-      <div className="sheet__grabber" aria-hidden="true" />
+    <Sheet labelledBy="why-title" onClose={onClose}>
       <p className={`caption${item.activeClass ? ' active-text' : ' secondary'}`}>{stepLabel(stepIndex, item.step)}</p>
       <h2 id="why-title" className="title-2">{item.name}</h2>
       <section><h3 className="headline">What it does</h3><p className="callout secondary">{text.what}</p></section>
@@ -250,6 +237,6 @@ function WhySheet({ item, routine, stepIndex, onClose }: { item: ShelfItem; rout
       <section><h3 className="headline">How to apply</h3><p className="callout secondary">{text.how}</p></section>
       {text.caution && <p className="sheet__caution footnote">{text.caution}</p>}
       <Button variant="secondary" onClick={onClose} autoFocus>Done</Button>
-    </dialog>
+    </Sheet>
   )
 }

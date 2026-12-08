@@ -1,4 +1,4 @@
-import { addFeedback, addSkinCheckin, addToShelf, getMe, getWeek, putProfile, searchProducts, setCheck, todayIn, updateShelf } from './handlers'
+import { addFeedback, addSkinCheckin, addToShelf, deleteSkinCheckin, getMe, getWeek, putProfile, searchProducts, setCheck, todayIn, updateShelf } from './handlers'
 import { fakeStore } from './fakeStore'
 import { bearerToken } from './http'
 import type { Product } from './store'
@@ -162,6 +162,64 @@ describe('week: last night and today’s check-in', () => {
     const body = (await getWeek(store, ME, NOW)).body as Week
     expect(body.checkinToday).toBe('fine')
     expect(body.reminders).toEqual({ morning: 450, evening: 1290 })
+  })
+})
+
+describe('week: used nights, the next seven nights and recovery', () => {
+  type Night = { date: string; kind: string; active: { id: string } | null; activeDone: boolean }
+  type Week = { nights: Night[]; ahead: Night[]; recovery: { through: string; canUndo: boolean } | null }
+  const week = async (store: Awaited<ReturnType<typeof setUp>>['store'], at = NOW) => (await getWeek(store, ME, at)).body as Week
+
+  it('marks a night whose active was ticked', async () => {
+    const { store } = await setUp()
+    const tue = (await week(store)).nights[1]
+    expect(tue.activeDone).toBe(false)
+    await setCheck(store, ME, { day: tue.date, routine: 'night', shelfItemId: tue.active!.id, done: true }, NOW)
+    expect((await week(store)).nights[1].activeDone).toBe(true)
+  })
+
+  it('returns the seven nights from today, into next week', async () => {
+    const { store } = await setUp()
+    const ahead = (await week(store)).ahead
+    expect(ahead.map((n) => n.date)).toEqual(['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15'])
+  })
+
+  it('reports recovery after an irritated check-in, undoable the same day only', async () => {
+    const { store } = await setUp()
+    expect((await week(store)).recovery).toBeNull()
+    await addSkinCheckin(store, ME, { feeling: 'red' }, NOW)
+    expect((await week(store)).recovery).toEqual({ through: '2026-12-11', canUndo: true })
+    const thu = new Date('2026-12-10T15:00:00Z')
+    expect((await week(store, thu)).recovery).toEqual({ through: '2026-12-11', canUndo: false })
+    expect((await week(store, new Date('2026-12-12T15:00:00Z'))).recovery).toBeNull()
+  })
+
+  it('a later answer the same day keeps the irritated one undoable', async () => {
+    const { store } = await setUp()
+    await addSkinCheckin(store, ME, { feeling: 'fine' }, NOW)
+    await addSkinCheckin(store, ME, { feeling: 'red' }, NOW)
+    const w = (await getWeek(store, ME, NOW)).body as { checkinToday: string; recovery: unknown; shelfHasNightActives: boolean }
+    expect(w.checkinToday).toBe('red')
+    expect(w.recovery).toEqual({ through: '2026-12-11', canUndo: true })
+    expect(w.shelfHasNightActives).toBe(true)
+  })
+
+  it('a calm check-in starts no recovery', async () => {
+    const { store } = await setUp()
+    await addSkinCheckin(store, ME, { feeling: 'fine' }, NOW)
+    expect((await week(store)).recovery).toBeNull()
+  })
+
+  it('undo removes today’s check-in and the week goes back to plan', async () => {
+    const { store } = await setUp()
+    const before = await week(store)
+    await addSkinCheckin(store, ME, { feeling: 'tight' }, NOW)
+    expect((await week(store)).nights.slice(2, 5).map((n) => n.kind)).toEqual(['recovery', 'recovery', 'recovery'])
+    expect((await deleteSkinCheckin(store, ME, NOW)).status).toBe(200)
+    const after = await week(store)
+    expect(after.recovery).toBeNull()
+    expect(after.nights.map((n) => n.kind)).toEqual(before.nights.map((n) => n.kind))
+    expect((await deleteSkinCheckin(store, ME, NOW)).status).toBe(404)
   })
 })
 
