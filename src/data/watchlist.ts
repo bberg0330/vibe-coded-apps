@@ -44,6 +44,11 @@ export async function restoreToWatchlist(entry: WatchlistEntry): Promise<void> {
   await applyRemoteOp({ type: 'addToWatchlist', entry })
 }
 
+/** Saves a Watchlist film's runtime, looked up after it was added. */
+export async function setWatchlistRuntime(tmdbId: number, runtimeMin: number | null): Promise<void> {
+  await applyRemoteOp({ type: 'setWatchlistRuntime', tmdbId, runtimeMin })
+}
+
 export async function removeFromWatchlist(tmdbId: number): Promise<void> {
   await applyRemoteOp({ type: 'removeFromWatchlist', tmdbId })
 }
