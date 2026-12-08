@@ -74,9 +74,9 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
           ))}
         </div>
         {checking ? (
-          <div className="pick-empty"><p>Checking what’s streaming…</p></div>
+          <div className="pick-empty" aria-live="polite"><p>Checking what’s streaming…</p></div>
         ) : films.length === 0 ? (
-          <div className="pick-empty"><p>Nothing on {sourceLabel} is on your services right now.</p></div>
+          <div className="pick-empty" aria-live="polite"><p>Nothing on {sourceLabel} is on your services right now.</p></div>
         ) : film ? (
           <>
             <div className="pick-film" aria-live="polite">
