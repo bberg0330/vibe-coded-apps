@@ -28,7 +28,7 @@ import type { Alert } from './api/alerts'
 import { useAlerts } from './hooks/useAlerts'
 import { Button } from './components/Button'
 import { Toast } from './components/Toast'
-import { logWatch, undoLastWatch, getHistory, watchCount, deleteWatch, markSeenBefore, unmarkSeenBefore, getSeenBefore, restoreWatch, setSeenBeforeDate, moveToSeenBefore, rateWatch, setPickedBy, setRuntime, dismissRatingPrompt, type DatedWatch } from './data/history'
+import { freshWatch, logWatch, undoLastWatch, getHistory, watchCount, deleteWatch, markSeenBefore, unmarkSeenBefore, getSeenBefore, restoreWatch, setSeenBeforeDate, moveToSeenBefore, rateWatch, setPickedBy, setRuntime, dismissRatingPrompt, type DatedWatch } from './data/history'
 import { SeenBeforeScreen } from './screens/SeenBeforeScreen'
 import { getCachedScores } from './data/scores'
 import { RewindScreen } from './screens/RewindScreen'
@@ -435,23 +435,29 @@ export default function App() {
   useEffect(() => {
     if (!homeReady || !nothingOpen || !activeProfileId || !ratingPromptAsked.current || otherPromptShown.current) return
     if (ratePastPrompted(activeProfileId)) return
-    const count = pastToRate(getStoreSnapshot().history, activeProfileId, Date.now()).length
+    const count = unratedFilms().length
     if (count < RATE_PAST_PROMPT_MIN) return
     markRatePastPrompted(activeProfileId)
     otherPromptShown.current = true
     setRatePastPrompt(count)
   }, [homeReady, nothingOpen, activeProfileId])
 
-  /** Opens the sweep with the films unrated right now. */
-  const openRatePast = () => {
-    if (!activeProfileId) return
-    setRatePastFilms(pastToRate(getStoreSnapshot().history, activeProfileId, Date.now()))
-    navigate({ kind: 'ratePast' })
-  }
+  const unratedFilms = () => (activeProfileId ? pastToRate(getStoreSnapshot().history, activeProfileId, Date.now()) : [])
+
+  // The sweep's list is frozen on arrival (from a link, a cold load or Back/Forward) and dropped on leaving,
+  // so answers never reshuffle it and a later visit starts from what is unrated then.
+  const onRatePast = current.kind === 'ratePast'
+  useEffect(() => {
+    if (!onRatePast) { setRatePastFilms(null); return }
+    if (!booting && activeProfileId) setRatePastFilms((films) => films ?? unratedFilms())
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- unratedFilms reads the store snapshot, not state
+  }, [onRatePast, booting, activeProfileId])
+
+  const openRatePast = () => navigate({ kind: 'ratePast' })
 
   /** Skip in the sweep: this film is never asked about again, for this profile. */
   const skipPast = (watch: WatchEntry) => {
-    if (!activeProfileId) return
+    if (!activeProfileId || (watch.ratingPromptDone ?? []).includes(activeProfileId)) return
     void dismissRatingPrompt(activeProfileId, [{ tmdbId: watch.movie.tmdbId, watchedAt: watch.watchedAt }])
       .catch(() => setSaveError("Couldn't save that — is the Movie Night server still running?"))
       .finally(() => setHistoryVersion((v) => v + 1))
@@ -1044,29 +1050,24 @@ export default function App() {
             onRate: (entry, r) => { void rate(entry, r) },
             isPending: (entry) => pendingRate.has(watchKey(entry)),
           }}
-          ratePastCount={activeProfileId ? pastToRate(getStoreSnapshot().history, activeProfileId, Date.now()).length : 0}
+          ratePastCount={unratedFilms().length}
           onRatePast={openRatePast}
           onChangePick={(entry) => setMarkSheet({ movie: asMovie(entry.movie), via: entry.discoveredVia, forceLog: false, moveFrom: entry.watchedAt, pickOnly: true })}
           optimisticallyCancelled={optimisticallyCancelled}
           cancellingKeys={pendingCancel}
         />
       )}
-      {current.kind === 'ratePast' && activeProfileId && (() => {
-        // A cold load of #/history/rate has no frozen list yet: take today's.
-        const films = ratePastFilms ?? pastToRate(getStoreSnapshot().history, activeProfileId, Date.now())
-        const history = getStoreSnapshot().history
-        return (
-          <RatePastScreen
-            films={films.map((w) => history.find((e) => e.movie.tmdbId === w.movie.tmdbId && e.watchedAt === w.watchedAt) ?? w)}
-            me={activeProfileId}
-            profiles={PROFILES}
-            onRate={(w, r) => { void rate(w, r) }}
-            onSkip={skipPast}
-            onDone={() => { if (entries[pointer - 1]?.kind === 'history') goBack(); else selectTab('history') }}
-            isPending={(w) => pendingRate.has(watchKey(w))}
-          />
-        )
-      })()}
+      {current.kind === 'ratePast' && activeProfileId && ratePastFilms && (
+        <RatePastScreen
+          films={ratePastFilms.map((w) => freshWatch(getStoreSnapshot().history, w))}
+          me={activeProfileId}
+          profiles={PROFILES}
+          onRate={(w, r) => { void rate(w, r) }}
+          onSkip={skipPast}
+          onDone={() => { if (entries[pointer - 1]?.kind === 'history') goBack(); else selectTab('history') }}
+          isPending={(w) => pendingRate.has(watchKey(w))}
+        />
+      )}
       {current.kind === 'watchlist' && (
         <WatchlistScreen
           entries={visibleWatchlist}

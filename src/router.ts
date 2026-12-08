@@ -20,7 +20,6 @@ export const SEARCH_ROUTE_KEY = 'search'
 export const HISTORY_ROUTE_KEY = 'history'
 export const WATCHLIST_ROUTE_KEY = 'watchlist'
 export const LOG_ROUTE_KEY = 'history/log'
-export const RATE_PAST_ROUTE_KEY = 'history/rate'
 
 export function castRouteKey(movieId: number): string {
   return `movie/${movieId}`

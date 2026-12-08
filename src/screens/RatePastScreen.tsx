@@ -36,7 +36,7 @@ export function RatePastScreen({
         <span className="rate-past-done-glyph" aria-hidden="true">🎬</span>
         <h1>All caught up</h1>
         <p className="rate-past-meta">
-          {rated.size === 0 ? 'Nothing left to rate' : `You rated ${rated.size} ${rated.size === 1 ? 'film' : 'films'}`}
+          {total === 0 ? 'Nothing left to rate' : `You rated ${rated.size} ${rated.size === 1 ? 'film' : 'films'}`}
         </p>
         <Button className="rate-past-done-button" onClick={onDone}>Done</Button>
       </div>

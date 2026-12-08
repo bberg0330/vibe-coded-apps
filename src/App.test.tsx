@@ -1366,6 +1366,17 @@ describe('App - rate past films', () => {
     expect(screen.queryByRole('dialog', { name: 'Rate past films' })).not.toBeInTheDocument()
   })
 
+  it('a cold load of the sweep keeps its list as you rate (no film skipped)', async () => {
+    seed(old(3))
+    window.location.hash = '#/history/rate'
+    setActiveProfileId(laura.id)
+    render(<App />)
+    expect(await screen.findByText('1 of 3')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: 'Liked it' }))
+    expect(await screen.findByText('2 of 3')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Old 1' })).toBeInTheDocument()
+  })
+
   it('History links to the sweep while any film is unrated', async () => {
     seed(old(2))
     window.location.hash = '#/history'

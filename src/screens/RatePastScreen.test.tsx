@@ -75,6 +75,22 @@ describe('RatePastScreen', () => {
     expect(onDone).toHaveBeenCalled()
   })
 
+  it('tapping your answer again on Previous clears it and stays put', () => {
+    const onRate = vi.fn()
+    render(<Harness films={films} onRate={onRate} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Liked it' }))
+    fireEvent.click(screen.getByRole('button', { name: '← Previous' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Liked it' }))
+    expect(onRate).toHaveBeenLastCalledWith(expect.anything(), null)
+    expect(screen.getByRole('heading', { name: 'Heat' })).toBeTruthy()
+  })
+
+  it('a sweep of only skips still says how many you rated', () => {
+    render(<Harness films={films.slice(0, 1)} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    expect(screen.getByText('You rated 0 films')).toBeTruthy()
+  })
+
   it('shows All caught up straight away when there is nothing to rate', () => {
     render(<Harness films={[]} />)
     expect(screen.getByText('Nothing left to rate')).toBeTruthy()

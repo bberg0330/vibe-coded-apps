@@ -857,6 +857,7 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .rate-past .rating-picker .rating-option { min-height: 64px; }
 .rate-past-nav { display: flex; justify-content: space-between; }
 .rate-past-nav button:last-child { text-align: right; }
+.rate-past-nav button { min-width: 64px; }
 .rate-past-nav button:disabled { opacity: .4; }
 .rate-past-done { align-items: center; justify-content: center; text-align: center; gap: 8px; }
 .rate-past-done h1 { margin: 0; }
@@ -868,4 +869,3 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .rate-past-prompt-intro { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
 .rate-past-prompt-start { width: 100%; }
 .rate-past-prompt-later { align-self: stretch; text-align: center; color: var(--muted); }
-.rate-past-nav button { min-width: 64px; }
