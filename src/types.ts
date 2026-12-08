@@ -198,3 +198,6 @@ export type Screen =
   | { kind: 'seenBefore' }
   | { kind: 'logFilm' }
   | { kind: 'ratePast' }
+
+/** Each sampled cast member's films, by actor tmdbId (as a string key), from /api/recommendations. */
+export type ActorFilms = Record<string, number[]>
