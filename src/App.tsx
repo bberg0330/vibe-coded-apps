@@ -518,24 +518,29 @@ export default function App() {
   const ratingPromptRows = (ratingPrompt ?? []).map((w) =>
     (getStoreSnapshot().history.find((e) => e.movie.tmdbId === w.movie.tmdbId && e.watchedAt === w.watchedAt) as DatedWatch | undefined) ?? w)
 
-  /** Changes who picked a movie night (the Change sheet and History's ⋯ menu). */
-  /** Saves the pick, then "Now Brian’s pick · Undo" (Undo puts back the old pick, or none). */
-  const changePick = async (tmdbId: number, watchedAt: string, profileId: string) => {
+  const pickOf = (tmdbId: number, watchedAt: string) =>
+    getStoreSnapshot().history.find((e) => e.movie.tmdbId === tmdbId && e.watchedAt === watchedAt)?.pickedBy
+
+  /**
+   * Changes who picked a movie night (the Change sheet, History's pick link and
+   * ⋯ menu), then "Now Brian’s pick · Undo". Undo puts back the old pick, or
+   * none, through the same in-flight guard as the change.
+   */
+  const changePick = async (tmdbId: number, watchedAt: string, profileId: string | null, announce = true) => {
     const key = `${tmdbId}:${watchedAt}`
-    const before = getStoreSnapshot().history.find((e) => e.movie.tmdbId === tmdbId && e.watchedAt === watchedAt)?.pickedBy
-    if (before === profileId || !startRate(key)) return
+    if (!startRate(key)) return
+    const before = pickOf(tmdbId, watchedAt)
+    if (before === (profileId ?? undefined)) { finishRate(key); return }
     setSaveError(null)
     try {
       await setPickedBy(tmdbId, watchedAt, profileId)
-      const whose = possessive(profileId, activeProfileId, PROFILES) ?? 'their'
-      showUndo({
-        message: `Now ${whose} pick`,
-        action: () => {
-          setPickedBy(tmdbId, watchedAt, before ?? null)
-            .catch(() => setSaveError("Couldn't undo that — is the Movie Night server still running?"))
-            .finally(() => setHistoryVersion((v) => v + 1))
-        },
-      })
+      if (announce && profileId) {
+        const whose = possessive(profileId, activeProfileId, PROFILES)
+        showUndo({
+          message: whose ? `Now ${whose} pick` : 'Pick changed',
+          action: () => { void changePick(tmdbId, watchedAt, before ?? null, false) },
+        })
+      }
     } catch {
       setSaveError("Couldn't change whose pick it was — is the Movie Night server still running?")
     } finally {

@@ -61,7 +61,7 @@ export function HistoryRow({
   // The pick, always last in the summary, becomes a link to Whose pick? (Figma 03 Screens · 22).
   const pick = rating ? pickLabel(entry, rating.me, rating.profiles) : null
   const pickLink = pick !== null && onChangePick !== undefined
-  const others = pickLink ? summary.slice(0, -1) : summary
+  const beforePick = pickLink ? summary.filter((part) => part !== pick) : summary
   const pickButton = pickLink && (
     <button className="link history-rate-link history-pick-link" aria-label={`Change whose pick, ${pick}`} onClick={onChangePick}>
       {pick} <span aria-hidden="true">✎</span>
@@ -124,7 +124,7 @@ export function HistoryRow({
         {rating && !unrated && pickLink && (
           <div className="history-rate-inline">
             <div className="history-ratings" data-testid="history-ratings">
-              {others.length > 0 && <>{others.join(' · ')} · </>}{pickButton}
+              {beforePick.length > 0 && <>{beforePick.join(' · ')} · </>}{pickButton}
             </div>
           </div>
         )}
@@ -135,7 +135,7 @@ export function HistoryRow({
                 <button className="link history-rate-link" aria-expanded={false} onClick={() => setRateOpen(true)}>
                   Rate it →<span className="sr-only"> {entry.movie.title}</span>
                 </button>
-                {others.length > 0 && <> · {others.join(' · ')}</>}
+                {beforePick.length > 0 && <> · {beforePick.join(' · ')}</>}
                 {pickButton && <> · {pickButton}</>}
               </div>
             ) : (
