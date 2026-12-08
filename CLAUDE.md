@@ -54,6 +54,10 @@ Visual props aren't the only thing that changes. A button, field, state or whole
 - Figma component descriptions can go stale after a feature change (e.g. still mentioning a removed button). Flag any mismatch between description and frames so the user can update the description.
 - In the PR description, add a "Feature changes" list of what was added, edited or removed, and what was deliberately left in place.
 
+## Release notes
+
+The What's new sheet only appears when `src/data/releaseNotes.ts` gains a new entry. A `feature/` PR that users will notice adds a row to the next unreleased entry, or starts a new one (newest first, at most four rows, Movie Night voice). Fixes and `chore/` work don't need one. Mention the entry in the PR description.
+
 ## Environment variables
 
 Manage Vercel environment variables directly via the connector, without asking first, and keep the set lean:
