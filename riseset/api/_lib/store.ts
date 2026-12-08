@@ -57,7 +57,10 @@ export interface RisesetStore {
   /** Skin check-ins on or after `since` (YYYY-MM-DD). */
   recentSkinCheckins(userId: string, since: string): Promise<{ day: string; feeling: Feeling }[]>
   addSkinCheckin(userId: string, day: string, feeling: Feeling): Promise<void>
+  /** Deletes every check-in on `day`; returns how many there were. */
+  deleteSkinCheckins(userId: string, day: string): Promise<number>
   setStepCheck(userId: string, check: { day: string; routine: 'morning' | 'night'; shelfItemId: string; done: boolean }): Promise<void>
-  stepChecksOn(userId: string, day: string): Promise<{ routine: 'morning' | 'night'; shelfItemId: string }[]>
+  /** Ticks from `from` to `to` inclusive (YYYY-MM-DD). */
+  stepChecksBetween(userId: string, from: string, to: string): Promise<{ day: string; routine: 'morning' | 'night'; shelfItemId: string }[]>
   addFeedback(userId: string, kind: FeedbackKind, body: string, wouldMiss: 'very' | 'somewhat' | 'not' | null): Promise<'saved' | 'duplicate'>
 }

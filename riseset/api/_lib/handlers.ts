@@ -1,4 +1,5 @@
-import { planWeek, type ActiveClass, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
+import { IRRITATION_PAUSE_NIGHTS, planWeek, type ActiveClass, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
+import { addDays, isoDay, parseDay } from '../../src/lib/days.js'
 import type { Feeling, FeedbackKind, NewShelfItem, Profile, RisesetStore } from './store.js'
 
 /** What every handler returns; the route file writes it out. */
@@ -45,18 +46,6 @@ export function todayIn(timeZone: string, now: Date): string {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
   const get = (t: string) => parts.find((p) => p.type === t)!.value
   return `${get('year')}-${get('month')}-${get('day')}`
-}
-
-/** A YYYY-MM-DD string as a local-calendar Date, the form the engine expects. */
-const localDate = (day: string) => {
-  const [y, m, d] = day.split('-').map(Number)
-  return new Date(y, m - 1, d)
-}
-const isoDay = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const addDays = (day: string, n: number) => {
-  const d = localDate(day)
-  return isoDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n))
 }
 
 /** `GET /api/me`: profile (or defaults) and shelf. */
@@ -151,20 +140,20 @@ export async function updateShelf(store: RisesetStore, userId: string, itemId: u
 }
 
 /**
- * `GET /api/week`: this week's plan from Monday in the user's time zone,
- * plus today's ticked steps.
+ * `GET /api/week`: this week's plan from Monday in the user's time zone, with
+ * which nights' actives were used, today's and yesterday's ticks, the next
+ * seven nights from today, and any recovery pause from a skin check-in.
  */
 export async function getWeek(store: RisesetStore, userId: string, now: Date): Promise<Result> {
   const [profile, shelf] = await Promise.all([store.getProfile(userId), store.listShelf(userId)])
   const p = profile ?? DEFAULT_PROFILE
   const today = todayIn(p.timeZone, now)
-  const weekday = (localDate(today).getDay() + 6) % 7
+  const weekday = (parseDay(today).getDay() + 6) % 7
   const weekStart = addDays(today, -weekday)
   const yesterday = addDays(today, -1)
-  const [checkins, checks, yesterdayChecks] = await Promise.all([
+  const [checkins, checks] = await Promise.all([
     store.recentSkinCheckins(userId, addDays(weekStart, -9)),
-    store.stepChecksOn(userId, today),
-    store.stepChecksOn(userId, yesterday),
+    store.stepChecksBetween(userId, weekday === 0 ? yesterday : weekStart, today),
   ])
   const items: ShelfItem[] = shelf.map((s) => ({
     id: s.id,
@@ -174,24 +163,39 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
     usage: s.usage,
     inUse: s.inUse,
   }))
-  const skinCheckins = checkins.map((c) => ({ day: localDate(c.day), feeling: c.feeling }))
+  const skinCheckins = checkins.map((c) => ({ day: parseDay(c.day), feeling: c.feeling }))
   const planFrom = (start: string) =>
-    planWeek({ profile: { pregnant: p.pregnant }, shelf: items, weekStart: localDate(start), skinCheckins })
+    planWeek({ profile: { pregnant: p.pregnant }, shelf: items, weekStart: parseDay(start), skinCheckins })
   const plan = planFrom(weekStart)
+  const nextWeek = planFrom(addDays(weekStart, 7))
+  const ticksOn = (day: string) => checks.filter((c) => c.day === day).map(({ routine, shelfItemId }) => ({ routine, shelfItemId }))
+  const activeDone = (n: { active: ShelfItem | null }, day: string) =>
+    !!n.active && checks.some((c) => c.day === day && c.routine === 'night' && c.shelfItemId === n.active!.id)
+  const withDate = <N extends { date: Date; active: ShelfItem | null }>(n: N) => {
+    const date = isoDay(n.date)
+    return { ...n, date, activeDone: activeDone(n, date) }
+  }
   // Last night may sit in the previous week (on a Monday).
   const last = weekday === 0 ? planFrom(addDays(weekStart, -7)).nights[6] : plan.nights[weekday - 1]
-  const lastActiveDone = !!last.active && yesterdayChecks.some((c) => c.routine === 'night' && c.shelfItemId === last.active!.id)
+  // Same rule as the engine: an irritated check-in plus the next nights stay recovery.
+  const irritated = checkins.filter((c) => c.feeling === 'tight' || c.feeling === 'red').map((c) => c.day).sort()
+  const through = irritated.length ? addDays(irritated[irritated.length - 1], IRRITATION_PAUSE_NIGHTS - 1) : null
+  const checkinToday = checkins.find((c) => c.day === today)?.feeling ?? null
   return ok({
     today,
     weekStart,
     reminders: { morning: p.morningReminder, evening: p.eveningReminder },
     morning: plan.morning,
-    nights: plan.nights.map((n) => ({ ...n, date: isoDay(n.date) })),
+    nights: plan.nights.map(withDate),
+    ahead: [...plan.nights, ...nextWeek.nights].slice(weekday, weekday + 7).map(withDate),
     notes: plan.notes,
-    checked: checks,
-    checkedYesterday: yesterdayChecks,
-    lastNight: { ...last, date: yesterday, activeName: last.active?.name ?? null, activeDone: lastActiveDone },
-    checkinToday: checkins.find((c) => c.day === today)?.feeling ?? null,
+    checked: ticksOn(today),
+    checkedYesterday: ticksOn(yesterday),
+    lastNight: { ...last, date: yesterday, activeName: last.active?.name ?? null, activeDone: activeDone(last, yesterday) },
+    checkinToday,
+    recovery: through && through >= today
+      ? { through, canUndo: checkinToday === 'tight' || checkinToday === 'red' }
+      : null,
   })
 }
 
@@ -220,6 +224,14 @@ export async function addSkinCheckin(store: RisesetStore, userId: string, input:
   const day = todayIn(profile.timeZone, now)
   await store.addSkinCheckin(userId, day, input.feeling)
   return { status: 201, body: { day, feeling: input.feeling } }
+}
+
+/** `DELETE /api/skin`: undo today's check-in (same day only); the week goes back to its plan. */
+export async function deleteSkinCheckin(store: RisesetStore, userId: string, now: Date): Promise<Result> {
+  const profile = (await store.getProfile(userId)) ?? DEFAULT_PROFILE
+  const day = todayIn(profile.timeZone, now)
+  const removed = await store.deleteSkinCheckins(userId, day)
+  return removed ? ok({ day, undone: true }) : notFound('There’s no check-in from today to undo.')
 }
 
 /** `POST /api/feedback`: a free note, or the week 1 / week 4 check-in. */

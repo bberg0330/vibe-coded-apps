@@ -1,33 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { ShelfItem } from '../engine/week'
-import type { Week } from '../lib/today'
+import { testWeek } from '../test/week'
 import { Today } from './Today'
 
 const api = vi.hoisted(() => vi.fn())
 vi.mock('../lib/api', async (orig) => ({ ...(await orig<typeof import('../lib/api')>()), api }))
 
-const item = (id: string, name: string, step: ShelfItem['step'], activeClass: ShelfItem['activeClass'] = null): ShelfItem => ({ id, name, step, activeClass, usage: 'auto' })
-const cleanser = item('c', 'Gentle gel cleanser', 'cleanse')
-const vitC = item('v', 'Vitamin C 10%', 'treat', 'vitamin_c')
-const spf = item('s', 'SPF 50 fluid', 'protect')
-const cream = item('m', 'Ceramide cream', 'moisturise')
-const retinal = item('r', 'Retinal serum 0.1%', 'treat', 'retinoid')
-const days = ['07', '08', '09', '10', '11', '12', '13']
-const week = (over: Partial<Week> = {}): Week => ({
-  today: '2026-12-09',
-  weekStart: '2026-12-07',
-  reminders: { morning: 450, evening: 1290 },
-  morning: [cleanser, vitC, spf],
-  nights: days.map((d, i) => (i === 1 || i === 4
-    ? { date: `2026-12-${d}`, kind: 'active' as const, active: retinal, steps: [cleanser, retinal, cream], reason: 'Retinal works best at night.' }
-    : { date: `2026-12-${d}`, kind: 'recovery' as const, active: null, steps: [cleanser, cream], reason: 'A rest night for your skin.' })),
-  notes: [],
-  checked: [],
-  checkedYesterday: [],
-  lastNight: { date: '2026-12-08', kind: 'recovery', active: null, steps: [], reason: '', activeName: null, activeDone: false },
-  checkinToday: null,
-  ...over,
-})
+const week = testWeek
 const morning = new Date(2026, 11, 9, 8, 0)
 const night = new Date(2026, 11, 9, 21, 0)
 const props = { onWeekChanged: () => {}, onAddProducts: () => {} }

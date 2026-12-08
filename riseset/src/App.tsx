@@ -15,11 +15,12 @@ import type { ShelfRow } from './lib/shelf'
 import type { Week } from './lib/today'
 import { Today } from './screens/Today'
 import { TabBar } from './components/TabBar'
+import { Week as WeekScreen } from './screens/Week'
 
-type Stage = 'loading' | 'error' | 'quiz' | 'results' | 'today' | 'shelf' | 'add'
-type Me = { onboarded: boolean; profile: { pregnant: boolean }; shelf: ShelfRow[] }
+type Stage = 'loading' | 'error' | 'quiz' | 'results' | 'today' | 'week' | 'shelf' | 'add'
+type Me = { onboarded: boolean; profile: { pregnant: boolean; skinType?: string | null }; shelf: ShelfRow[] }
 
-/** Routes between sign-in, the quiz, the results and the two tabs (Today and Shelf). */
+/** Routes between sign-in, the quiz, the results and the three tabs (Today, Week and Shelf). */
 export default function App() {
   useMode()
   const session = useSession()
@@ -29,6 +30,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [shelf, setShelf] = useState<ShelfRow[]>([])
   const [pregnant, setPregnant] = useState(true)
+  const [skinType, setSkinType] = useState<string | null>(null)
 
   const userId = session?.user?.id
   const [attempt, setAttempt] = useState(0)
@@ -43,6 +45,7 @@ export default function App() {
         if (cancelled) return
         setShelf(Array.isArray(me?.shelf) ? me.shelf.filter((i) => i && typeof i.id === 'string') : [])
         setPregnant(me.profile?.pregnant ?? true)
+        setSkinType(me.profile?.skinType ?? null)
         setStage(me.onboarded ? 'today' : 'quiz')
       })
       .catch((e: Error) => {
@@ -54,7 +57,7 @@ export default function App() {
     return () => { cancelled = true }
   }, [userId, attempt])
 
-  // Today's plan: loaded when Today opens and again after anything that changes it.
+  // The week's plan: loaded when Today or Week opens and again after anything that changes it.
   const [week, setWeek] = useState<Week | null>(null)
   const [weekError, setWeekError] = useState<string | null>(null)
   const [weekVersion, setWeekVersion] = useState(0)
@@ -67,7 +70,7 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
   useEffect(() => {
-    if (stage !== 'today') return
+    if (stage !== 'today' && stage !== 'week') return
     let cancelled = false
     setWeekError(null)
     api<Week>('week')
@@ -119,15 +122,18 @@ export default function App() {
       onClose={() => setStage(addFrom)}
     />
   )
-  const tabs = <TabBar active={stage === 'today' ? 'today' : 'shelf'} onChange={(t) => setStage(t)} />
-  if (stage === 'today') return (
+  const tabs = <TabBar active={stage === 'today' || stage === 'week' ? stage : 'shelf'} onChange={(t) => setStage(t)} />
+  const weekChanged = () => setWeekVersion((n) => n + 1)
+  if (stage === 'today' || stage === 'week') return (
     <div className="tabbed">
       {week ? (
-        <Today key={week.today} week={week} onWeekChanged={() => setWeekVersion((n) => n + 1)} onAddProducts={() => { setAddFrom('today'); setStage('add') }} />
+        stage === 'today'
+          ? <Today key={week.today} week={week} onWeekChanged={weekChanged} onAddProducts={() => { setAddFrom('today'); setStage('add') }} />
+          : <WeekScreen key={week.today} week={week} skinType={skinType} onWeekChanged={weekChanged} onGoToShelf={() => setStage('shelf')} />
       ) : weekError ? (
         <main className="screen screen--centered">
           <div className="stack stack--center">
-            <h1 className="title-2">We couldn’t load today’s routine</h1>
+            <h1 className="title-2">{stage === 'today' ? 'We couldn’t load today’s routine' : 'We couldn’t load your week'}</h1>
             <p className="callout secondary centered">{weekError}</p>
           </div>
           <div className="footer"><Button onClick={() => setWeekVersion((n) => n + 1)}>Try again</Button></div>

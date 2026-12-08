@@ -9,6 +9,6 @@ const instance = figma.selectedInstance
 export default {
   id: 'RoutineStep',
   imports: ["import { RoutineStep } from './RoutineStep'"],
-  example: figma.code`<RoutineStep stepType="${instance.getString('Step type')}" product="${instance.getString('Product')}" done={${instance.getEnum('State', { 'To do': 'false', Done: 'true' })}} onToggle={toggle}${instance.getBoolean('Show why') ? ' onWhy={openWhy}' : ''} />`,
+  example: figma.code`<RoutineStep stepType="${instance.getString('Step type')}" product="${instance.getString('Product')}" done={${instance.getEnum('State', { 'To do': 'false', Done: 'true' })}}${instance.getBoolean('Show check') ? ' onToggle={toggle}' : ''}${instance.getBoolean('Show why') ? ' onWhy={openWhy}' : ''} />`,
   metadata: { nestable: true },
 }

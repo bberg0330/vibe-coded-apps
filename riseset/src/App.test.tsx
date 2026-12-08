@@ -40,15 +40,18 @@ describe('App tabs', () => {
   const emptyWeek = {
     today: '2026-12-09', weekStart: '2026-12-07', reminders: { morning: 450, evening: 1290 }, morning: [],
     nights: Array.from({ length: 7 }, (_, i) => ({ date: `2026-12-${String(7 + i).padStart(2, '0')}`, kind: 'recovery', active: null, steps: [], reason: '' })),
-    notes: [], checked: [], checkedYesterday: [], lastNight: { date: '2026-12-08', kind: 'recovery', active: null, steps: [], reason: '', activeName: null, activeDone: false }, checkinToday: null,
+    notes: [], checked: [], checkedYesterday: [], lastNight: { date: '2026-12-08', kind: 'recovery', active: null, steps: [], reason: '', activeName: null, activeDone: false }, checkinToday: null, ahead: [], recovery: null,
   }
-  it('opens Today for a signed-in user who has taken the quiz, and switches to Shelf', async () => {
+  it('opens Today for a signed-in user who has taken the quiz, and switches to Week and Shelf', async () => {
     session.current = { access_token: 't', user: { id: 'u1' } } as never
     api.mockImplementation((path: string) => Promise.resolve(path === 'week' ? emptyWeek : { onboarded: true, profile: { pregnant: false }, shelf: [] }))
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'Nothing to do yet' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).getByRole('button', { name: 'Today' })).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(within(nav).getByRole('button', { name: 'Week' }))
+    expect(await screen.findByRole('heading', { name: 'This week' })).toBeInTheDocument()
+    expect(within(nav).getByRole('button', { name: 'Week' })).toHaveAttribute('aria-current', 'page')
     fireEvent.click(within(nav).getByRole('button', { name: 'Shelf' }))
     expect(await screen.findByRole('heading', { name: 'Start with what you own' })).toBeInTheDocument()
   })

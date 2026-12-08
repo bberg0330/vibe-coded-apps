@@ -1,0 +1,22 @@
+/** Calendar days as YYYY-MM-DD strings, shared by the API and the app. */
+
+/** A YYYY-MM-DD day as a local-calendar Date (the form the engine expects). */
+export function parseDay(day: string): Date {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+/** A local-calendar Date as YYYY-MM-DD. */
+export const isoDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** `day` moved by `n` calendar days. */
+export function addDays(day: string, n: number): string {
+  const d = parseDay(day)
+  return isoDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n))
+}
+
+export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** "Friday" */
+export const weekdayName = (day: string) => DAY_NAMES[parseDay(day).getDay()]
