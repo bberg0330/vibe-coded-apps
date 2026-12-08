@@ -200,7 +200,7 @@ export function HistoryScreen({
               onRate: (r) => rating.onRate(entry, r),
               pending: rating.isPending(entry),
             }}
-            onChangePick={onChangePick && entry.pickedBy !== undefined ? () => {
+            onChangePick={onChangePick ? () => {
               setOpenMenuKey(null)
               onChangePick(entry)
             } : undefined}

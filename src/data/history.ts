@@ -112,8 +112,8 @@ export async function setRuntime(tmdbId: number, watchedAt: string, runtimeMin: 
   await applyRemoteOp({ type: 'setRuntime', tmdbId, watchedAt, runtimeMin })
 }
 
-/** Changes who picked a movie night. */
-export async function setPickedBy(tmdbId: number, watchedAt: string, profileId: string): Promise<void> {
+/** Changes who picked a movie night. `null` removes the pick: only Undo sends it. */
+export async function setPickedBy(tmdbId: number, watchedAt: string, profileId: string | null): Promise<void> {
   await applyRemoteOp({ type: 'setPickedBy', tmdbId, watchedAt, profileId })
 }
 

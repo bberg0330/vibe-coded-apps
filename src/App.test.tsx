@@ -1335,6 +1335,35 @@ describe('App - ratings and whose pick', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Liked it' }))
     await waitFor(() => expect(screen.getByTestId('history-ratings')).toHaveTextContent(`You 👍 · ${brian.name}’s pick`))
   })
+
+  it('History: tapping the pick changes it, with an Undo toast that puts it back', async () => {
+    seed([{ watchedAt: hoursAgo(50), movie: heat, discoveredVia: null, ratingPromptDone: [laura.id], pickedBy: brian.id, ratings: { [laura.id]: 'up' } }])
+    window.location.hash = '#/history'
+    setActiveProfileId(laura.id)
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: `Change whose pick, ${brian.name}’s pick` }))
+    expect(screen.getByText('Saves straight away. Changes Whose turn? and Your year.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: laura.name }))
+    await waitFor(() => expect(getHistory()[0].pickedBy).toBe(laura.id))
+    expect(await screen.findByText('Now your pick')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(getHistory()[0].pickedBy).toBe(brian.id))
+  })
+
+  it('History: a watch with no pick offers "Add who picked", and Undo removes it again', async () => {
+    seed([{ watchedAt: hoursAgo(50), movie: heat, discoveredVia: null }])
+    window.location.hash = '#/history'
+    setActiveProfileId(laura.id)
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Menu for Heat' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Add who picked' }))
+    expect(screen.getByText('No pick was recorded for this night. Saves straight away.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: brian.name }))
+    await waitFor(() => expect(getHistory()[0].pickedBy).toBe(brian.id))
+    expect(await screen.findByText(`Now ${brian.name}’s pick`)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(getHistory()[0].pickedBy).toBeUndefined())
+  })
 })
 
 describe('App - whose turn', () => {
