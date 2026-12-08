@@ -442,3 +442,13 @@ describe('search results restore', () => {
     expect(JSON.parse(raw as string).query).not.toBe('rushmorex')
   })
 })
+
+describe('SearchScreen whose-turn line', () => {
+  it('shows the turn message above search, and nothing without one', () => {
+    const { unmount } = render(<SearchScreen onOpenMovie={vi.fn()} onToggleWatched={vi.fn()} watchCountFor={() => 0} turnMessage="Brian’s turn to pick" />)
+    expect(screen.getByText('Brian’s turn to pick')).toBeInTheDocument()
+    unmount()
+    render(<SearchScreen onOpenMovie={vi.fn()} onToggleWatched={vi.fn()} watchCountFor={() => 0} />)
+    expect(screen.queryByText(/turn to pick/)).toBeNull()
+  })
+})

@@ -42,6 +42,8 @@ export const UP_NEXT_COUNT = 2
 export const SEARCH_DEBOUNCE_MS = 300
 
 type Props = {
+  /** "Brian’s turn to pick" above search on Home; null hides it (no pick recorded yet). */
+  turnMessage?: string | null
   /**
    * 'log' is History's "+ Add a film": the same search, but with a title in
    * place of the logo and none of the home sections (Last watched, Up next,
@@ -68,7 +70,7 @@ type Props = {
 
 export function SearchScreen({
   mode = 'search', onOpenMovie, onToggleWatched, watchCountFor, isPending,
-  watchingLabelFor, activeProfileId = null,
+  watchingLabelFor, activeProfileId = null, turnMessage = null,
   watchlist, profileName = (id) => id, onOpenWatchlist, onToggleWatchlist,
   onRemoveFromWatchlist, onMarkWatchlistWatched, isWatchlistPending, debounceMs = SEARCH_DEBOUNCE_MS,
 }: Props) {
@@ -236,6 +238,10 @@ export function SearchScreen({
         </div>
       ) : (
         <MovieNightHeader />
+      )}
+
+      {!logMode && turnMessage && (
+        <p className="whose-turn"><span aria-hidden="true">🎬 </span>{turnMessage}</p>
       )}
 
       <SearchInput

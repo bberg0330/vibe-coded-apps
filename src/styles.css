@@ -869,3 +869,6 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .rate-past-prompt-intro { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
 .rate-past-prompt-start { width: 100%; }
 .rate-past-prompt-later { align-self: stretch; text-align: center; color: var(--muted); }
+
+/* Whose turn (Figma 03 Screens · 18). */
+.whose-turn { margin: 0 0 8px; padding: 0 4px; min-height: 28px; display: flex; align-items: center; font-size: 15px; font-weight: 600; color: var(--text); }
