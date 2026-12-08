@@ -568,7 +568,7 @@ export default function App() {
         })
       } else {
         // ✓ records whoever's turn it is (the tapper until the first pick); Change corrects it.
-        const picker = pick ? whoseTurn(getStoreSnapshot().history, PROFILES) ?? activeProfileId ?? undefined : undefined
+        const picker = pick ? whoseTurn(getStoreSnapshot().history, PROFILES, new Date().toISOString()) ?? activeProfileId ?? undefined : undefined
         const extra: Pick<WatchEntry, 'pickedBy' | 'ratings'> = picker ? { pickedBy: picker } : {}
         if (rating && activeProfileId) extra.ratings = { [activeProfileId]: rating }
         const logged = await logWatch(movie, via, extra)

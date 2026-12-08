@@ -177,15 +177,21 @@ export function markRatePastPrompted(profileId: string): void {
  * recent movie night with a recorded pick (✓ watches; Log a film and Seen before
  * have none). Only nights before `before` count, if given. Null until the first pick.
  */
-export function whoseTurn(history: WatchEntry[], profiles: Profile[], before?: string): string | null {
-  let last: (WatchEntry & { watchedAt: string }) | null = null
+export function whoseTurn(history: WatchEntry[], profiles: Profile[], at?: string): string | null {
+  // Turn as of `at` (default: after every pick). Picks are per night: an earlier
+  // pick on the same local night as `at` makes that night's picker the answer.
+  // Two-person household: the turn passes to the other profile.
+  const atMs = at === undefined ? undefined : Date.parse(at)
+  let last: { pickedBy: string; ms: number } | null = null
   for (const e of history) {
     if (e.watchedAt === null || !e.pickedBy) continue
-    if (before !== undefined && Date.parse(e.watchedAt) >= Date.parse(before)) continue
-    if (!last || Date.parse(e.watchedAt) >= Date.parse(last.watchedAt)) last = e as WatchEntry & { watchedAt: string }
+    const ms = Date.parse(e.watchedAt)
+    if (atMs !== undefined && ms >= atMs) continue
+    if (!last || ms >= last.ms) last = { pickedBy: e.pickedBy, ms }
   }
-  if (!last) return null
-  return profiles.find((p) => p.id !== last!.pickedBy)?.id ?? null
+  if (!last || !profiles.some((p) => p.id === last.pickedBy)) return null
+  if (atMs !== undefined && new Date(last.ms).toDateString() === new Date(atMs).toDateString()) return last.pickedBy
+  return profiles.find((p) => p.id !== last.pickedBy)?.id ?? null
 }
 
 /** "Your turn to pick" / "Brian’s turn to pick", or null when nobody's turn is known. */

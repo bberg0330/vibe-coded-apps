@@ -23,6 +23,13 @@ describe('whoseTurn', () => {
     const h = [night(1, laura.id), night(2, laura.id)]
     expect(whoseTurn(h, PROFILES, '2026-12-02T20:00:00.000Z')).toBe(brian.id)
   })
+  it('keeps tonight’s picker for a second film the same night', () => {
+    const h = [night(1, laura.id), night(2, brian.id)]
+    expect(whoseTurn(h, PROFILES, '2026-12-02T21:00:00.000Z')).toBe(brian.id)
+  })
+  it('is unknown when the last pick was by a profile that no longer exists', () => {
+    expect(whoseTurn([night(1, 'ghost')], PROFILES)).toBeNull()
+  })
 })
 
 describe('turnLine', () => {

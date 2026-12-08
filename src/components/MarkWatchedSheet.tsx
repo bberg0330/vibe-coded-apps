@@ -90,7 +90,7 @@ export function MarkWatchedSheet({
             <p className="pick-help">
               {pick.turnLabel
                 ? `It was ${pick.turnLabel} turn. Change it if you swapped — the next turn follows.`
-                : 'Defaults to whoever tapped ✓.'}
+                : 'The next turn follows whoever picked.'}
             </p>
           </>
         )}
