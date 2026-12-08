@@ -29,6 +29,21 @@ describe('handleOp', () => {
     expect((await readStore(dir)).history[0].movie.title).toBe('Rushmore')
   })
 
+  it('bumps and saves a revision on every write', async () => {
+    const first = await handleOp(dir, { type: 'logWatch', entry: entry(1, 'Rushmore') })
+    const second = await handleOp(dir, { type: 'logWatch', entry: entry(2, 'Heat') })
+
+    expect(first.revision).toBe(1)
+    expect(second.revision).toBe(2)
+    expect((await readStore(dir)).revision).toBe(2)
+  })
+
+  it('does not bump the revision for a rejected op', async () => {
+    await handleOp(dir, { type: 'logWatch', entry: entry(1, 'Real') })
+    await expect(handleOp(dir, { type: 'seed', history: [], enabledServices: ['netflix'] })).rejects.toThrow()
+    expect((await readStore(dir)).revision).toBe(1)
+  })
+
   it('CONCURRENT writes all survive', async () => {
     // The regression guard for this whole design. Ten simultaneous writes
     // must not read-modify-write over each other.

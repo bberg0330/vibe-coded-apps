@@ -54,5 +54,6 @@ export function parseStore(raw: string | null): Store {
     enabledServices: enabled,
     nowWatching,
     watchlist,
+    ...(typeof obj.revision === 'number' ? { revision: obj.revision } : {}),
   }
 }

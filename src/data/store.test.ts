@@ -147,7 +147,7 @@ describe('applyRemoteOp with parallel ops', () => {
     expect(getStoreSnapshot().history).toHaveLength(2)
   })
 
-  it('adopts every response when the server sends no revision (local dev mock)', async () => {
+  it('adopts every response when the server sends no revision (a store from before revisions)', async () => {
     stubJson({ ...emptyStore(), history: [entry('Rushmore'), entry('Heat')] })
     await applyRemoteOp({ type: 'logWatch', entry: entry('Heat') })
     stubJson({ ...emptyStore(), history: [entry('Rushmore')] })
