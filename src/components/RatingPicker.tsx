@@ -9,7 +9,7 @@ import type { Rating } from '../types'
 export function RatingPicker({
   value, onChange, label, allowNotWatched = false, disabled, fill = false,
 }: {
-  /** Stretch the emoji options to share the full width (film screen, Log a film). */
+  /** Stretch the options to the full width. With Didn't watch, the emoji stay 64px and it takes the rest (Figma 03 Screens · 23). */
   fill?: boolean
   value: Rating | undefined
   onChange: (rating: Rating | null) => void
@@ -20,7 +20,7 @@ export function RatingPicker({
 }) {
   const pick = (r: Rating) => onChange(value === r ? null : r)
   return (
-    <div className={fill ? 'rating-picker fill' : 'rating-picker'} role="radiogroup" aria-label={label}>
+    <div className={['rating-picker', fill && 'fill', allowNotWatched && 'with-not-watched'].filter(Boolean).join(' ')} role="radiogroup" aria-label={label}>
       {RATING_OPTIONS.map((o) => (
         <RatingOption
           key={o.value}

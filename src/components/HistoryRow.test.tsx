@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { HistoryRow } from './HistoryRow'
 import { PROFILES } from '../data/profiles'
@@ -34,5 +34,18 @@ describe('HistoryRow ratings line', () => {
   it('has no slot when the line has no link and sits inside the row', () => {
     const { container } = row(entry({ ratings: { laura: 'up' } }))
     expect(container.querySelector('.history-line-slot')).toBeNull()
+  })
+})
+
+describe('HistoryRow Didn’t watch', () => {
+  it('reads “You didn’t watch” and still shows the other rating', () => {
+    row(entry({ ratings: { laura: 'notWatched', brian: 'up' } }))
+    expect(screen.getByTestId('history-ratings')).toHaveTextContent('You didn’t watch · Brian 👍')
+  })
+
+  it('offers Didn’t watch when rating inline', () => {
+    row(entry({}))
+    fireEvent.click(screen.getByRole('button', { name: /Rate it/ }))
+    expect(screen.getByRole('radio', { name: 'Didn’t watch' })).toBeInTheDocument()
   })
 })

@@ -795,6 +795,8 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .rating-option:disabled { cursor: default; opacity: .6; }
 /* Full-width rows (the film screen, Log a film): the three emoji options share the width. */
 .rating-picker.fill .rating-option { flex: 1 1 0; width: auto; }
+.rating-picker.fill.with-not-watched .rating-option { flex: none; width: 64px; }
+.rating-picker.fill.with-not-watched .rating-option.text-only { flex: 1 1 auto; width: auto; }
 
 .pick-label { margin: 12px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .pick-options { display: flex; gap: 8px; }

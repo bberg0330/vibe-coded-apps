@@ -13,7 +13,7 @@ import type { Rating } from '../types'
 export function ratingsSummary(entry: DatedWatch, me: string, profiles: Profile[]): string[] {
   const parts: string[] = []
   const mine = ratingOf(entry, me)
-  if (mine) parts.push(`You ${glyphFor(mine)}`)
+  if (mine) parts.push(mine === 'notWatched' ? 'You didn’t watch' : `You ${glyphFor(mine)}`)
   if (canSeeOthers(entry, me)) {
     for (const p of profiles) {
       const r = p.id === me ? undefined : entry.ratings?.[p.id]
@@ -165,6 +165,7 @@ export function HistoryRow({
             ) : (
               <RatingPicker
                 fill
+                allowNotWatched
                 label={`Your rating of ${entry.movie.title}`}
                 value={undefined}
                 disabled={rating.pending}
