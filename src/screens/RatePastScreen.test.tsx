@@ -54,6 +54,13 @@ describe('RatePastScreen', () => {
     expect(screen.getByRole('heading', { name: 'The Heat' })).toBeTruthy()
   })
 
+  it('← Previous shows Didn’t watch selected', () => {
+    render(<Harness films={films} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Didn’t watch' }))
+    fireEvent.click(screen.getByRole('button', { name: '← Previous' }))
+    expect(screen.getByRole('radio', { name: 'Didn’t watch' })).toHaveAttribute('aria-checked', 'true')
+  })
+
   it('hides the other rating until you answer, then shows it on Previous', () => {
     render(<Harness films={films} />)
     expect(screen.queryByText(/Brian/)).toBeNull()

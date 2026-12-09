@@ -31,7 +31,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     id: '2026-12-09',
     date: '2026-12-09',
     title: 'Missed one?',
-    subtitle: 'A small fix for the rating roll call',
+    subtitle: 'One more way to answer the roll call',
     rows: [
       { glyph: '🍿', title: 'Didn’t watch', body: 'Missed a movie night? Mark it “Didn’t watch” anywhere you rate.' },
     ],

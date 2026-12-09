@@ -20,6 +20,11 @@ describe('RatingPicker', () => {
     expect(onChange).toHaveBeenCalledWith('love')
   })
 
+  it('marks a full-width picker with Didn’t watch so the emoji keep their width', () => {
+    const { container } = render(<RatingPicker fill allowNotWatched label="r" value={undefined} onChange={vi.fn()} />)
+    expect(container.querySelector('.rating-picker')).toHaveClass('fill', 'with-not-watched')
+  })
+
   it('tapping the selected option clears it', async () => {
     const onChange = vi.fn()
     render(<RatingPicker label="r" value="up" onChange={onChange} />)

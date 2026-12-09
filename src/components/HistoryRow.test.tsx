@@ -43,6 +43,11 @@ describe('HistoryRow Didn’t watch', () => {
     expect(screen.getByTestId('history-ratings')).toHaveTextContent('You didn’t watch · Brian 👍')
   })
 
+  it('reads someone else’s Didn’t watch the same way', () => {
+    row(entry({ ratings: { laura: 'up', brian: 'notWatched' } }))
+    expect(screen.getByTestId('history-ratings')).toHaveTextContent('You 👍 · Brian didn’t watch')
+  })
+
   it('offers Didn’t watch when rating inline', () => {
     row(entry({}))
     fireEvent.click(screen.getByRole('button', { name: /Rate it/ }))
