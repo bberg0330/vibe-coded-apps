@@ -28,6 +28,11 @@ export function describeRating(rating: Rating): string {
   return `${o.glyph} ${o.spoken}`
 }
 
+/** One person's part of a History line: "Brian 👍", or "Brian didn’t watch". */
+export function ratingPhrase(name: string, rating: Rating): string {
+  return rating === 'notWatched' ? `${name} didn’t watch` : `${name} ${glyphFor(rating)}`
+}
+
 export function glyphFor(rating: Rating): string {
   return rating === 'notWatched' ? 'Didn’t watch' : RATING_OPTIONS.find((r) => r.value === rating)!.glyph
 }

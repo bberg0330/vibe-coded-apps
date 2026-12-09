@@ -83,6 +83,7 @@ export function RatePastScreen({
       </div>
       <RatingPicker
         fill
+        allowNotWatched
         label={`Your rating of ${film.movie.title}`}
         value={mine}
         disabled={isPending(film)}

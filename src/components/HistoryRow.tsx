@@ -4,7 +4,7 @@ import { IconButton } from './IconButton'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Poster } from './Poster'
 import { RatingPicker } from './RatingPicker'
-import { canSeeOthers, glyphFor, pickLabel, ratingOf } from '../data/ratings'
+import { canSeeOthers, pickLabel, ratingOf, ratingPhrase } from '../data/ratings'
 import type { DatedWatch } from '../data/history'
 import type { Profile } from '../data/profiles'
 import type { Rating } from '../types'
@@ -13,11 +13,11 @@ import type { Rating } from '../types'
 export function ratingsSummary(entry: DatedWatch, me: string, profiles: Profile[]): string[] {
   const parts: string[] = []
   const mine = ratingOf(entry, me)
-  if (mine) parts.push(`You ${glyphFor(mine)}`)
+  if (mine) parts.push(ratingPhrase('You', mine))
   if (canSeeOthers(entry, me)) {
     for (const p of profiles) {
       const r = p.id === me ? undefined : entry.ratings?.[p.id]
-      if (r) parts.push(`${p.name} ${glyphFor(r)}`)
+      if (r) parts.push(ratingPhrase(p.name, r))
     }
   }
   const pick = pickLabel(entry, me, profiles)
@@ -165,6 +165,7 @@ export function HistoryRow({
             ) : (
               <RatingPicker
                 fill
+                allowNotWatched
                 label={`Your rating of ${entry.movie.title}`}
                 value={undefined}
                 disabled={rating.pending}

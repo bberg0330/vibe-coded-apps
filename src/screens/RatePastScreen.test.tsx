@@ -45,6 +45,22 @@ describe('RatePastScreen', () => {
     expect(screen.getByText('2 of 3')).toBeTruthy()
   })
 
+  it('Didn’t watch is an answer: it saves and moves on, and is not a skip', () => {
+    const onRate = vi.fn(); const onSkip = vi.fn()
+    render(<Harness films={films} onRate={onRate} onSkip={onSkip} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Didn’t watch' }))
+    expect(onRate).toHaveBeenCalledWith(expect.objectContaining({ movie: expect.objectContaining({ tmdbId: 1 }) }), 'notWatched')
+    expect(onSkip).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'The Heat' })).toBeTruthy()
+  })
+
+  it('← Previous shows Didn’t watch selected', () => {
+    render(<Harness films={films} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Didn’t watch' }))
+    fireEvent.click(screen.getByRole('button', { name: '← Previous' }))
+    expect(screen.getByRole('radio', { name: 'Didn’t watch' })).toHaveAttribute('aria-checked', 'true')
+  })
+
   it('hides the other rating until you answer, then shows it on Previous', () => {
     render(<Harness films={films} />)
     expect(screen.queryByText(/Brian/)).toBeNull()

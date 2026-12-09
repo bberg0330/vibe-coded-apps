@@ -134,6 +134,7 @@ export function CastScreen({
             <p className="your-rating-label">{['Your rating', watch.watchedAt ? nightLabel(watch.watchedAt) : 'Seen before', pick].filter(Boolean).join(' · ')}</p>
             <RatingPicker
               fill
+              allowNotWatched
               label={`Your rating of ${watch.movie.title}`}
               value={ratingOf(watch, me)}
               disabled={yourRating.pending}

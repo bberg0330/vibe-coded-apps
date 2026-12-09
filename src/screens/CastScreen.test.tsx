@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { CastScreen } from './CastScreen'
 import { clearHttpCache } from '../api/http'
 import type { Movie } from '../types'
+import { PROFILES } from '../data/profiles'
 
 const movie: Movie = {
   tmdbId: 1585, title: 'Rushmore', year: 1998, posterPath: null,
@@ -190,5 +191,17 @@ describe('CastScreen where to watch', () => {
     render(<CastScreen movie={movie} onOpenActor={vi.fn()} onToggleWatched={vi.fn()} watchedCount={0} />)
     expect(await screen.findByText('Actor 1')).toBeInTheDocument()
     expect(screen.queryByText('No streaming or rental found')).not.toBeInTheDocument()
+  })
+
+  it('offers Didn’t watch for your rating, and tapping it again clears it', async () => {
+    const onRate = vi.fn()
+    const watch = { watchedAt: null, discoveredVia: null, ratings: { laura: 'notWatched' as const },
+      movie: { tmdbId: 1585, title: 'Rushmore', year: 1998, posterPath: null, tomatometer: 90, popcornmeter: null } }
+    render(<CastScreen movie={movie} onOpenActor={vi.fn()} onToggleWatched={vi.fn()} watchedCount={1}
+      yourRating={{ watch, me: 'laura', profiles: PROFILES, onRate }} />)
+    const option = await screen.findByRole('radio', { name: 'Didn’t watch' })
+    expect(option).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(option)
+    expect(onRate).toHaveBeenCalledWith(null)
   })
 })

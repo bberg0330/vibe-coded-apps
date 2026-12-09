@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-09',
+    date: '2026-12-09',
+    title: 'Missed one?',
+    subtitle: 'One more way to answer the roll call',
+    rows: [
+      { glyph: '🍿', title: 'Didn’t watch', body: 'Missed a movie night? Mark it “Didn’t watch” anywhere you rate.' },
+    ],
+  },
+  {
     id: '2026-12-08',
     date: '2026-12-08',
     title: 'Fresh reels this week',
