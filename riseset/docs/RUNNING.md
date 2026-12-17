@@ -5,10 +5,14 @@
 ```sh
 cd riseset
 npm install
-npm run dev     # http://localhost:5173
+npm run dev     # http://localhost:5173 (this machine only)
+npm run dev:lan # also reachable from other devices on the same network
 npm test
 npm run build
 ```
+
+Use `dev:lan` only on a trusted network: a dev server open to the network
+lets anyone on it reach the machine (CVE-2026-140097, fixed in Vite 8.3.7+).
 
 `npm run dev` serves the app only. To try the API locally, run `vercel dev` from `riseset/` (after `vercel link` to the `riseset` project and `vercel env pull`), which serves `api/` with the same handlers as production. Riseset has no Vite API plugin yet; the handlers are covered by tests against `api/_lib/fakeStore.ts`.
 
