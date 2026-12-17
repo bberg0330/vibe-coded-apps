@@ -17,8 +17,12 @@ npm install
 ## Running
 
 ```bash
-npm run dev
+npm run dev       # this Mac only (localhost)
+npm run dev:lan   # also reachable from phones on the same wifi
 ```
+
+Use `dev:lan` only on your home network: a dev server open to the network
+lets anyone on it reach the Mac (see CVE-2026-140097, fixed in Vite 8.3.7+).
 
 Or, from any Terminal window:
 
@@ -27,10 +31,10 @@ movienight
 ```
 
 This is a shell function added to `~/.zshrc` that `cd`s into this project
-and runs `npm run dev` — nothing to remember or paste. It's a personal
+and runs `npm run dev:lan` — nothing to remember or paste. It's a personal
 convenience on this Mac, not part of the repo.
 
-Vite prints two URLs. The **Network** one (`192.168.x.x`) is what to open on
+With `dev:lan`, Vite prints two URLs. The **Network** one (`192.168.x.x`) is what to open on
 a phone on the same wifi — but that IP can change whenever the router
 reassigns it (a reboot, a lease renewal), which means resending a new link
 every time it does.
@@ -90,7 +94,7 @@ committed — it is regenerable, so committing it would only bury the
 movie-night commits from `data/store.json` in noise.
 
 If the app says it can't reach the server, the dev server has stopped —
-restart it with `npm run dev`. It will never show an empty history in that
+restart it with `npm run dev:lan`. It will never show an empty history in that
 situation, because an empty list looks exactly like lost data.
 
 ## Notes
