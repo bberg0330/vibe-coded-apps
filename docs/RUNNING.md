@@ -31,10 +31,12 @@ movienight
 ```
 
 This is a shell function added to `~/.zshrc` that `cd`s into this project
-and runs `npm run dev:lan` — nothing to remember or paste. It's a personal
+and runs `npm run dev:lan` (before the `dev`/`dev:lan` split it ran
+`npm run dev`; update it by hand if it still does) — nothing to remember or paste. It's a personal
 convenience on this Mac, not part of the repo.
 
-With `dev:lan`, Vite prints two URLs. The **Network** one (`192.168.x.x`) is what to open on
+With `dev:lan`, Vite prints two URLs. The **Network** one (`192.168.x.x`)
+is what to open on
 a phone on the same wifi — but that IP can change whenever the router
 reassigns it (a reboot, a lease renewal), which means resending a new link
 every time it does.
@@ -94,7 +96,8 @@ committed — it is regenerable, so committing it would only bury the
 movie-night commits from `data/store.json` in noise.
 
 If the app says it can't reach the server, the dev server has stopped —
-restart it with `npm run dev:lan`. It will never show an empty history in that
+restart it with `npm run dev:lan` (or `npm run dev` if you only use it on
+the Mac). It will never show an empty history in that
 situation, because an empty list looks exactly like lost data.
 
 ## Notes
