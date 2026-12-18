@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-18',
+    date: '2026-12-18',
+    title: 'Free seats in the house',
+    subtitle: 'A friend’s Plex library, on the big screen',
+    rows: [
+      { glyph: '↗', title: 'Plex', body: 'Connect Plex in Settings and films from libraries shared with you get a Plex badge. Tap it to watch, no rental needed.' },
+    ],
+  },
+  {
     id: '2026-12-09',
     date: '2026-12-09',
     title: 'Missed one?',

@@ -35,7 +35,8 @@ export const DEFAULT_VIEW: WatchlistView = {
  * What TMDB says about a film beyond what the list stores. A field is
  * undefined until its lookup answers (or if it failed).
  */
-export type FilmFacts = { streaming?: ServiceKey[]; genres?: string[] }
+/** `onPlex`: in a Plex library shared with the household, which counts as one of our services. */
+export type FilmFacts = { streaming?: ServiceKey[]; genres?: string[]; onPlex?: boolean }
 
 export function isFiltered(view: WatchlistView): boolean {
   return view.addedBy !== null || view.onOurServices || view.genre !== null || view.hasCriticScore
@@ -62,7 +63,7 @@ export function applyView(
     const f = facts.get(e.movie.tmdbId)
     if (view.addedBy !== null && e.profileId !== view.addedBy) return false
     if (view.hasCriticScore && typeof e.movie.tomatometer !== 'number') return false
-    if (view.onOurServices && f?.streaming && !f.streaming.some((k) => enabledServices.includes(k))) return false
+    if (view.onOurServices && f?.streaming && !f.onPlex && !f.streaming.some((k) => enabledServices.includes(k))) return false
     if (view.genre !== null && f?.genres && !f.genres.includes(view.genre)) return false
     return true
   })

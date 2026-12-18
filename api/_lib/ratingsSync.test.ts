@@ -11,19 +11,22 @@ const m = vi.hoisted(() => ({
   backfill: vi.fn(() => ({ cursor: async () => ({ year: 2001, page: 2 }) }) as unknown),
   rewind: vi.fn(() => ({}) as unknown),
   alerts: vi.fn(() => ({}) as unknown),
+  plex: vi.fn(() => ({}) as unknown),
+  syncPlex: vi.fn(async (..._args: unknown[]) => ({ result: 'synced' })),
 }))
 
 vi.mock('@vercel/schedules', () => ({ handleSchedule: (fn: unknown) => fn }))
 vi.mock('./ratings.js', () => ({ syncRatings: m.syncRatings, DEFAULT_SYNC_BUDGET: 111 }))
 vi.mock('./rewind.js', () => ({ refreshRewind: m.refreshRewind }))
 vi.mock('./alerts.js', () => ({ checkWatchlist: m.checkWatchlist }))
+vi.mock('./plex.js', () => ({ syncPlex: m.syncPlex }))
 vi.mock('./scoreCache.js', () => ({
-  supabaseScoreCache: m.cache, supabaseBackfillStore: m.backfill, supabaseRewindStore: m.rewind, supabaseAlertStore: m.alerts,
+  supabaseScoreCache: m.cache, supabaseBackfillStore: m.backfill, supabaseRewindStore: m.rewind, supabaseAlertStore: m.alerts, supabasePlexStore: m.plex,
 }))
 
 const { POST } = await import('../cron/ratings-sync') as unknown as { POST: (meta: { executionId: string }) => Promise<void> }
 const NOW = new Date('2026-06-15T09:17:00.000Z').getTime()
-const RUN = 240_000, SLICE = 30_000
+const RUN = 240_000, SLICE = 30_000, PLEX = 45_000
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -36,15 +39,30 @@ beforeEach(() => {
   m.cache.mockReturnValue({})
   m.rewind.mockReturnValue({})
   m.alerts.mockReturnValue({})
+  m.plex.mockReturnValue({})
 })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks() })
 
 describe('ratings-sync schedule', () => {
-  it('rates until 60s before the end, leaving 30s each for Rewind and the alert check', async () => {
+  it('leaves 30s each for Rewind and the alert check, then 45s for Plex at the end', async () => {
     await POST({ executionId: 'e1' })
-    expect(m.syncRatings.mock.calls[0][2]).toMatchObject({ deadline: NOW + RUN - 2 * SLICE })
-    expect(m.refreshRewind.mock.calls[0][2]).toMatchObject({ deadline: NOW + RUN - SLICE, cursor: { year: 2001, page: 2 } })
-    expect(m.checkWatchlist.mock.calls[0][2]).toEqual({ deadline: NOW + RUN })
+    expect(m.syncRatings.mock.calls[0][2]).toMatchObject({ deadline: NOW + RUN - 2 * SLICE - PLEX })
+    expect(m.refreshRewind.mock.calls[0][2]).toMatchObject({ deadline: NOW + RUN - SLICE - PLEX, cursor: { year: 2001, page: 2 } })
+    expect(m.checkWatchlist.mock.calls[0][2]).toEqual({ deadline: NOW + RUN - PLEX })
+    expect(m.syncPlex.mock.calls[0][2]).toEqual({ deadline: NOW + RUN })
+  })
+
+  it('logs a failed Plex sync without failing the run', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.syncPlex.mockRejectedValueOnce(new Error('plex down'))
+    await expect(POST({ executionId: 'e1' })).resolves.toBeUndefined()
+    expect(err).toHaveBeenCalledWith('plex: nightly sync failed', 'e1', expect.any(Error))
+  })
+
+  it('skips Plex when its store is not configured', async () => {
+    m.plex.mockReturnValue(undefined)
+    await POST({ executionId: 'e1' })
+    expect(m.syncPlex).not.toHaveBeenCalled()
   })
 
   it('uses OMDB_SYNC_BUDGET when set, else the default budget', async () => {

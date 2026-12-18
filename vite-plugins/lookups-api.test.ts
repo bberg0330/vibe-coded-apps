@@ -11,11 +11,13 @@ const h = vi.hoisted(() => ({
   handleRecommendations: vi.fn(async (..._a: unknown[]) => ({ status: 200, body: { from: 'recs' } })),
   handleRewind: vi.fn(async (..._a: unknown[]) => ({ status: 200, body: { from: 'rewind' } })),
   handleAlerts: vi.fn(async (..._a: unknown[]) => ({ status: 200, body: { alerts: [] } })),
+  handlePlex: vi.fn(async (..._a: unknown[]) => ({ status: 200, body: { status: { state: 'unavailable' }, films: {} } })),
   handleSession: vi.fn(async (..._a: unknown[]) => ({ status: 401, body: { error: 'wrong_passcode' } })),
 }))
 vi.mock('../api/_lib/lookups.ts', () => h)
 vi.mock('../api/_lib/rewind.ts', () => ({ handleRewind: h.handleRewind }))
 vi.mock('../api/_lib/alerts.ts', () => ({ handleAlerts: h.handleAlerts }))
+vi.mock('../api/_lib/plex.ts', () => ({ handlePlex: h.handlePlex }))
 vi.mock('../api/_lib/session.ts', () => ({ handleSession: h.handleSession }))
 
 const { lookupsApi } = await import('./lookups-api')
@@ -50,7 +52,7 @@ afterEach(() => { vi.unstubAllEnvs() })
 describe('lookups dev plugin', () => {
   it('mounts every lookup route plus the session endpoint', () => {
     expect(Object.keys(boot()).sort()).toEqual([
-      '/api/alerts', '/api/omdb', '/api/recommendations', '/api/rewind', '/api/session', '/api/tmdb',
+      '/api/alerts', '/api/omdb', '/api/plex', '/api/recommendations', '/api/rewind', '/api/session', '/api/tmdb',
     ])
   })
 
@@ -74,6 +76,8 @@ describe('lookups dev plugin', () => {
     expect(h.handleRewind).toHaveBeenCalledWith({ year: '2020' }, 'tmdb-key', undefined)
     await call(routes['/api/alerts'], { url: '/?profile=laura' })
     expect(h.handleAlerts).toHaveBeenCalledWith('GET', { profile: 'laura' }, null, undefined)
+    await call(routes['/api/plex'], { url: '/?ids=1' })
+    expect(h.handlePlex).toHaveBeenCalledWith('GET', { ids: '1' }, null, undefined, { key: undefined })
   })
 
   it.each(['/api/tmdb', '/api/omdb', '/api/recommendations', '/api/rewind', '/api/alerts'])('%s answers 405 to anything but GET', async (route) => {

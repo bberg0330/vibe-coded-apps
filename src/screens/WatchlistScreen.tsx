@@ -8,6 +8,7 @@ import {
 import { OptionSheet } from '../components/OptionSheet'
 import { WatchlistControls } from '../components/WatchlistControls'
 import { WatchlistRow } from '../components/WatchlistRow'
+import { usePlexFilms } from '../hooks/usePlexFilms'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
 import { WATCHLIST_ROUTE_KEY } from '../router'
 import type { Profile } from '../data/profiles'
@@ -78,7 +79,15 @@ export function WatchlistScreen({
   const setView = (next: WatchlistView) => { setViewState(next); saveView(next) }
   const [sheet, setSheet] = useState<'sort' | 'genre' | 'review' | null>(null)
 
-  const facts = useFilmFacts(entries)
+  const tmdbFacts = useFilmFacts(entries)
+  const plex = usePlexFilms(entries)
+  // A film on Plex counts as on our services, like a subscription.
+  const facts = useMemo(() => {
+    if (plex.size === 0) return tmdbFacts
+    const merged = new Map(tmdbFacts)
+    for (const id of plex.keys()) merged.set(id, { ...merged.get(id), onPlex: true })
+    return merged
+  }, [tmdbFacts, plex])
   const shown = useMemo(
     () => applyView(entries, view, facts, getEnabledServices()),
     [entries, view, facts],
@@ -135,6 +144,7 @@ export function WatchlistScreen({
           onRemove={onRemove}
           pending={isPending?.(entry.movie.tmdbId) ?? false}
           streaming={onOurServices(facts.get(entry.movie.tmdbId))}
+          plex={plex.get(entry.movie.tmdbId)}
         />
       ))}
 

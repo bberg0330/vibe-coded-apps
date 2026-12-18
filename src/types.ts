@@ -215,3 +215,25 @@ export type Screen =
 
 /** Each sampled cast member's films, by actor tmdbId (as a string key), from /api/recommendations. */
 export type ActorFilms = Record<string, number[]>
+
+/**
+ * The household's Plex connection, from /api/plex (api/_lib/plex.ts).
+ * `unavailable`: the server isn't set up for Plex (no Supabase or key, e.g. local dev).
+ */
+export type PlexState = 'disconnected' | 'connected' | 'expired' | 'unavailable'
+
+export type PlexStatus = {
+  state: PlexState
+  /** Movie libraries across every Plex server shared with the account. */
+  libraries: number
+  /** ISO 8601, the last library sync; null before the first. */
+  checkedAt: string | null
+}
+
+/** A film found in a shared Plex library. */
+export type PlexFilm = {
+  /** Opens the film on app.plex.tv. */
+  url: string
+  /** Its server couldn't be reached at the last check: shown as "may be unavailable". */
+  stale: boolean
+}

@@ -1,16 +1,32 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { SERVICES, getEnabledServices, setServiceEnabled } from '../data/providers'
 import { SectionHeading } from '../components/SectionHeading'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { formatReleaseDate, latestRelease } from '../data/releaseNotes'
 import type { ServiceKey } from '../types'
+import { PlexSettings } from './PlexSettings'
 
-/** Subscriptions toggles, and a row that reopens What's new (when there are release notes). */
-export function SettingsSheet({ onClose, onWhatsNew }: { onClose: () => void; onWhatsNew?: () => void }) {
+/** Subscriptions toggles, the Plex connection, and a row that reopens What's new (when there are release notes). */
+export function SettingsSheet({ onClose, onWhatsNew, onPlexDisconnected }: {
+  onClose: () => void
+  onWhatsNew?: () => void
+  /** Shows the Undo toast after Plex is disconnected. */
+  onPlexDisconnected?: (undo: () => void) => void
+}) {
   const release = latestRelease()
   const [enabled, setEnabled] = useState<ServiceKey[]>(getEnabledServices())
   const [error, setError] = useState<string | null>(null)
   const dialogRef = useDialogFocus<HTMLDivElement>(onClose)
+
+  // The Undo toast (after Disconnect Plex) sits just above the sheet, not over its rows (Figma 03 Screens · 24 E).
+  useEffect(() => {
+    const sheet = dialogRef.current
+    if (!sheet || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement.style
+    const observer = new ResizeObserver(() => root.setProperty('--open-sheet-h', `${sheet.offsetHeight}px`))
+    observer.observe(sheet)
+    return () => { observer.disconnect(); root.removeProperty('--open-sheet-h') }
+  }, [dialogRef])
 
   const toggle = async (key: ServiceKey) => {
     const next = !enabled.includes(key)
@@ -48,6 +64,7 @@ export function SettingsSheet({ onClose, onWhatsNew }: { onClose: () => void; on
           {SERVICES[key].label}
         </label>
       ))}
+      <PlexSettings onDisconnected={onPlexDisconnected} onError={setError} />
       {release && onWhatsNew && (
         <button className="settings-link-row" onClick={onWhatsNew}>
           <span>What’s new</span>
