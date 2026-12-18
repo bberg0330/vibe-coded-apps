@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../components/Button'
-import { searchMovies, getWatchProviders } from '../api/tmdb'
+import { searchMovies } from '../api/tmdb'
 import { getRottenTomatoesScores } from '../api/omdb'
 import { MissingKeyError } from '../api/http'
 import { MovieCard } from '../components/MovieCard'
@@ -192,6 +192,8 @@ export function SearchScreen({
       return
     }
 
+    // No provider lookup: the card shows no service badge, and Cast fetches
+    // availability itself when the card is opened.
     setLastWatched({ ...sourceMovie, availability: { streaming: [], rent: [] } })
 
     getRottenTomatoesScores(sourceMovie.tmdbId).then((scores) => {
@@ -202,13 +204,6 @@ export function SearchScreen({
     }).catch(() => {
       // Supplementary enrichment: a TMDB/OMDb hiccup leaves the card's
       // score as-is.
-    })
-
-    getWatchProviders(sourceMovie.tmdbId).then((availability) => {
-      if (cancelled) return
-      setLastWatched((prev) => prev && prev.tmdbId === sourceMovie.tmdbId ? { ...prev, availability } : prev)
-    }).catch(() => {
-      // No badge is a fine fallback — never block the card on this.
     })
 
     getRecommendationsFor(activeProfileId).then((result) => {
