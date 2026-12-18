@@ -15,4 +15,10 @@ describe('LastWatchedCard', () => {
     render(<LastWatchedCard movie={{ ...movie, popcornmeter: null, availability: { streaming: [], rent: [] } }} />)
     expect(screen.queryByTitle('IMDb user rating')).not.toBeInTheDocument()
   })
+
+  it('shows no service badge, even when the film streams', () => {
+    const { container } = render(<LastWatchedCard movie={{ ...movie, availability: { streaming: ['netflix'], rent: [] } }} />)
+    expect(container.querySelector('.badge')).toBeNull()
+    expect(screen.queryByText('Netflix')).not.toBeInTheDocument()
+  })
 })

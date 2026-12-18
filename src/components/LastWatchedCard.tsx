@@ -1,6 +1,4 @@
 import { posterUrl } from '../api/tmdb'
-import { SERVICES, RENT_SERVICES } from '../data/providers'
-import { Badge } from './Badge'
 import { Poster } from './Poster'
 import type { WatchEntry, Availability } from '../types'
 
@@ -13,20 +11,11 @@ type Props = {
  * Summary of the profile's most recently watched film — no watch/watching
  * actions, since logging is what produced this entry in the first place, but
  * tapping the card opens the movie's Cast screen like MovieCard does. Unlike
- * MovieCard, the streaming badge sits inline with the year and score rather
- * than in its own row below, so the card's height doesn't depend on whether a
- * badge is present.
+ * MovieCard it shows no service badge: you've already watched it, and the
+ * Cast screen shows where to watch if you tap through.
  */
 export function LastWatchedCard({ movie, onOpen }: Props) {
   const poster = posterUrl(movie.posterPath)
-  const streamingKey = movie.availability.streaming[0]
-  const rentKey = movie.availability.rent[0]
-  const badgeLabel = streamingKey
-    ? SERVICES[streamingKey].label
-    : rentKey
-      ? RENT_SERVICES[rentKey].label
-      : null
-
   return (
     <div className="card last-watched-card">
       <button className="card-main" onClick={() => onOpen?.(movie)}>
@@ -41,7 +30,6 @@ export function LastWatchedCard({ movie, onOpen }: Props) {
             {typeof movie.popcornmeter === 'number' && (
               <span className="score" title="IMDb user rating"><span aria-hidden="true">⭐</span> {movie.popcornmeter}%<span className="sr-only"> audience score</span></span>
             )}
-            {badgeLabel && <Badge label={badgeLabel} />}
           </div>
         </div>
       </button>
