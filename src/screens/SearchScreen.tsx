@@ -12,6 +12,7 @@ import { SectionHeading } from '../components/SectionHeading'
 import { SearchInput } from '../components/SearchInput'
 import { WatchlistRow } from '../components/WatchlistRow'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
+import { usePlexIds } from '../hooks/usePlexFilms'
 import { SEARCH_ROUTE_KEY, LOG_ROUTE_KEY } from '../router'
 import { getRecommendationsFor, pickSourceMovie, type RecommendationWithAttribution } from '../data/recommendations'
 import type { ProfileId } from '../data/profiles'
@@ -97,6 +98,7 @@ export function SearchScreen({
   const [lastWatched, setLastWatched] = useState<(WatchEntry['movie'] & { availability: Availability }) | null>(null)
 
   useScrollRestoration(logMode ? LOG_ROUTE_KEY : SEARCH_ROUTE_KEY, status === 'done' || status === 'error' || status === 'nokey')
+  const plex = usePlexIds(results.map((m) => m.tmdbId))
 
   useEffect(() => {
     sessionStorage.setItem(queryKey, query)
@@ -335,6 +337,7 @@ export function SearchScreen({
           onToggleWatchlist={onToggleWatchlist}
           onWatchlist={onWatchlist(movie.tmdbId)}
           watchlistPending={isWatchlistPending?.(movie.tmdbId) ?? false}
+          plex={plex.get(movie.tmdbId)}
         />
       ))}
     </div>

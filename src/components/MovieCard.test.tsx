@@ -157,3 +157,30 @@ describe('MovieCard title wrapping', () => {
     expect(screen.getByText(movie.title)).toHaveClass('card-title', 'card-title-full')
   })
 })
+
+describe('MovieCard on Plex', () => {
+  const plex = { url: 'https://app.plex.tv/desktop/#!/server/a/details?key=%2Flibrary%2Fmetadata%2F1', stale: false }
+
+  it('leads the badges with a Plex link, and the title still opens the film', async () => {
+    const onOpen = vi.fn()
+    const { container } = render(<MovieCard movie={movie} onOpen={onOpen} onToggleWatched={vi.fn()} watched={false} plex={plex} />)
+    const link = screen.getByRole('link', { name: 'Watch Rushmore on Plex' })
+    expect(link).toHaveAttribute('href', plex.url)
+    expect(container.querySelector('.badges')?.firstElementChild).toBe(link)
+    await userEvent.click(screen.getByRole('button', { name: 'Rushmore' }))
+    expect(onOpen).toHaveBeenCalledWith(movie)
+  })
+
+  it('says "may be unavailable" when the server has not answered lately', () => {
+    render(<MovieCard movie={movie} onOpen={vi.fn()} onToggleWatched={vi.fn()} watched={false} plex={{ ...plex, stale: true }} />)
+    expect(screen.getByText('may be unavailable')).toBeInTheDocument()
+  })
+
+  it('does not say "No streaming or rental found" for a film that is only on Plex', () => {
+    const none = { ...movie, availability: { streaming: [], rent: [] } }
+    const { rerender } = render(<MovieCard movie={none} onOpen={vi.fn()} onToggleWatched={vi.fn()} watched={false} availabilityChecked />)
+    expect(screen.getByText('No streaming or rental found')).toBeInTheDocument()
+    rerender(<MovieCard movie={none} onOpen={vi.fn()} onToggleWatched={vi.fn()} watched={false} availabilityChecked plex={plex} />)
+    expect(screen.queryByText('No streaming or rental found')).not.toBeInTheDocument()
+  })
+})

@@ -573,6 +573,15 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
  * 6px from the poster (the card's 8px padding + 6).
  */
 .rec-card { position: relative; }
+/* Above the title's stretched open button (.card-open::after). */
+.rec-card .watchlist-btn.compact { z-index: 1; }
+/*
+ * The Plex row under the scores (Figma 03 Screens · 25 B). Its 44pt hit area
+ * reaches 6px up (the row gap) and 17px down, so a tap on a score still
+ * opens the film.
+ */
+.rec-plex { margin-top: 0; }
+.rec-plex a.badge-link::before { inset: -6px -4px -17px; }
 .watchlist-btn.compact {
   position: absolute; top: 14px; right: 14px;
   width: 36px; height: 36px; opacity: .92;
@@ -940,6 +949,7 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .pick-film-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pick-title { margin: 0; font-size: 22px; font-weight: 700; }
 .pick-meta { margin: 0; color: var(--muted); font-size: 14px; }
+.pick-plex { margin-top: 0; }
 .pick-actions { display: flex; gap: 8px; padding-top: 8px; }
 .pick-actions > * { flex: 1 1 0; }
 .pick-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px 0 8px; }

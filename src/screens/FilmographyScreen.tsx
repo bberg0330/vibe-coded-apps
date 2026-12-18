@@ -7,6 +7,7 @@ import { ErrorRetry } from '../components/ErrorRetry'
 import { Poster } from '../components/Poster'
 import { SectionHeading } from '../components/SectionHeading'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
+import { usePlexIds } from '../hooks/usePlexFilms'
 import { filmographyRouteKey } from '../router'
 import type { Person, Movie } from '../types'
 import { SkeletonRows } from '../components/SkeletonRows'
@@ -35,6 +36,7 @@ export function FilmographyScreen({
   const [attempt, setAttempt] = useState(0)
 
   useScrollRestoration(filmographyRouteKey(fromMovie.tmdbId, actor.tmdbId), status !== 'loading')
+  const plex = usePlexIds([...streaming, ...rent].map((m) => m.tmdbId))
 
   useEffect(() => {
     let cancelled = false
@@ -105,6 +107,7 @@ export function FilmographyScreen({
       onToggleWatchlist={onToggleWatchlist}
       onWatchlist={isOnWatchlist?.(movie.tmdbId) ?? false}
       watchlistPending={isWatchlistPending?.(movie.tmdbId) ?? false}
+      plex={plex.get(movie.tmdbId)}
     />
   )
 

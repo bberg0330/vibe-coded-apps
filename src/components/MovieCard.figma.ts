@@ -32,6 +32,13 @@ const watchingLabel = figma.selectedInstance.getEnum('State', {
 // the prop on the same line as `pending`, breaking the one-prop-per-line snippet.
 const watchingLabelProp = watchingLabel ? `\n  watchingLabel="${watchingLabel}"` : ''
 
+// On Plex: the link comes from the screen's Plex lookup (usePlexIds). Plex stale
+// lives inside that PlexFilm, so it needs no prop of its own.
+const plexProp = figma.selectedInstance.getBoolean('On Plex', {
+  true: '\n  plex={plex.get(movie.tmdbId)}',
+  false: '',
+})
+
 export default {
   id: 'MovieCard',
   imports: ["import { MovieCard } from './MovieCard'"],
@@ -42,7 +49,7 @@ export default {
   onOpen={onOpenMovie}
   onToggleWatched={onToggleWatched}
   onToggleWatchlist={onToggleWatchlist}
-  onWatchlist={onWatchlist}
+  onWatchlist={onWatchlist}${plexProp}
 />`,
   metadata: { nestable: true },
 }

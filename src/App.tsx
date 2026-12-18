@@ -1050,6 +1050,7 @@ export default function App() {
         return (
           <PickSheet
             films={films}
+            plex={pickPlex}
             checking={streamable === null}
             watchlistEmpty={visibleWatchlist.length === 0}
             sourceLabel={who ? `${who} Watchlist` : 'the Watchlist'}

@@ -4,6 +4,7 @@ import { relativeAdded } from '../data/watchlist'
 import { IconButton } from './IconButton'
 import { Poster } from './Poster'
 import { Badge } from './Badge'
+import { PlexBadge } from './PlexBadge'
 import { SERVICES } from '../data/providers'
 import type { PlexFilm, ServiceKey, WatchEntry, WatchlistEntry } from '../types'
 
@@ -65,12 +66,7 @@ export function WatchlistRow({
           </div>
           {(streaming || plex) && (
             <div className="badges">
-              {plex && (
-                <a className="badge badge-link" href={plex.url} target="_blank" rel="noopener noreferrer" aria-label={`Watch ${movie.title} on Plex`}>
-                  Plex <span aria-hidden="true">↗</span>
-                </a>
-              )}
-              {plex?.stale && <span className="badges-empty">may be unavailable</span>}
+              {plex && <PlexBadge title={movie.title} plex={plex} />}
               {!plex && streaming?.length === 0 && <span className="badges-empty">Not on your services</span>}
               {streaming && streaming.length > 0 && (() => {
                 const room = MAX_BADGES - (plex ? 1 : 0)

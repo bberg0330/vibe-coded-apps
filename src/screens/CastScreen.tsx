@@ -6,6 +6,7 @@ import { PersonCard } from '../components/PersonCard'
 import { ErrorRetry } from '../components/ErrorRetry'
 import { SectionHeading } from '../components/SectionHeading'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
+import { usePlexIds } from '../hooks/usePlexFilms'
 import { castRouteKey } from '../router'
 import type { CastMember, Movie } from '../types'
 import { SkeletonRows } from '../components/SkeletonRows'
@@ -52,6 +53,7 @@ export function CastScreen({
   const [checkedId, setCheckedId] = useState<number | null>(null)
 
   useScrollRestoration(castRouteKey(movie.tmdbId), status !== 'loading')
+  const plex = usePlexIds([movie.tmdbId])
 
   useEffect(() => {
     let cancelled = false
@@ -124,6 +126,7 @@ export function CastScreen({
         onToggleWatchlist={onToggleWatchlist}
         onWatchlist={onWatchlist}
         watchlistPending={watchlistPending}
+        plex={plex.get(movie.tmdbId)}
       />
 
       {yourRating?.watch && (() => {

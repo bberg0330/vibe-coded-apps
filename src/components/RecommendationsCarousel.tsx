@@ -1,4 +1,5 @@
 import { RecommendationCard } from './RecommendationCard'
+import { usePlexIds } from '../hooks/usePlexFilms'
 import { SectionHeading } from './SectionHeading'
 import type { Movie, CastMember } from '../types'
 import type { RecommendationWithAttribution } from '../data/recommendations'
@@ -21,6 +22,7 @@ type Props = {
 export function RecommendationsCarousel({
   movies, title, onOpen, onToggleWatchlist, isOnWatchlist, isWatchlistPending,
 }: Props) {
+  const plex = usePlexIds(movies.map((m) => m.tmdbId))
   if (movies.length === 0) return null
 
   return (
@@ -38,6 +40,7 @@ export function RecommendationsCarousel({
                 onToggleWatchlist={onToggleWatchlist}
                 onWatchlist={isOnWatchlist?.(movie.tmdbId) ?? false}
                 watchlistPending={isWatchlistPending?.(movie.tmdbId) ?? false}
+                plex={plex.get(movie.tmdbId)}
               />
             </div>
           )

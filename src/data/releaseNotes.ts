@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-18-plex-everywhere',
+    date: '2026-12-18',
+    title: 'Plex, wherever you look',
+    subtitle: 'Spot Plex films anywhere you browse',
+    rows: [
+      { glyph: '↗', title: 'Plex badges everywhere', body: 'Search, cast lists, recommendations and Pick for us now show Plex ↗ on films you can watch from a shared library.' },
+    ],
+  },
+  {
     id: '2026-12-18',
     date: '2026-12-18',
     title: 'Free seats in the house',

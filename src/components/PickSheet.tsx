@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { posterUrl } from '../api/tmdb'
 import { Button } from './Button'
 import { Chip } from './Chip'
+import { PlexBadge } from './PlexBadge'
 import { SectionHeading } from './SectionHeading'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { RUNTIME_FILTERS, fitsRuntime, formatRuntime, includesFilm, nextPick, type RuntimeFilter } from '../data/pickForUs'
-import type { WatchlistEntry } from '../types'
+import type { PlexFilm, WatchlistEntry } from '../types'
 
 const TITLE = 'Pick for us'
 
@@ -16,7 +17,9 @@ const TITLE = 'Pick for us'
  * before repeating. ✓ Watch tonight hands the film back to App to log.
  * Figma: 03 Screens · 19 (frames 2 and 3). .sheet.pick-sheet
  */
-export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, random = Math.random, checking = false, watchlistEmpty = false }: {
+export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, random = Math.random, checking = false, watchlistEmpty = false, plex }: {
+  /** Films in a Plex library shared with the household: the pick gets a "Plex ↗" link. */
+  plex?: ReadonlyMap<number, PlexFilm>
   /** The films in the draw: on the household's services already. */
   films: WatchlistEntry[]
   /** True while the where-to-watch lookups are still answering. */
@@ -89,6 +92,10 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
                   {[film.movie.year, film.runtimeMin ? formatRuntime(film.runtimeMin) : null].filter(Boolean).join(' · ')}
                 </p>
                 <p className="pick-meta">Saved by {savedBy(film.profileId)}</p>
+                {(() => {
+                  const onPlex = plex?.get(film.movie.tmdbId)
+                  return onPlex && <div className="badges pick-plex"><PlexBadge title={film.movie.title} plex={onPlex} /></div>
+                })()}
               </div>
             </div>
             <div className="pick-actions">

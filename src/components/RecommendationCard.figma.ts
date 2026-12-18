@@ -12,6 +12,11 @@ import figma from 'figma'
 const showReason = figma.selectedInstance.getBoolean('showReason')
 const reason = figma.selectedInstance.getString('reason')
 const reasonProp = showReason ? `\n  reason="${reason}"` : ''
+// On Plex: from the carousel's Plex lookup; Plex stale lives inside the PlexFilm.
+const plexProp = figma.selectedInstance.getBoolean('On Plex', {
+  true: '\n  plex={plex.get(movie.tmdbId)}',
+  false: '',
+})
 
 export default {
   id: 'RecommendationCard',
@@ -20,7 +25,7 @@ export default {
   movie={movie}
   onOpen={onOpen}${reasonProp}
   onToggleWatchlist={onToggleWatchlist}
-  onWatchlist={isOnWatchlist(movie.tmdbId)}
+  onWatchlist={isOnWatchlist(movie.tmdbId)}${plexProp}
 />`,
   metadata: { nestable: true },
 }

@@ -76,3 +76,16 @@ describe('PickSheet when the list changes underneath it', () => {
     expect(screen.getByText('Checking what’s streaming…')).toBeInTheDocument()
   })
 })
+
+describe('PickSheet on Plex', () => {
+  it('links the picked film to Plex when it is in a shared library', () => {
+    const url = 'https://app.plex.tv/desktop/#!/server/a/details?key=%2Flibrary%2Fmetadata%2F1'
+    setup({ plex: new Map([[1, { url, stale: false }]]) })
+    expect(screen.getByRole('link', { name: 'Watch Heat on Plex' })).toHaveAttribute('href', url)
+  })
+
+  it('shows no Plex link for a film that is not on Plex', () => {
+    setup({ plex: new Map() })
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+})
