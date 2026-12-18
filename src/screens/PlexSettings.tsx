@@ -38,9 +38,15 @@ export function PlexSettings({ onDisconnected, onError }: {
 }) {
   const [status, setStatus] = useState<PlexStatus | null>(null)
   const [busy, setBusy] = useState(false)
-  const mounted = useRef(true)
-  useEffect(() => () => { mounted.current = false }, [])
+  const mounted = useRef(false)
+  const popupRef = useRef<Window | null>(null)
+  // Set in the body, not only cleared: StrictMode runs effects twice in dev.
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false; popupRef.current?.close() }
+  }, [])
   const set = (s: PlexStatus) => { if (mounted.current) setStatus(s) }
+  const fail = (message: string) => { if (mounted.current) onError(message) }
 
   useEffect(() => {
     refreshPlex().then(set).catch(() => set({ state: 'unavailable', libraries: 0, checkedAt: null }))
@@ -51,6 +57,9 @@ export function PlexSettings({ onDisconnected, onError }: {
   const connect = async () => {
     // Open the window inside the tap, or the browser blocks it as a pop-up.
     const popup = window.open('', 'plex-sign-in')
+    // Plex's page gets no handle back to Movie Night.
+    if (popup) popup.opener = null
+    popupRef.current = popup
     setBusy(true)
     onError(null)
     try {
@@ -61,13 +70,14 @@ export function PlexSettings({ onDisconnected, onError }: {
       while (mounted.current && Date.now() < until) {
         await new Promise((r) => setTimeout(r, POLL_MS))
         const done = await finishPlexSignIn(pinId)
-        if (done) { set(done); popup?.close(); return }
+        if (done) { set(done); return }
       }
-      if (mounted.current) onError('Plex sign-in timed out. Try Connect again.')
+      fail('Plex sign-in timed out. Try Connect again.')
     } catch {
-      popup?.close()
-      onError("Couldn't connect to Plex. Try again in a moment.")
+      fail("Couldn't connect to Plex. Try again in a moment.")
     } finally {
+      popup?.close()
+      popupRef.current = null
       if (mounted.current) setBusy(false)
     }
   }
@@ -78,10 +88,10 @@ export function PlexSettings({ onDisconnected, onError }: {
     try {
       set(await disconnectPlex())
       onDisconnected?.(() => {
-        undoDisconnectPlex().then(set).catch(() => onError("Couldn't undo that. Connect Plex again."))
+        undoDisconnectPlex().then(set).catch(() => fail("Couldn't undo that. Connect Plex again."))
       })
     } catch {
-      onError("Couldn't disconnect Plex.")
+      fail("Couldn't disconnect Plex.")
     } finally {
       if (mounted.current) setBusy(false)
     }

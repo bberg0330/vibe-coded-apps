@@ -332,7 +332,9 @@ export function supabasePlexStore(): PlexStore | undefined {
     },
     async dropServersExcept(ids) {
       let q = supabase.from(FILMS).delete()
-      q = ids.length ? q.not('server_id', 'in', `(${ids.map((id) => `"${id.replace(/"/g, '')}"`).join(',')})`) : q.gte('tmdb_id', 0)
+      // PostgREST quoted list: escape backslashes, then quotes.
+      const quoted = ids.map((id) => `"${id.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')
+      q = ids.length ? q.not('server_id', 'in', `(${quoted})`) : q.gte('tmdb_id', 0)
       const { error } = await q
       if (error) throw error
     },
@@ -342,10 +344,13 @@ export function supabasePlexStore(): PlexStore | undefined {
       return (data ?? []).map((r) => ({ tmdbId: Number(r.tmdb_id), serverId: String(r.server_id), ratingKey: String(r.rating_key) }))
     },
     async purge() {
+      // Account first, guarded on still being disconnected: a reconnect in between keeps its films.
+      const { data, error } = await supabase.from(ACCOUNT).update({ token_enc: null, servers: [], checked_at: null })
+        .eq('id', 1).eq('state', 'disconnected').select('id')
+      if (error) throw error
+      if (!data?.length) return
       const { error: films } = await supabase.from(FILMS).delete().gte('tmdb_id', 0)
       if (films) throw films
-      const { error } = await supabase.from(ACCOUNT).update({ token_enc: null, servers: [], checked_at: null }).eq('id', 1).eq('state', 'disconnected')
-      if (error) throw error
     },
   }
 }

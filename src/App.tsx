@@ -1044,7 +1044,7 @@ export default function App() {
         />
       )}
       {pickOpen && (() => {
-        const streamable = pickStreaming && streamableOnly(visibleWatchlist, pickStreaming, getEnabledServices(), new Set(pickPlex.keys()))
+        const streamable = pickStreaming && streamableOnly(visibleWatchlist, pickStreaming, getEnabledServices(), new Set([...pickPlex].filter(([, f]) => !f.stale).map(([id]) => id)))
         const { films, owner } = pickPool(streamable ?? [], whoseTurn(getStoreSnapshot().history, PROFILES))
         const who = owner === null ? null : possessive(owner, activeProfileId, PROFILES)
         return (

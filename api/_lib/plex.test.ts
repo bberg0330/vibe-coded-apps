@@ -96,6 +96,21 @@ describe('syncPlex', () => {
     expect(state.rows.map((r) => r.tmdbId)).toEqual([3])
   })
 
+  it('deletes nothing when plex.tv answers with something that is not a list', async () => {
+    const { store, state } = memoryStore(connected(), [{ tmdbId: 1, serverId: 'a', ratingKey: '1', seenAt: '' }])
+    const fetch = vi.fn(async () => json({ error: 'maintenance' })) as unknown as typeof globalThis.fetch
+    await expect(syncPlex(store, { key: KEY, fetch, now: () => NOW })).rejects.toThrow(/not a list/)
+    expect(state.rows).toHaveLength(1)
+  })
+
+  it('asks for a new sign-in when the saved token cannot be opened (key changed)', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { store, state } = memoryStore({ ...connected(), tokenEnc: sealToken('t', Buffer.alloc(32, 9).toString('base64')) })
+    expect(await syncPlex(store, { key: KEY, fetch: fakePlex(), now: () => NOW })).toEqual({ result: 'expired' })
+    expect(state.account?.state).toBe('expired')
+    err.mockRestore()
+  })
+
   it('marks the connection expired when Plex rejects the sign-in', async () => {
     const { store, state } = memoryStore(connected())
     expect(await syncPlex(store, { key: KEY, fetch: fakePlex({ unauthorized: true }), now: () => NOW })).toEqual({ result: 'expired' })
@@ -166,6 +181,14 @@ describe('handlePlex', () => {
     expect(done.body).toMatchObject({ status: { state: 'connected' } })
     expect(state.account?.tokenEnc).not.toContain('user-token')
     expect(openToken(state.account!.tokenEnc!, KEY)).toBe('user-token')
+  })
+
+  it('finishes a disconnect on the next GET once the undo window has passed', async () => {
+    const old = { ...connected(), state: 'disconnected' as const, updatedAt: new Date(NOW.getTime() - PURGE_AFTER_MS - 1).toISOString() }
+    const { store, state } = memoryStore(old, [{ tmdbId: 1, serverId: 'a', ratingKey: '1', seenAt: '' }])
+    await handlePlex('GET', { ids: '1' }, null, store, deps())
+    expect(state.account?.tokenEnc).toBeNull()
+    expect(state.rows).toEqual([])
   })
 
   it('disconnects, and Undo puts it back', async () => {

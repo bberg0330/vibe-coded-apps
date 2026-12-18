@@ -71,7 +71,9 @@ export function sealToken(token: string, key: string): string {
 }
 
 export function openToken(sealed: string, key: string): string {
-  const [iv, tag, ct] = sealed.split('.').map((s) => Buffer.from(s, 'base64'))
+  const parts = sealed.split('.')
+  if (parts.length !== 3) throw new Error('sealed Plex token is malformed')
+  const [iv, tag, ct] = parts.map((s) => Buffer.from(s, 'base64'))
   const decipher = createDecipheriv('aes-256-gcm', keyBytes(key), iv)
   decipher.setAuthTag(tag)
   return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8')
@@ -98,7 +100,7 @@ async function plexJson(f: typeof fetch, url: string, init: RequestInit & { toke
     ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
   })
   if (res.status === 401) throw new PlexAuthError('Plex sign-in rejected')
-  if (!res.ok) throw new Error(`Plex request failed with ${res.status}: ${url.replace(/X-Plex-Token=[^&]+/, 'X-Plex-Token=…')}`)
+  if (!res.ok) throw new Error(`Plex request failed with ${res.status}: ${url}`)
   return res.json()
 }
 
@@ -123,7 +125,8 @@ type Resource = { id: string; name: string; accessToken: string; uris: string[] 
 /** Every Plex server the account can reach (its own and ones shared with it), best connection first. */
 async function serverResources(f: typeof fetch, token: string): Promise<Resource[]> {
   const raw = await plexJson(f, `${PLEX_TV}/resources?includeHttps=1&includeRelay=1`, { token })
-  if (!Array.isArray(raw)) return []
+  // Not a list: a broken answer, not "nothing shared". Throw so the sync deletes nothing.
+  if (!Array.isArray(raw)) throw new Error('Plex resources answer was not a list')
   const out: Resource[] = []
   for (const r of raw) {
     if (!isObj(r) || typeof r.provides !== 'string' || !r.provides.split(',').includes('server')) continue
@@ -172,6 +175,14 @@ export function plexFilmUrl(serverId: string, ratingKey: string): string {
   return `https://app.plex.tv/desktop/#!/server/${encodeURIComponent(serverId)}/details?key=${encodeURIComponent(`/library/metadata/${ratingKey}`)}`
 }
 
+/** Ends a disconnect once its undo window has passed: forgets the token and the films. */
+async function purgeIfDue(store: PlexStore, account: PlexAccount, now: Date): Promise<boolean> {
+  if (account.state !== 'disconnected' || !account.tokenEnc) return false
+  if (now.getTime() - Date.parse(account.updatedAt) <= PURGE_AFTER_MS) return false
+  await store.purge()
+  return true
+}
+
 // ---- sync ----------------------------------------------------------------
 
 export type PlexSyncSummary = { result: 'skipped' | 'purged' | 'expired' | 'synced'; servers?: number; films?: number; unreachable?: string[] }
@@ -186,16 +197,18 @@ export async function syncPlex(store: PlexStore, deps: PlexDeps, opts: { deadlin
   const now = deps.now?.() ?? new Date()
   const account = await store.account()
   if (!account || !deps.key) return { result: 'skipped' }
-  if (account.state === 'disconnected') {
-    if (account.tokenEnc && now.getTime() - Date.parse(account.updatedAt) > PURGE_AFTER_MS) {
-      await store.purge()
-      return { result: 'purged' }
-    }
-    return { result: 'skipped' }
-  }
+  if (account.state === 'disconnected') return (await purgeIfDue(store, account, now)) ? { result: 'purged' } : { result: 'skipped' }
   if (!account.tokenEnc) return { result: 'skipped' }
 
-  const token = openToken(account.tokenEnc, deps.key)
+  let token: string
+  try {
+    token = openToken(account.tokenEnc, deps.key)
+  } catch (err) {
+    // PLEX_TOKEN_KEY changed, or the row was damaged: the household has to sign in again.
+    console.error('plex: saved token could not be opened', err instanceof Error ? err.message : err)
+    await store.setState('expired', ['connected'])
+    return { result: 'expired' }
+  }
   let resources: Resource[]
   try {
     resources = await serverResources(f, token)
@@ -293,10 +306,12 @@ export async function handlePlex(
   }
   const f = deps.fetch ?? fetch
   const now = deps.now?.() ?? new Date()
-  const syncSoon = () => syncPlex(store, deps, { deadline: Date.now() + 40_000 }).catch((err) => console.error('plex: sync failed', err))
+  const syncSoon = () => syncPlex(store, deps, { deadline: Date.now() + 20_000 }).catch((err) => console.error('plex: sync failed', err))
   try {
     if (method === 'GET') {
-      const account = await store.account()
+      let account = await store.account()
+      // A disconnect past its undo window is finished here too, not only by the nightly run.
+      if (account && (await purgeIfDue(store, account, now))) account = await store.account()
       return { status: 200, body: { status: statusOf(account), films: account ? await filmLinks(store, account, parseIds(query.ids)) : {} } }
     }
     if (method !== 'POST') return { status: 405, body: { error: 'Method not allowed' } }
