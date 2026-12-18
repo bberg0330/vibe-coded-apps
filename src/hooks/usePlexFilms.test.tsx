@@ -29,6 +29,18 @@ describe('usePlexIds', () => {
     expect(getPlex.mock.calls).toEqual([[[1, 2]], [[3]]])
   })
 
+  it('asks again once the cache is cleared (sign-in, disconnect)', async () => {
+    getPlex.mockImplementation(async (ids: number[]) => ({ ...answer(ids, []), status: { state: 'disconnected', libraries: 0, checkedAt: null } }))
+    const first = renderHook(() => usePlexIds([1]))
+    await waitFor(() => expect(getPlex).toHaveBeenCalledTimes(1))
+    first.unmount()
+    clearPlexCache()
+    getPlex.mockImplementation(async (ids: number[]) => answer(ids, [1]))
+    const second = renderHook(() => usePlexIds([1]))
+    await waitFor(() => expect(second.result.current.has(1)).toBe(true))
+    expect(getPlex).toHaveBeenCalledTimes(2)
+  })
+
   it('shows no badges when the lookup fails', async () => {
     getPlex.mockRejectedValue(new Error('down'))
     const { result } = renderHook(() => usePlexIds([1]))

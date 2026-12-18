@@ -133,7 +133,10 @@ body {
   background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
   display: block; width: 100%;
 }
-.card-open::after { content: ''; position: absolute; inset: 0; }
+.card-open::after { content: ''; position: absolute; inset: 0; border-radius: 10px; }
+/* Keyboard focus rings the whole card, not just the title the button wraps. */
+.card-open:focus-visible { outline: none; }
+.card-open:focus-visible::after { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .poster { width: 54px; height: 81px; object-fit: cover; border-radius: 6px; flex: none; }
 .poster-empty { background: var(--poster-empty); }
 .card-body { min-width: 0; }

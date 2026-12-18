@@ -11,7 +11,10 @@ const CACHE_MS = 5 * 60_000
 /** tmdbId → its Plex film (or null: not on Plex), and when that was learned. */
 const cache = new Map<number, { film: PlexFilm | null; at: number }>()
 
-/** For tests: forget every cached answer. */
+/**
+ * Forgets every cached answer. Plex settings call it on sign-in, disconnect and
+ * undo, so answers from before don't hide or keep badges for minutes after.
+ */
 export function clearPlexCache() { cache.clear() }
 
 function cached(ids: number[], now: number): ReadonlyMap<number, PlexFilm> {

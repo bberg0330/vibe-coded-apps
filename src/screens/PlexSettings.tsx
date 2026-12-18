@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { SectionHeading } from '../components/SectionHeading'
 import { ServiceConnectRow } from '../components/ServiceConnectRow'
 import { disconnectPlex, finishPlexSignIn, refreshPlex, startPlexSignIn, undoDisconnectPlex } from '../api/plex'
+import { clearPlexCache } from '../hooks/usePlexFilms'
 import type { PlexStatus } from '../types'
 
 /** How long to wait for the user to approve the sign-in on plex.tv. */
@@ -49,7 +50,7 @@ export function PlexSettings({ onDisconnected, onError }: {
   const fail = (message: string) => { if (mounted.current) onError(message) }
 
   useEffect(() => {
-    refreshPlex().then(set).catch(() => set({ state: 'unavailable', libraries: 0, checkedAt: null }))
+    refreshPlex().then((s) => { clearPlexCache(); set(s) }).catch(() => set({ state: 'unavailable', libraries: 0, checkedAt: null }))
   }, [])
 
   if (!status || status.state === 'unavailable') return null
@@ -70,7 +71,7 @@ export function PlexSettings({ onDisconnected, onError }: {
       while (mounted.current && Date.now() < until) {
         await new Promise((r) => setTimeout(r, POLL_MS))
         const done = await finishPlexSignIn(pinId)
-        if (done) { set(done); return }
+        if (done) { clearPlexCache(); set(done); return }
       }
       fail('Plex sign-in timed out. Try Connect again.')
     } catch {
@@ -87,8 +88,9 @@ export function PlexSettings({ onDisconnected, onError }: {
     onError(null)
     try {
       set(await disconnectPlex())
+      clearPlexCache()
       onDisconnected?.(() => {
-        undoDisconnectPlex().then(set).catch(() => fail("Couldn't undo that. Connect Plex again."))
+        undoDisconnectPlex().then((s) => { clearPlexCache(); set(s) }).catch(() => fail("Couldn't undo that. Connect Plex again."))
       })
     } catch {
       fail("Couldn't disconnect Plex.")

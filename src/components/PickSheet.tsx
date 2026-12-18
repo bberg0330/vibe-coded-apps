@@ -60,6 +60,7 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
     else if (!film && fitting.length > 0) draw(fitting)
   }, [fittingKey, watchlistEmpty])
 
+  const filmPlex = film ? plex?.get(film.movie.tmdbId) : undefined
   const count = films.length === 1 ? '1 film' : `${films.length} films`
 
   return (
@@ -92,10 +93,7 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
                   {[film.movie.year, film.runtimeMin ? formatRuntime(film.runtimeMin) : null].filter(Boolean).join(' · ')}
                 </p>
                 <p className="pick-meta">Saved by {savedBy(film.profileId)}</p>
-                {(() => {
-                  const onPlex = plex?.get(film.movie.tmdbId)
-                  return onPlex && <div className="badges pick-plex"><PlexBadge title={film.movie.title} plex={onPlex} /></div>
-                })()}
+                {filmPlex && <div className="badges pick-plex"><PlexBadge title={film.movie.title} plex={filmPlex} /></div>}
               </div>
             </div>
             <div className="pick-actions">
