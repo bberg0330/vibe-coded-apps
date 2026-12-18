@@ -1,6 +1,6 @@
 # Riseset
 
-A skincare routine web app (installable PWA): a personalised morning and night routine, planned across the week from the products the user already owns. This folder is its own app. The repo-root `CLAUDE.md` describes Movie Night; its process rules (branch names, grill first, design first, code review, auto-merge) apply here too, but its Figma file, components and env vars do not.
+A skincare routine web app (installable PWA): a personalised morning and night routine, planned across the week from the products the user already owns. This folder is its own app. Every rule in the repo-root `CLAUDE.md` applies here too; read its Movie Night file names, Figma file and env vars as this app's own, listed below.
 
 ## Stack
 
@@ -14,7 +14,7 @@ File `r7gFeqlE88lsoNVUmoorF0` (Skincare Routine — App Design, Framebridge work
 - `02 Components`: Button, Day Chip, Routine Step, Why Card, Quiz Option, Night Row, Product Row, Tab Bar, Logo Mark, Wordmark.
 - `03 Screens`: every v1 screen and the clickable prototype (flows: Onboarding, Daily use, Add a product).
 
-The CSS tokens in `src/styles.css` mirror the Figma variables by name (`accent/soft` becomes `--accent-soft`). When a token changes in Figma, change it here in the same PR. Follow the repo-root "Figma sync" and "Code Connect" rules against this file.
+The CSS tokens in `src/styles.css` mirror the Figma variables by name (`accent/soft` becomes `--accent-soft`). When a token changes in Figma, change it here in the same PR. Follow the repo-root "Figma" rules (Design first, Figma to code, Code Connect) against this file.
 
 ## Product rules
 
