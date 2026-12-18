@@ -14,6 +14,9 @@ function memoryStore(account: PlexAccount | null, rows: (PlexFilmRow & { seenAt:
     setState: vi.fn(async (s, from) => { if (state.account && from.includes(state.account.state)) state.account = { ...state.account, state: s, updatedAt: NOW.toISOString() } }),
     saveSync: vi.fn(async (servers, at) => { state.account = { ...state.account!, servers, checkedAt: at.toISOString() } }),
     upsertFilms: vi.fn(async (list, seenAt) => {
+      // Like Postgres: one upsert can't touch the same (tmdb_id, server_id) twice.
+      const keys = list.map((r: PlexFilmRow) => `${r.tmdbId}:${r.serverId}`)
+      if (new Set(keys).size !== keys.length) throw new Error('ON CONFLICT DO UPDATE command cannot affect row a second time')
       for (const r of list) {
         state.rows = state.rows.filter((x) => !(x.tmdbId === r.tmdbId && x.serverId === r.serverId))
         state.rows.push({ ...r, seenAt: seenAt.toISOString() })
@@ -73,6 +76,16 @@ describe('syncPlex', () => {
       { id: 'friend', name: 'Server friend', reachable: true, libraries: 1 },
       { id: 'mine', name: 'Server mine', reachable: true, libraries: 1 },
     ])
+  })
+
+  it('copies a film once when the library holds two copies of it (e.g. two editions)', async () => {
+    const { store, state } = memoryStore(connected())
+    const fetch = fakePlex({ libraries: { friend: [{ tmdbId: 603, ratingKey: '11' }, { tmdbId: 603, ratingKey: '12' }, { tmdbId: 680, ratingKey: '22' }] } })
+
+    const summary = await syncPlex(store, { key: KEY, fetch, now: () => NOW })
+
+    expect(summary).toMatchObject({ result: 'synced', films: 2, unreachable: [] })
+    expect(state.rows.map((r) => [r.tmdbId, r.ratingKey])).toEqual([[603, '11'], [680, '22']])
   })
 
   it('keeps an unreachable server’s films and marks it unreachable', async () => {
