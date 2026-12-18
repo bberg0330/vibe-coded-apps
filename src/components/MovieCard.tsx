@@ -3,9 +3,10 @@ import { SERVICES, RENT_SERVICES } from '../data/providers'
 import { Badge } from './Badge'
 import { IconButton } from './IconButton'
 import { Pill } from './Pill'
+import { PlexBadge } from './PlexBadge'
 import { Poster } from './Poster'
 import { WatchlistButton } from './WatchlistButton'
-import type { Movie } from '../types'
+import type { Movie, PlexFilm } from '../types'
 
 type Props = {
   movie: Movie
@@ -39,12 +40,14 @@ type Props = {
   onWatchlist?: boolean
   /** True while a watchlist save for this film is in flight. */
   watchlistPending?: boolean
+  /** Set when the film is in a Plex library shared with the household: a "Plex ↗" link leads the badges. */
+  plex?: PlexFilm
 }
 
 export function MovieCard({
   movie, onOpen, onToggleWatched, watched, noOpen, pending = false,
   watchingLabel = null, recommendationTooltip = null,
-  onToggleWatchlist, onWatchlist = false, watchlistPending = false, availabilityChecked = false,
+  onToggleWatchlist, onWatchlist = false, watchlistPending = false, availabilityChecked = false, plex,
 }: Props) {
   const poster = posterUrl(movie.posterPath)
   const badges = [
@@ -52,11 +55,19 @@ export function MovieCard({
     ...movie.availability.rent.map((k) => RENT_SERVICES[k].label),
   ]
 
+  const titleText = <span className={noOpen ? 'card-title card-title-full' : 'card-title'} title={recommendationTooltip ?? undefined}>{movie.title}</span>
   const body = (
     <>
       <Poster src={poster} />
       <div className="card-body">
-        <div className={noOpen ? 'card-title card-title-full' : 'card-title'} title={recommendationTooltip ?? undefined}>{movie.title}</div>
+        {/*
+          * The open button is the title, stretched over the card by
+          * .card-open::after, so the Plex link can sit inside the card
+          * (a link can't go inside a button). Same as WatchlistRow.
+          */}
+        {noOpen
+          ? titleText
+          : <button className="card-open" onClick={() => onOpen?.(movie)}>{titleText}</button>}
         <div className="card-meta">
           {movie.year !== null && <span>{movie.year}</span>}
           <span className={movie.tomatometer === null ? 'score-none' : 'score'} title="Critic score">
@@ -78,8 +89,9 @@ export function MovieCard({
           {watchingLabel && <Pill>{watchingLabel}</Pill>}
         </div>
         <div className="badges">
+          {plex && <PlexBadge title={movie.title} plex={plex} />}
           {badges.map((label) => <Badge label={label} key={label} />)}
-          {availabilityChecked && badges.length === 0 && <span className="badges-empty">No streaming or rental found</span>}
+          {availabilityChecked && !plex && badges.length === 0 && <span className="badges-empty">No streaming or rental found</span>}
         </div>
       </div>
     </>
@@ -87,9 +99,7 @@ export function MovieCard({
 
   return (
     <div className="card">
-      {noOpen
-        ? <div className="card-main">{body}</div>
-        : <button className="card-main" onClick={() => onOpen?.(movie)}>{body}</button>}
+      <div className={noOpen ? 'card-main' : 'card-main card-main-stretch'}>{body}</div>
 
       <div className="card-actions">
         <IconButton

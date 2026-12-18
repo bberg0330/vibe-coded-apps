@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
 import { render, screen } from '@testing-library/react'
 import { RecommendationCard } from './RecommendationCard'
 import type { Movie } from '../types'
@@ -25,5 +26,23 @@ describe('RecommendationCard', () => {
   it('no longer shows the year', () => {
     render(<RecommendationCard movie={movie()} />)
     expect(screen.queryByText('2009')).not.toBeInTheDocument()
+  })
+})
+
+describe('RecommendationCard on Plex', () => {
+  const plex = { url: 'https://app.plex.tv/desktop/#!/server/a/details?key=%2Flibrary%2Fmetadata%2F1', stale: true }
+
+  it('adds a Plex link under the scores; the title still opens the film', async () => {
+    const onOpen = vi.fn()
+    render(<RecommendationCard movie={movie()} onOpen={onOpen} plex={plex} />)
+    expect(screen.getByRole('link', { name: 'Watch Fantastic Mr. Fox on Plex' })).toHaveAttribute('href', plex.url)
+    expect(screen.getByText('may be unavailable')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Fantastic Mr. Fox' }))
+    expect(onOpen).toHaveBeenCalled()
+  })
+
+  it('shows no Plex row for a film that is not on Plex', () => {
+    render(<RecommendationCard movie={movie()} />)
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 })
