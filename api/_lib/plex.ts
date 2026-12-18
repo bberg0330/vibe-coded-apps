@@ -235,13 +235,21 @@ export async function syncPlex(store: PlexStore, deps: PlexDeps, opts: { deadlin
       continue
     }
     let complete = true
+    // A library can hold a film twice (two editions or qualities): keep the first copy only.
+    const seen = new Set<number>()
     try {
       for (const key of found.keys) {
         for (let start = 0; ; start += PAGE_SIZE) {
           if (opts.deadline !== undefined && Date.now() > opts.deadline) { complete = false; break }
           const page = await libraryPage(f, found.uri, server.accessToken, key, start)
-          if (page.films.length) await store.upsertFilms(page.films.map((x) => ({ ...x, serverId: server.id })), now)
-          films += page.films.length
+          const fresh: typeof page.films = []
+          for (const film of page.films) {
+            if (seen.has(film.tmdbId)) continue
+            seen.add(film.tmdbId)
+            fresh.push(film)
+          }
+          if (fresh.length) await store.upsertFilms(fresh.map((x) => ({ ...x, serverId: server.id })), now)
+          films += fresh.length
           if (page.done) break
         }
         if (!complete) break

@@ -14,6 +14,9 @@ function memoryStore(account: PlexAccount | null, rows: (PlexFilmRow & { seenAt:
     setState: vi.fn(async (s, from) => { if (state.account && from.includes(state.account.state)) state.account = { ...state.account, state: s, updatedAt: NOW.toISOString() } }),
     saveSync: vi.fn(async (servers, at) => { state.account = { ...state.account!, servers, checkedAt: at.toISOString() } }),
     upsertFilms: vi.fn(async (list, seenAt) => {
+      // Like Postgres: one upsert can't touch the same (tmdb_id, server_id) twice.
+      const keys = list.map((r: PlexFilmRow) => `${r.tmdbId}:${r.serverId}`)
+      if (new Set(keys).size !== keys.length) throw new Error('ON CONFLICT DO UPDATE command cannot affect row a second time')
       for (const r of list) {
         state.rows = state.rows.filter((x) => !(x.tmdbId === r.tmdbId && x.serverId === r.serverId))
         state.rows.push({ ...r, seenAt: seenAt.toISOString() })
@@ -46,7 +49,10 @@ function fakePlex(opts: { libraries?: Record<string, { tmdbId: number; ratingKey
     if (host.startsWith('local-') || opts.down?.includes(id)) throw new Error('timeout')
     if (url.endsWith('/library/sections')) return json({ MediaContainer: { Directory: [{ key: '1', type: 'movie' }, { key: '2', type: 'show' }] } })
     if (url.includes('/library/sections/1/all')) {
-      return json({ MediaContainer: { totalSize: libs[id].length, Metadata: libs[id].map((f) => ({ ratingKey: f.ratingKey, Guid: [{ id: 'imdb://tt1' }, { id: `tmdb://${f.tmdbId}` }] })) } })
+      const q = new URL(url).searchParams
+      const start = Number(q.get('X-Plex-Container-Start') ?? 0)
+      const page = libs[id].slice(start, start + Number(q.get('X-Plex-Container-Size') ?? libs[id].length))
+      return json({ MediaContainer: { totalSize: libs[id].length, Metadata: page.map((f) => ({ ratingKey: f.ratingKey, Guid: [{ id: 'imdb://tt1' }, { id: `tmdb://${f.tmdbId}` }] })) } })
     }
     throw new Error(`unexpected ${url}`)
   }) as unknown as typeof fetch
@@ -73,6 +79,27 @@ describe('syncPlex', () => {
       { id: 'friend', name: 'Server friend', reachable: true, libraries: 1 },
       { id: 'mine', name: 'Server mine', reachable: true, libraries: 1 },
     ])
+  })
+
+  it('copies a film once when the library holds two copies of it (e.g. two editions)', async () => {
+    const { store, state } = memoryStore(connected())
+    const fetch = fakePlex({ libraries: { friend: [{ tmdbId: 603, ratingKey: '11' }, { tmdbId: 603, ratingKey: '12' }, { tmdbId: 680, ratingKey: '22' }] } })
+
+    const summary = await syncPlex(store, { key: KEY, fetch, now: () => NOW })
+
+    expect(summary).toMatchObject({ result: 'synced', films: 2, unreachable: [] })
+    expect(state.rows.map((r) => [r.tmdbId, r.ratingKey])).toEqual([[603, '11'], [680, '22']])
+  })
+
+  it('copies a film once when its two copies fall on different pages', async () => {
+    const { store, state } = memoryStore(connected())
+    const first = Array.from({ length: 500 }, (_, i) => ({ tmdbId: i + 1, ratingKey: `k${i + 1}` }))
+    const fetch = fakePlex({ libraries: { friend: [...first, { tmdbId: 1, ratingKey: 'copy' }] } })
+
+    const summary = await syncPlex(store, { key: KEY, fetch, now: () => NOW })
+
+    expect(summary).toMatchObject({ result: 'synced', films: 500, unreachable: [] })
+    expect(state.rows.find((r) => r.tmdbId === 1)?.ratingKey).toBe('k1')
   })
 
   it('keeps an unreachable server’s films and marks it unreachable', async () => {
