@@ -3,6 +3,7 @@ import { HistoryMenu } from './HistoryMenu'
 import { IconButton } from './IconButton'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Poster } from './Poster'
+import { useCurrentScores } from '../hooks/useCurrentScores'
 import { RatingPicker } from './RatingPicker'
 import { canSeeOthers, pickLabel, ratingOf, ratingPhrase } from '../data/ratings'
 import type { DatedWatch } from '../data/history'
@@ -54,7 +55,9 @@ export function HistoryRow({
   /** Omit to hide "Move to Seen before" from the menu. */
   onMoveToSeenBefore?: () => void
 }) {
-  const poster = posterUrl(entry.movie.posterPath)
+  // Today's scores, not the ones stored the night it was watched (same as WatchlistRow).
+  const movie = useCurrentScores(entry.movie)
+  const poster = posterUrl(movie.posterPath)
   const [rateOpen, setRateOpen] = useState(false)
   const summary = rating ? ratingsSummary(entry, rating.me, rating.profiles) : []
   const unrated = rating !== undefined && ratingOf(entry, rating.me) === undefined
@@ -96,7 +99,7 @@ export function HistoryRow({
       <div ref={cardRef} className={['card', lineOutside && 'has-rate', overlay && 'has-overlay'].filter(Boolean).join(' ')}>
         <button
           className="card-main"
-          onClick={() => onOpenMovie?.(entry.movie)}
+          onClick={() => onOpenMovie?.(movie)}
           style={{ cursor: onOpenMovie ? 'pointer' : 'default' }}
         >
           <Poster src={poster} />
@@ -104,8 +107,8 @@ export function HistoryRow({
             <div className="card-title" data-testid="history-title">{entry.movie.title}</div>
             <div className="card-meta">
               <span>{new Date(entry.watchedAt).toLocaleDateString()}</span>
-              {entry.movie.tomatometer !== null && (
-                <span className="score" title="Critic score"><span aria-hidden="true">🍅</span> {entry.movie.tomatometer}%<span className="sr-only"> critic score</span></span>
+              {typeof movie.tomatometer === 'number' && (
+                <span className="score" title="Critic score"><span aria-hidden="true">🍅</span> {movie.tomatometer}%<span className="sr-only"> critic score</span></span>
               )}
               {/*
                 * Guard on the value, not just on null: entries written
@@ -114,8 +117,8 @@ export function HistoryRow({
                 * ⭐ rather than 🍿 — the number is IMDb's user rating,
                 * not Rotten Tomatoes' Popcornmeter.
                 */}
-              {typeof entry.movie.popcornmeter === 'number' && (
-                <span className="score" title="IMDb user rating"><span aria-hidden="true">⭐</span> {entry.movie.popcornmeter}%<span className="sr-only"> audience score</span></span>
+              {typeof movie.popcornmeter === 'number' && (
+                <span className="score" title="IMDb user rating"><span aria-hidden="true">⭐</span> {movie.popcornmeter}%<span className="sr-only"> audience score</span></span>
               )}
               {count > 1 && <span className="rewatch">watched {count}×</span>}
             </div>
