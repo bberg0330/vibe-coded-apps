@@ -242,7 +242,12 @@ export async function syncPlex(store: PlexStore, deps: PlexDeps, opts: { deadlin
         for (let start = 0; ; start += PAGE_SIZE) {
           if (opts.deadline !== undefined && Date.now() > opts.deadline) { complete = false; break }
           const page = await libraryPage(f, found.uri, server.accessToken, key, start)
-          const fresh = page.films.filter((x) => !seen.has(x.tmdbId) && seen.add(x.tmdbId))
+          const fresh: typeof page.films = []
+          for (const film of page.films) {
+            if (seen.has(film.tmdbId)) continue
+            seen.add(film.tmdbId)
+            fresh.push(film)
+          }
           if (fresh.length) await store.upsertFilms(fresh.map((x) => ({ ...x, serverId: server.id })), now)
           films += fresh.length
           if (page.done) break
