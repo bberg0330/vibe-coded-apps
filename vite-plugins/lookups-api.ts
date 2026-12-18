@@ -8,6 +8,7 @@ import {
 import { handleSession, type SessionConfig } from '../api/_lib/session.ts'
 import { handleRewind } from '../api/_lib/rewind.ts'
 import { handleAlerts } from '../api/_lib/alerts.ts'
+import { handlePlex } from '../api/_lib/plex.ts'
 
 /** `path` is whatever follows the route (connect strips the mount point), e.g. '/movie/123'. */
 type Handler = (path: string, query: Record<string, string>, keys: LookupKeys) => Promise<LookupResult>
@@ -29,6 +30,8 @@ export function lookupsApi(): Plugin {
     '/api/rewind': (_path, q, k) => handleRewind(q, k.tmdbToken, undefined),
     // No Supabase in dev: never any alerts.
     '/api/alerts': (_path, q) => handleAlerts('GET', q, null, undefined),
+    // No Supabase in dev: Plex reads as not set up.
+    '/api/plex': (_path, q) => handlePlex('GET', q, null, undefined, { key: undefined }),
   }
 
   return {

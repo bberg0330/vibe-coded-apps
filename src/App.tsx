@@ -25,6 +25,7 @@ import { pendingRatings, latestWatch, ratingOf, pastToRate, ratePastPrompted, ma
 import { whoseTurn, turnLine, possessive, pickHint } from './data/turns'
 import { pickPool, streamableOnly } from './data/pickForUs'
 import { useStreamingLookup } from './hooks/useStreamingLookup'
+import { usePlexFilms } from './hooks/usePlexFilms'
 import { getEnabledServices } from './data/providers'
 import { PickSheet } from './components/PickSheet'
 import { getMovieRuntime } from './api/tmdb'
@@ -222,6 +223,7 @@ export default function App() {
   const [pickOpen, setPickOpen] = useState(false)
   // Pick for us draws only from films on the household's services.
   const pickStreaming = useStreamingLookup(getWatchlist(), pickOpen)
+  const pickPlex = usePlexFilms(getWatchlist(), pickOpen)
   const runtimeLookups = useRef(new Set<number>())
   // True once What's new or the rating prompt opened this load: the sweep prompt never shares an open with them.
   const otherPromptShown = useRef(false)
@@ -1010,6 +1012,7 @@ export default function App() {
         <SettingsSheet
           onClose={() => setSettingsOpen(false)}
           onWhatsNew={() => { whatsNewFromSettings.current = true; setSettingsOpen(false); setWhatsNewOpen(true) }}
+          onPlexDisconnected={(undo) => showUndo({ message: 'Disconnected Plex', action: undo })}
         />
       )}
       {whatsNewOpen && release && <WhatsNewSheet release={release} onClose={closeWhatsNew} />}
@@ -1041,7 +1044,7 @@ export default function App() {
         />
       )}
       {pickOpen && (() => {
-        const streamable = pickStreaming && streamableOnly(visibleWatchlist, pickStreaming, getEnabledServices())
+        const streamable = pickStreaming && streamableOnly(visibleWatchlist, pickStreaming, getEnabledServices(), new Set([...pickPlex].filter(([, f]) => !f.stale).map(([id]) => id)))
         const { films, owner } = pickPool(streamable ?? [], whoseTurn(getStoreSnapshot().history, PROFILES))
         const who = owner === null ? null : possessive(owner, activeProfileId, PROFILES)
         return (

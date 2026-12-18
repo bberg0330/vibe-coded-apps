@@ -5,19 +5,24 @@ import { IconButton } from './IconButton'
 import { Poster } from './Poster'
 import { Badge } from './Badge'
 import { SERVICES } from '../data/providers'
-import type { ServiceKey, WatchEntry, WatchlistEntry } from '../types'
+import type { PlexFilm, ServiceKey, WatchEntry, WatchlistEntry } from '../types'
 
 /** Rows show this many service badges, then "+N" (Figma 03 Screens · 21). */
 const MAX_BADGES = 2
 
 /**
- * One film on the shared watchlist: poster, title, year + scores, and who
- * added it. ✓ logs a watch (which also takes it off the list); × removes it
- * from the list without logging anything. Same card shell as HistoryRow.
+ * One film on the shared watchlist: poster, title, year + scores, where it
+ * streams, and who added it. ✓ logs a watch (which also takes it off the
+ * list); × removes it from the list without logging anything. A film in a
+ * shared Plex library gets a "Plex ↗" link badge first. Same card shell as
+ * HistoryRow, except the open button is the title stretched over the row, so
+ * the Plex link can sit inside it.
  */
 export function WatchlistRow({
-  entry, addedByName, onOpenMovie, onMarkWatched, onRemove, pending = false, now, streaming,
+  entry, addedByName, onOpenMovie, onMarkWatched, onRemove, pending = false, now, streaming, plex,
 }: {
+  /** Set when the film is in a Plex library shared with the household. */
+  plex?: PlexFilm
   /**
    * The household's switched-on services this film streams on. Undefined while
    * unknown (lookup loading or failed): no line. Empty: "Not on your services".
@@ -39,14 +44,16 @@ export function WatchlistRow({
 
   return (
     <div className="card">
-      <button
-        className="card-main"
-        onClick={() => onOpenMovie?.(movie)}
-        style={{ cursor: onOpenMovie ? 'pointer' : 'default' }}
-      >
+      <div className="card-main card-main-stretch">
         <Poster src={posterUrl(movie.posterPath)} />
         <div className="card-body">
-          <div className="card-title" data-testid="watchlist-title">{movie.title}</div>
+          <button
+            className="card-open"
+            onClick={() => onOpenMovie?.(movie)}
+            style={{ cursor: onOpenMovie ? 'pointer' : 'default' }}
+          >
+            <span className="card-title" data-testid="watchlist-title">{movie.title}</span>
+          </button>
           <div className="card-meta">
             {movie.year !== null && <span>{movie.year}</span>}
             {typeof movie.tomatometer === 'number' && (
@@ -56,21 +63,29 @@ export function WatchlistRow({
               <span className="score" title="IMDb user rating"><span aria-hidden="true">⭐</span> {movie.popcornmeter}%<span className="sr-only"> audience score</span></span>
             )}
           </div>
-          {streaming && (
+          {(streaming || plex) && (
             <div className="badges">
-              {streaming.length === 0
-                ? <span className="badges-empty">Not on your services</span>
-                : <>
-                    {streaming.slice(0, MAX_BADGES).map((k) => <Badge label={SERVICES[k].label} key={k} />)}
-                    {streaming.length > MAX_BADGES && <Badge label={`+${streaming.length - MAX_BADGES}`} />}
-                  </>}
+              {plex && (
+                <a className="badge badge-link" href={plex.url} target="_blank" rel="noopener noreferrer" aria-label={`Watch ${movie.title} on Plex`}>
+                  Plex <span aria-hidden="true">↗</span>
+                </a>
+              )}
+              {plex?.stale && <span className="badges-empty">may be unavailable</span>}
+              {!plex && streaming?.length === 0 && <span className="badges-empty">Not on your services</span>}
+              {streaming && streaming.length > 0 && (() => {
+                const room = MAX_BADGES - (plex ? 1 : 0)
+                return <>
+                  {streaming.slice(0, room).map((k) => <Badge label={SERVICES[k].label} key={k} />)}
+                  {streaming.length > room && <Badge label={`+${streaming.length - room}`} />}
+                </>
+              })()}
             </div>
           )}
           <div className="card-meta added-by">
             Added by {addedByName} · {relativeAdded(entry.addedAt, now)}
           </div>
         </div>
-      </button>
+      </div>
 
       <div className="card-actions">
         <IconButton

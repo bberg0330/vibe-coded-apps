@@ -159,8 +159,30 @@ Rotten Tomatoes scores on 23 Nov 2026. The audience score is IMDb's rating ×10.
   `movie_night_alerts`. `/api/alerts?profile=…` serves a profile's alerts from
   the last 30 days for films still listed and unwatched; POST clears them for
   that profile. Local dev has no alerts.
+- **Plex libraries**, after alerts in the same run (the last 45 seconds): for
+  the household's Plex sign-in, every server shared with it (and its own) is
+  asked for its movie libraries, and each film with a TMDB id is copied to
+  `movie_night_plex_films`. A server that doesn't answer keeps yesterday's
+  films, which the app shows as "may be unavailable"; a server no longer shared
+  loses them. Plex rejecting the sign-in marks it expired (Settings shows
+  Reconnect). Opening Settings re-syncs too, at most every 10 minutes.
 
-Vercel env vars: `OMDB_SYNC_BUDGET` (optional, default 950). The function
+## Plex
+
+Settings → **Shared with us** → Connect opens Plex's own sign-in page (a PIN
+sign-in, so Movie Night never sees the password). The token is kept in
+`movie_night_plex_account`, sealed with AES-256-GCM under `PLEX_TOKEN_KEY`;
+the browser only ever gets the connection state and app.plex.tv links for
+films. Disconnect can be undone from the toast; an hour later the nightly run
+deletes the token and the library copy. `/api/plex` (GET `?ids=…`, POST
+`{ action }`) is in `api/_lib/plex.ts`. Without `PLEX_TOKEN_KEY` or Supabase
+(local dev included), the section is hidden.
+
+`PLEX_TOKEN_KEY` is 32 random bytes, base64: `openssl rand -base64 32`.
+Changing it makes the saved token unreadable, so connect Plex again after.
+
+Vercel env vars: `OMDB_SYNC_BUDGET` (optional, default 950), `PLEX_TOKEN_KEY`
+(sensitive; production and preview, see *Plex* above). The function
 has no public URL, so it needs no `CRON_SECRET`. Apply
 `supabase/migrations/20261123000000_score_sync.sql` and
 `supabase/migrations/20261124000000_rewind_years.sql` and
@@ -168,7 +190,8 @@ has no public URL, so it needs no `CRON_SECRET`. Apply
 `supabase/migrations/20261124020000_clear_alerts_function.sql` and
 `supabase/migrations/20261124030000_rewind_former_ids.sql` and
 `supabase/migrations/20261125000000_rewind_ranking_version.sql` and
-`supabase/migrations/20261208000000_store_revision.sql` before deploying.
+`supabase/migrations/20261208000000_store_revision.sql` and
+`supabase/migrations/20261218000000_plex.sql` before deploying.
 The last adds `movie_night_store.revision`, which `/api/store` writes against
 (compare-and-swap, retried a few times, then 503): without it every store
 write fails.

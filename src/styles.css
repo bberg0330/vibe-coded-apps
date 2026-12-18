@@ -124,6 +124,16 @@ body {
   background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer;
   min-width: 0;
 }
+/*
+ * A row whose body holds a link (the Plex badge) can't be one big button, so
+ * the title is the button and its ::after stretches over the whole row.
+ */
+.card-main-stretch { position: relative; cursor: default; }
+.card-open {
+  background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  display: block; width: 100%;
+}
+.card-open::after { content: ''; position: absolute; inset: 0; }
 .poster { width: 54px; height: 81px; object-fit: cover; border-radius: 6px; flex: none; }
 .poster-empty { background: var(--poster-empty); }
 .card-body { min-width: 0; }
@@ -146,6 +156,17 @@ body {
 }
 /* "Not on your services" / "No streaming or rental found": badge-sized muted text, no pill. */
 .badges-empty { font-size: 12px; line-height: 21px; color: var(--muted); }
+/*
+ * The Plex badge is a link (Figma 03 Screens · 24 D): a gold outline marks it
+ * as tappable, unlike the plain badges. The hit area grows to 44px tall around
+ * the 21px pill without moving the layout, and sits above the row's stretched
+ * open button.
+ */
+a.badge-link {
+  position: relative; z-index: 1; text-decoration: none;
+  box-shadow: inset 0 0 0 1px var(--accent-text);
+}
+a.badge-link::before { content: ''; position: absolute; inset: -12px -4px; }
 /* Fixed-artwork square; sized by the width/height attributes. */
 .app-icon { display: block; flex: none; }
 .pill {
@@ -510,6 +531,16 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 /* Brand gold instead of the browser's blue; the UA picks a dark tick for a light accent. */
 .toggle-row input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; }
 
+/* Settings' "Shared with us" (Figma 03 Screens · 24): 12px gap, a 1px divider, then the heading and rows. */
+.settings-section { margin-top: 12px; border-top: 1px solid var(--border); }
+.settings-section h2 { margin: 0; }
+/* ServiceConnectRow: name + caption left, one 44pt button right. */
+.service-connect-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.service-connect-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.service-connect-name { font-size: 15px; line-height: 18px; color: var(--text); }
+.service-connect-caption { font-size: 12px; line-height: 14px; color: var(--muted); }
+.service-connect-caption.danger { color: var(--danger-text); }
+
 /*
  * History rows used to be <button class="card">, which inherited the UA
  * default border and shrink-to-fit width — every row rendered a little
@@ -642,7 +673,8 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
  */
 .toast {
   position: fixed; left: 12px; right: 12px; z-index: 30;
-  bottom: calc(var(--tabbar-h) + 12px + env(safe-area-inset-bottom));
+  /* Above the tab bar, or above an open sheet that publishes its height (Settings). */
+  bottom: max(calc(var(--tabbar-h) + 12px + env(safe-area-inset-bottom)), calc(var(--open-sheet-h, 0px) + 12px));
   max-width: 616px; margin: 0 auto;
   display: flex; align-items: center; gap: 12px;
   padding: 4px 4px 4px 16px; border-radius: 10px;

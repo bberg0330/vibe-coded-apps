@@ -19,13 +19,15 @@ export function pickPool(watchlist: WatchlistEntry[], turn: string | null): { fi
 }
 
 /**
- * Films you can stream tonight: on at least one switched-on service. A film whose
- * lookup failed (absent from `streaming`) is left out: if we can't confirm it, don't pick it.
+ * Films you can stream tonight: on at least one switched-on service, or in a
+ * shared Plex library (`onPlex`). A film whose lookup failed (absent from
+ * `streaming`) is left out unless Plex has it: if we can't confirm it, don't pick it.
  */
 export function streamableOnly(
   films: WatchlistEntry[], streaming: ReadonlyMap<number, ServiceKey[]>, enabled: ServiceKey[],
+  onPlex: ReadonlySet<number> = new Set(),
 ): WatchlistEntry[] {
-  return films.filter((e) => streaming.get(e.movie.tmdbId)?.some((k) => enabled.includes(k)) ?? false)
+  return films.filter((e) => onPlex.has(e.movie.tmdbId) || (streaming.get(e.movie.tmdbId)?.some((k) => enabled.includes(k)) ?? false))
 }
 
 function runtimeFilter(id: RuntimeFilter) {

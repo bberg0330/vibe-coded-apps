@@ -86,3 +86,36 @@ describe('WatchlistRow where to watch', () => {
     expect(screen.queryByText('Not on your services')).not.toBeInTheDocument()
   })
 })
+
+describe('WatchlistRow on Plex', () => {
+  beforeEach(() => { vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') })) })
+  const plex = { url: 'https://app.plex.tv/desktop/#!/server/a/details?key=%2Flibrary%2Fmetadata%2F1', stale: false }
+
+  it('puts a Plex link badge first, then one service', () => {
+    render(<WatchlistRow entry={entry(null, null)} {...props} streaming={['netflix', 'prime']} plex={plex} />)
+    const link = screen.getByRole('link', { name: 'Watch Past Lives on Plex' })
+    expect(link).toHaveAttribute('href', plex.url)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(screen.getByText('Netflix')).toBeInTheDocument()
+    expect(screen.getByText('+1')).toBeInTheDocument()
+  })
+
+  it('shows the Plex badge even while the TMDB lookup is unknown, and never "Not on your services"', () => {
+    const { rerender } = render(<WatchlistRow entry={entry(null, null)} {...props} plex={plex} />)
+    expect(screen.getByRole('link', { name: /on plex/i })).toBeInTheDocument()
+    rerender(<WatchlistRow entry={entry(null, null)} {...props} streaming={[]} plex={plex} />)
+    expect(screen.queryByText('Not on your services')).not.toBeInTheDocument()
+  })
+
+  it('says "may be unavailable" when its server could not be reached', () => {
+    render(<WatchlistRow entry={entry(null, null)} {...props} plex={{ ...plex, stale: true }} />)
+    expect(screen.getByText('may be unavailable')).toBeInTheDocument()
+  })
+
+  it('still opens the film from its title', async () => {
+    const onOpenMovie = vi.fn()
+    render(<WatchlistRow entry={entry(null, null)} {...props} plex={plex} onOpenMovie={onOpenMovie} />)
+    screen.getByRole('button', { name: 'Past Lives' }).click()
+    expect(onOpenMovie).toHaveBeenCalled()
+  })
+})

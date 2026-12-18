@@ -66,6 +66,10 @@ describe('applyView: filters', () => {
   it('on our services keeps films on an enabled service, and films not looked up yet', () => {
     expect(titles(applyView(list, view({ onOurServices: true }), facts, ['netflix']))).toEqual(['delta', 'Alpha'])
   })
+  it('on our services also keeps a film that is on Plex', () => {
+    const withPlex = new Map([...facts].map(([id, f]) => [id, { ...f, onPlex: true }]))
+    expect(titles(applyView(list, view({ onOurServices: true }), withPlex, ['netflix']))).toHaveLength(list.length)
+  })
   it('genre keeps matching films, and films not looked up yet', () => {
     expect(titles(applyView(list, view({ genre: 'Drama' }), facts, []))).toEqual(['delta', 'bravo', 'Alpha'])
   })

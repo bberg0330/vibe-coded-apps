@@ -20,6 +20,7 @@ const routes = {
   alerts: (await import('../alerts')).default,
   scores: (await import('../scores')).default,
   store: (await import('../store')).default,
+  plex: (await import('../plex')).default,
 }
 
 function fakeRes() {

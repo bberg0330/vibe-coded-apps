@@ -3,7 +3,8 @@ import { syncRatings, DEFAULT_SYNC_BUDGET } from '../_lib/ratings.js'
 import { serverKeys } from '../_lib/respond.js'
 import { refreshRewind } from '../_lib/rewind.js'
 import { checkWatchlist } from '../_lib/alerts.js'
-import { supabaseAlertStore, supabaseBackfillStore, supabaseRewindStore, supabaseScoreCache } from '../_lib/scoreCache.js'
+import { supabaseAlertStore, supabaseBackfillStore, supabasePlexStore, supabaseRewindStore, supabaseScoreCache } from '../_lib/scoreCache.js'
+import { syncPlex } from '../_lib/plex.js'
 
 /** Leave headroom under the function's maxDuration (vercel.json) to write results. */
 const RUN_FOR_MS = 240_000
@@ -11,6 +12,8 @@ const RUN_FOR_MS = 240_000
 const REWIND_MS = 30_000
 /** Time kept back, after Rewind, for the watchlist alert check. */
 const ALERTS_MS = 30_000
+/** Time kept back, after alerts, for copying the shared Plex libraries. */
+const PLEX_MS = 45_000
 
 /**
  * Nightly rating sync, run by the `ratings-sync` Vercel Schedule (see
@@ -29,18 +32,29 @@ export const POST = handleSchedule(async (metadata) => {
   const backfill = supabaseBackfillStore()
   const deadline = Date.now() + RUN_FOR_MS
   // Rating gets most of the run; Rewind needs only a few TMDB calls per year.
-  const summary = await syncRatings(keys, cache, { budget, deadline: deadline - REWIND_MS - ALERTS_MS, backfill })
+  const summary = await syncRatings(keys, cache, { budget, deadline: deadline - REWIND_MS - ALERTS_MS - PLEX_MS, backfill })
   console.log('ratings-sync', metadata.executionId, JSON.stringify(summary))
 
   const rewind = supabaseRewindStore()
   if (rewind && backfill && keys.tmdbToken) {
-    const result = await refreshRewind(keys.tmdbToken, rewind, { cursor: await backfill.cursor(), deadline: deadline - ALERTS_MS })
+    const result = await refreshRewind(keys.tmdbToken, rewind, { cursor: await backfill.cursor(), deadline: deadline - ALERTS_MS - PLEX_MS })
     console.log('rewind', metadata.executionId, JSON.stringify(result))
   }
 
   const alerts = supabaseAlertStore()
   if (alerts && keys.tmdbToken) {
-    const result = await checkWatchlist(keys.tmdbToken, alerts, { deadline })
+    const result = await checkWatchlist(keys.tmdbToken, alerts, { deadline: deadline - PLEX_MS })
     console.log('alerts', metadata.executionId, JSON.stringify(result))
+  }
+
+  // Plex last: a friend's sleeping server shouldn't cost the other jobs their time.
+  const plex = supabasePlexStore()
+  if (plex) {
+    try {
+      const result = await syncPlex(plex, { key: process.env.PLEX_TOKEN_KEY }, { deadline })
+      console.log('plex', metadata.executionId, JSON.stringify(result))
+    } catch (err) {
+      console.error('plex: nightly sync failed', metadata.executionId, err)
+    }
   }
 })

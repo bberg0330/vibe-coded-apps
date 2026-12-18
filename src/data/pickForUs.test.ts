@@ -60,4 +60,7 @@ describe('streamableOnly', () => {
   it('keeps nothing with no services switched on', () => {
     expect(streamableOnly([se(1), se(2)], streaming, [])).toEqual([])
   })
+  it('counts a film on Plex as streamable, even when TMDB has no answer', () => {
+    expect(streamableOnly([se(1), se(2), se(4)], streaming, ['netflix'], new Set([2, 4])).map((f) => f.movie.tmdbId)).toEqual([1, 2, 4])
+  })
 })

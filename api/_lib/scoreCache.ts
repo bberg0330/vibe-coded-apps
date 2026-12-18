@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { BackfillStore, FilmRef, ScoreCache } from './ratings'
 import { REWIND_RANKING_VERSION, type RewindReader, type RewindStore } from './rewind.js'
 import type { AlertStore } from './alerts'
+import type { PlexAccount, PlexServer, PlexStore } from './plex'
 import type { ScoreData } from '../../src/data/scores'
 
 const TABLE = 'movie_night_scores'
@@ -284,6 +285,72 @@ export function supabaseAlertStore(): AlertStore | undefined {
       // so two profiles clearing at once can't lose each other's clear.
       const { error } = await supabase.rpc('movie_night_clear_alerts', { p_profile: profileId, p_ids: ids ?? null })
       if (error) throw error
+    },
+  }
+}
+
+/** Plex: `movie_night_plex_account` (one row, id 1) and `movie_night_plex_films`. */
+export function supabasePlexStore(): PlexStore | undefined {
+  const url = process.env.SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) return undefined
+  const supabase = createClient(url, key)
+  const ACCOUNT = 'movie_night_plex_account'
+  const FILMS = 'movie_night_plex_films'
+  const servers = (v: unknown): PlexServer[] => (Array.isArray(v) ? v.filter((s): s is PlexServer =>
+    typeof s === 'object' && s !== null && typeof s.id === 'string' && typeof s.name === 'string') : [])
+
+  return {
+    async account() {
+      const { data, error } = await supabase.from(ACCOUNT).select('*').eq('id', 1).maybeSingle()
+      if (error) throw error
+      if (!data) return null
+      const state: PlexAccount['state'] = data.state === 'connected' || data.state === 'expired' ? data.state : 'disconnected'
+      return { tokenEnc: data.token_enc ?? null, state, servers: servers(data.servers), checkedAt: data.checked_at ?? null, updatedAt: data.updated_at }
+    },
+    async connect(tokenEnc) {
+      const { error } = await supabase.from(ACCOUNT).upsert({ id: 1, token_enc: tokenEnc, state: 'connected', updated_at: new Date().toISOString() })
+      if (error) throw error
+    },
+    async setState(state, from) {
+      const { error } = await supabase.from(ACCOUNT).update({ state, updated_at: new Date().toISOString() }).eq('id', 1).in('state', from)
+      if (error) throw error
+    },
+    async saveSync(list, at) {
+      const { error } = await supabase.from(ACCOUNT).update({ servers: list, checked_at: at.toISOString() }).eq('id', 1)
+      if (error) throw error
+    },
+    async upsertFilms(rows, seenAt) {
+      const { error } = await supabase.from(FILMS).upsert(rows.map((r) => ({
+        tmdb_id: r.tmdbId, server_id: r.serverId, rating_key: r.ratingKey, seen_at: seenAt.toISOString(),
+      })))
+      if (error) throw error
+    },
+    async dropUnseen(serverId, before) {
+      const { error } = await supabase.from(FILMS).delete().eq('server_id', serverId).lt('seen_at', before.toISOString())
+      if (error) throw error
+    },
+    async dropServersExcept(ids) {
+      let q = supabase.from(FILMS).delete()
+      // PostgREST quoted list: escape backslashes, then quotes.
+      const quoted = ids.map((id) => `"${id.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')
+      q = ids.length ? q.not('server_id', 'in', `(${quoted})`) : q.gte('tmdb_id', 0)
+      const { error } = await q
+      if (error) throw error
+    },
+    async films(tmdbIds) {
+      const { data, error } = await supabase.from(FILMS).select('tmdb_id, server_id, rating_key').in('tmdb_id', tmdbIds)
+      if (error) throw error
+      return (data ?? []).map((r) => ({ tmdbId: Number(r.tmdb_id), serverId: String(r.server_id), ratingKey: String(r.rating_key) }))
+    },
+    async purge() {
+      // Account first, guarded on still being disconnected: a reconnect in between keeps its films.
+      const { data, error } = await supabase.from(ACCOUNT).update({ token_enc: null, servers: [], checked_at: null })
+        .eq('id', 1).eq('state', 'disconnected').select('id')
+      if (error) throw error
+      if (!data?.length) return
+      const { error: films } = await supabase.from(FILMS).delete().gte('tmdb_id', 0)
+      if (films) throw films
     },
   }
 }
