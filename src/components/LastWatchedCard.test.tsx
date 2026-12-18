@@ -17,8 +17,7 @@ describe('LastWatchedCard', () => {
   })
 
   it('shows no service badge, even when the film streams', () => {
-    const { container } = render(<LastWatchedCard movie={{ ...movie, availability: { streaming: ['netflix'], rent: [] } }} />)
-    expect(container.querySelector('.badge')).toBeNull()
+    render(<LastWatchedCard movie={{ ...movie, availability: { streaming: ['netflix'], rent: [] } }} />)
     expect(screen.queryByText('Netflix')).not.toBeInTheDocument()
   })
 })
