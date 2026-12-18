@@ -1,12 +1,14 @@
 # Vibe Coded Apps
 
+This repo holds several apps: Movie Night (repo root: `src/`, `api/`, `supabase/`) and Riseset (`riseset/`, with its own `riseset/CLAUDE.md`), plus any app added later in its own folder. Every rule here applies to all of them. Where a rule names a file, folder or Figma file, it gives Movie Night's; use the matching one in the app you're working on, as that app's `CLAUDE.md` lists them.
+
 ## Branches
 
-Name branches `<initials>/<type>/<short-kebab-summary>`, with type `feature` for new behavior, `fix` for bugs, `design` for Figma-driven UI syncs, `chore` for tooling and docs (e.g. `bb/feature/recommendation-score-floor`). Never use generated or random names, even if a session suggests one. Start each piece of work on a fresh branch from `main`; once its PR merges, start the next change on a new branch.
+Name branches `<type>/<short-kebab-summary>`, with type `feature` for new behavior, `fix` for bugs, `design` for Figma-driven UI syncs, `chore` for tooling and docs (e.g. `feature/recommendation-score-floor`). Never use generated or random names, even if a session suggests one. Start each piece of work on a fresh branch from `main`; once its PR merges, start the next change on a new branch.
 
 ## Commits, pushes and PRs
 
-Commit and push only to the branch of the work I asked for; a Figma sync counts as asking. Never push to `main`. Keep commits small, with the tests that match them, and start each message with a present-tense verb. Open every PR as a draft. A PR does one thing: when a change has more than one piece a reviewer can check on its own, ship it as a numbered stack, each PR branched off the one before and titled with its place, like `feat 2/5: nudge a corner with the arrow keys`. The first PR's description lists the whole stack.
+Commit and push only to the branch of the work I asked for; a Figma sync counts as asking. Never push to `main`. Keep commits small, with the tests that match them, and start each message with a present-tense verb and no type prefix (`Add Plex as a household service`, not `feature: …`). PR titles follow the same rule, since squash-merge makes the title the commit message. Open every PR as a draft. A PR does one thing: when a change has more than one piece a reviewer can check on its own, ship it as a numbered stack, each PR branched off the one before and titled with its place, like `2/5: Nudge a corner with the arrow keys`. The first PR's description lists the whole stack.
 
 When a draft is done: run the code review (see *Skills and code review*), fix its findings, mark the PR ready for review, then enable auto-merge (squash) so it merges once checks pass. Don't merge by hand or bypass failing checks; if a check fails, fix it and push.
 
@@ -16,7 +18,7 @@ For any new feature or change in behavior, run `mattpocock-skills:grilling` befo
 
 ## Figma
 
-Figma file: `ajsVg5LjRT7Y5D346WMif3` (Movie Night UX/UI Baseline). Components live in `src/components/`, styles in `src/styles.css`, and each component has a Code Connect mapping in a sibling `*.figma.ts`.
+Each app has its own Figma file, named in its `CLAUDE.md`. Movie Night's is `ajsVg5LjRT7Y5D346WMif3` (Movie Night UX/UI Baseline); Riseset's is `r7gFeqlE88lsoNVUmoorF0`. In each app, components live in `src/components/`, styles in `src/styles.css`, and each component has a Code Connect mapping in a sibling `*.figma.ts`. A new app gets the same layout and its own Figma file.
 
 ### Design first
 
@@ -32,18 +34,18 @@ Figma changes never update the React code. When I share Figma links with a `node
 
 1. For each node, call `get_design_context` with `disableCodeConnect: true` and read the component description.
 2. Compare with the React component and its CSS in `src/styles.css`: layout, sizes, spacing, color tokens, typography, states and variants, and content. Go through layout per container: for every frame, check direction, justify and align, gap, padding, and each child's size and position against the matching CSS rule. A row Figma centers needs an explicit `justify-content: center`.
-3. Diff structure too: list everything `get_metadata` shows (controls, text rows, badges, states, hidden layers) and compare with what the component renders and where it is used (`src/App.tsx`, `src/screens/`). Removed in Figma: remove the UI, props, handlers, tests and Code Connect prop, but leave `src/data/` and screens alone and list them as orphaned. Added in Figma: add the UI, props and handlers, and ask before new data, storage, API calls or screens.
-4. Report what matches and differs. The Figma component description wins over a raw frame value; flag the conflict. Flag descriptions that look stale.
+3. Diff structure too: list everything `get_metadata` shows (controls, text rows, badges, states, hidden layers) and compare with what the component renders and where it is used (`src/App.tsx`, `src/screens/`). Removed in Figma: remove the UI, props, handlers, tests and Code Connect prop, but leave `src/data/` and screens alone and list them as orphaned. Added in Figma: add the UI, props and handlers, and ask before new data, storage, API calls or screens. Edited in Figma: update the component and every place it's used, keeping behavior the same unless the design says otherwise.
+4. Report what matches and differs. The Figma component description wins over a raw frame value; flag the conflict. Flag descriptions that look stale. Implement differences that are clearly design updates; ask before changes that alter behavior or remove content; don't invent changes when nothing differs.
 5. Render before opening the PR: add a temporary, untracked `harness.html` and `src/harness.tsx` rendering each variant at 375px in dark mode, run Vite on a spare port, and measure with `getBoundingClientRect()` and computed styles in headless Chromium (`/opt/pw-browsers/chromium`; install `playwright-core` in the scratchpad, never in the repo). Compare with `get_metadata` and `get_screenshot`. About 2px in text-row height is font noise; anything larger is a finding. Delete the harness before committing.
 6. Update the `*.figma.ts` if props changed, run `npm test` and `npm run build`, and add a "Feature changes" list to the PR description.
 
 ### Code Connect
 
-Every Figma component with a React counterpart gets a sibling `*.figma.ts` mapping its props, variants and states, added or updated in the same PR as the code. After merge, the Figma Code Connect workflow republishes; call `get_code_connect_map` on a node and confirm the snippet shows the change. Frames (screens, sheets, panels) get no mapping. If a Figma component has no React counterpart, say so and ask before extracting one.
+Every Figma component with a React counterpart gets a sibling `*.figma.ts` mapping its props, variants and states, added or updated in the same PR as the code. A new prop, variant or state with no mapping is a gap, not a detail. After merge, the Figma Code Connect workflow republishes; call `get_code_connect_map` on a node and confirm the snippet shows the change. Frames (screens, sheets, panels) get no mapping. If a Figma component has no React counterpart, say so and ask before extracting one.
 
 ## Release notes
 
-The What's new sheet only appears when `src/data/releaseNotes.ts` gains an entry. A `feature/` PR users will notice adds a row to the next unreleased entry or starts one (newest first, at most four rows, Movie Night voice). Mention it in the PR description.
+In Movie Night, the What's new sheet only appears when `src/data/releaseNotes.ts` gains an entry; an app without release notes skips this section. A `feature/` PR users will notice adds a row to the next unreleased entry or starts one (newest first, at most four rows, Movie Night voice). Fixes and `chore/` PRs don't need one. Mention it in the PR description.
 
 ## Environment variables
 
@@ -51,4 +53,4 @@ Manage Vercel environment variables through the connector without asking first. 
 
 ## Skills and code review
 
-Use `mattpocock-skills:diagnosing-bugs` for debugging and `mattpocock-skills:code-review` for review. Coding standards live in `docs/CODING_STANDARDS.md`. Before marking any code PR ready, run the review against its base branch, fix what it finds or say on the PR why a finding doesn't apply, and summarize findings and fixes in the PR description. Docs-only PRs skip it.
+Use `mattpocock-skills:diagnosing-bugs` for debugging (not `engineering:debug`) and `mattpocock-skills:code-review` for review (not the built-in `/code-review`). Coding standards live in `docs/CODING_STANDARDS.md`. Before marking any code PR ready, run the review against its base branch, fix what it finds or say on the PR why a finding doesn't apply, and summarize findings and fixes in the PR description. Docs-only PRs skip it.
