@@ -60,7 +60,8 @@ export function CastScreen({
       if (cancelled) return
       setDisplayMovie((m) => ({
         ...m,
-        tomatometer: scores.critic ?? m.tomatometer,
+        // A looked-up null critic score beats the stored one (same rule as useCurrentScores).
+        tomatometer: scores.critic !== undefined ? scores.critic : m.tomatometer,
         popcornmeter: scores.audience ?? m.popcornmeter,
       }))
     })
