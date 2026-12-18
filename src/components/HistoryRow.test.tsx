@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HistoryRow } from './HistoryRow'
 import { PROFILES } from '../data/profiles'
 import { resetScoresForTests } from '../data/scores'
@@ -58,6 +58,7 @@ describe('HistoryRow Didn’t watch', () => {
 
 describe('HistoryRow scores', () => {
   beforeEach(() => { resetScoresForTests() })
+  afterEach(() => { vi.unstubAllGlobals() })
 
   it('replaces a stale stored critic score with the current one', async () => {
     // A watch logs the scores known that night; the film's own screen shows today's.
@@ -71,6 +72,7 @@ describe('HistoryRow scores', () => {
 
   it('drops a stale stored critic score when the lookup says there is none', async () => {
     resetScoresForTests({ '1': { critic: null, audience: 71 } })
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('should hit the cache') }))
     row(entry({}))
     await waitFor(() => expect(screen.queryByText(/92%/)).not.toBeInTheDocument())
   })

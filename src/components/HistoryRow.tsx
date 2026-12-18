@@ -55,7 +55,7 @@ export function HistoryRow({
   /** Omit to hide "Move to Seen before" from the menu. */
   onMoveToSeenBefore?: () => void
 }) {
-  // Today's scores, not the ones stored the night it was watched (same as WatchlistRow).
+  // Today's scores, not the ones stored the night it was watched (see useCurrentScores).
   const movie = useCurrentScores(entry.movie)
   const poster = posterUrl(movie.posterPath)
   const [rateOpen, setRateOpen] = useState(false)
@@ -104,7 +104,7 @@ export function HistoryRow({
         >
           <Poster src={poster} />
           <div className="card-body">
-            <div className="card-title" data-testid="history-title">{entry.movie.title}</div>
+            <div className="card-title" data-testid="history-title">{movie.title}</div>
             <div className="card-meta">
               <span>{new Date(entry.watchedAt).toLocaleDateString()}</span>
               {typeof movie.tomatometer === 'number' && (

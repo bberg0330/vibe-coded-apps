@@ -195,7 +195,7 @@ export function SearchScreen({
     getRottenTomatoesScores(sourceMovie.tmdbId).then((scores) => {
       if (cancelled) return
       setLastWatched((prev) => prev && prev.tmdbId === sourceMovie.tmdbId
-        ? { ...prev, tomatometer: scores.critic ?? prev.tomatometer, popcornmeter: scores.audience ?? prev.popcornmeter }
+        ? { ...prev, tomatometer: scores.critic !== undefined ? scores.critic : prev.tomatometer, popcornmeter: scores.audience ?? prev.popcornmeter }
         : prev)
     }).catch(() => {
       // Supplementary enrichment: a TMDB/OMDb hiccup leaves the card's
