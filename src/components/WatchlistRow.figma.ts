@@ -11,9 +11,12 @@ const streamingProp = figma.selectedInstance.getBoolean('Show services', {
   false: '',
 })
 
-// The Plex link badge (03 Screens · 24 D) is an instance override, not a
-// component property, so the snippet always passes the caller's Plex lookup
-// (usePlexFilms); it is undefined for films not on Plex.
+// "On Plex" shows the gold-outlined Plex link badge (03 Screens · 24 D); the
+// link itself comes from the caller's Plex lookup (usePlexFilms).
+const plexProp = figma.selectedInstance.getBoolean('On Plex', {
+  true: '\n  plex={plexFilms.get(entry.movie.tmdbId)}',
+  false: '',
+})
 
 export default {
   id: 'WatchlistRow',
@@ -24,8 +27,7 @@ export default {
   onOpenMovie={onOpenMovie}
   onMarkWatched={onMarkWatched}
   onRemove={onRemove}
-  pending={pending}${streamingProp}
-  plex={plexFilms.get(entry.movie.tmdbId)}
+  pending={pending}${streamingProp}${plexProp}
 />`,
   metadata: { nestable: true },
 }
