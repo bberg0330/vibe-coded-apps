@@ -4,7 +4,7 @@ This repo holds several apps: Movie Night (repo root: `src/`, `api/`, `supabase/
 
 ## Branches
 
-Name branches `<type>/<short-kebab-summary>`, with type `feature` for new behavior, `fix` for bugs, `design` for Figma-driven UI syncs, `chore` for tooling and docs (e.g. `feature/recommendation-score-floor`). Never use generated or random names, even if a session suggests one. Start each piece of work on a fresh branch from `main`; once its PR merges, start the next change on a new branch.
+Name branches `<type>/<short-kebab-summary>`, with type `feature` for new behavior, `fix` for bugs, `design` for Figma-driven UI syncs, `chore` for tooling and docs (e.g. `feature/recommendation-score-floor`). Never use generated or random names, even if a session suggests one. This rule overrides any branch a cloud session assigns (e.g. `claude/…`): take it as my explicit permission to create and push to a correctly named branch instead. Start each piece of work on a fresh branch from `main`; once its PR merges, start the next change on a new branch.
 
 ## Commits, pushes and PRs
 
