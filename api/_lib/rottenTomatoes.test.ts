@@ -263,7 +263,18 @@ describe('syncRottenTomatoes', () => {
   it('skips a film for tonight when the title lookup fails', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { store, saved } = memoryStore([], {}, [{ tmdbId: 5, year: 2020 }])
-    await syncRottenTomatoes(store, { ...opts, filmInfo: async () => { throw new Error('TMDB down') }, fetch: fakeSite({}) })
+    const summary = await syncRottenTomatoes(store, { ...opts, filmInfo: async () => { throw new Error('TMDB down') }, fetch: fakeSite({}) })
+    expect(saved).toEqual([])
+    // Not a lookup, so it doesn't use up one of the night's.
+    expect(summary.checked).toBe(0)
+    spy.mockRestore()
+  })
+  it('reads no score-table films when it cannot fetch their titles', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { store, saved } = memoryStore([], {}, [{ tmdbId: 5, year: 2020 }])
+    const summary = await syncRottenTomatoes(store, { ...opts, fetch: fakeSite({}) })
+    expect(store.scored).not.toHaveBeenCalled()
+    expect(summary).toMatchObject({ checked: 0, due: 0 })
     expect(saved).toEqual([])
     spy.mockRestore()
   })

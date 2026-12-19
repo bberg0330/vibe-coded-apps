@@ -307,7 +307,9 @@ export async function syncRottenTomatoes(store: RtStore, opts: RtSyncOptions): P
 
   // Rewind's films first, then the rest of the score table, newest year first, until the night is full.
   await take(await store.films())
-  if (store.scored) {
+  // Score-table films come without titles; with no way to fetch them, a lookup could only miss.
+  if (store.scored && !opts.filmInfo) console.error('rotten tomatoes: no title lookup (TMDB token), so only Rewind films tonight')
+  if (store.scored && opts.filmInfo) {
     for (let page = 0; page < MAX_SCORED_PAGES && due.length < opts.limit; page++) {
       if (opts.deadline !== undefined && Date.now() > opts.deadline) break
       const films = await store.scored(page * SCORED_PAGE, SCORED_PAGE)
@@ -326,14 +328,20 @@ export async function syncRottenTomatoes(store: RtStore, opts: RtSyncOptions): P
       const queued = due[next++]
       if (!queued) return
       let film: RtFilm = queued
+      if (!film.title && opts.filmInfo) {
+        try {
+          const info = await opts.filmInfo(film.tmdbId)
+          if (info) film = { ...queued, title: info.title, year: queued.year ?? info.year }
+        } catch (err) {
+          // Not a lookup yet, so it doesn't use up one of tonight's; the film stays due.
+          console.error('rotten tomatoes: title lookup failed, skipping tonight', film.tmdbId, err instanceof Error ? err.message : err)
+          continue
+        }
+      }
       summary.checked++
       const prior = known.get(film.tmdbId)
       let outcome: RtOutcome
       try {
-        if (!film.title && opts.filmInfo) {
-          const info = await opts.filmInfo(film.tmdbId)
-          if (info) film = { ...queued, title: info.title, year: queued.year ?? info.year }
-        }
         outcome = await lookUpRt(film, prior, opts)
       } catch (err) {
         console.error('rotten tomatoes: lookup failed', film.tmdbId, err)
