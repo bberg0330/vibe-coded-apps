@@ -52,6 +52,17 @@ describe('applyView: sort', () => {
     const rtFor = (id: number) => (id === 2 ? rt(null, 99) : id === 4 ? rt(null, 40) : null)
     expect(titles(applyView(list, view({ sort: 'audience' }), none, [], rtFor))).toEqual(['bravo', 'Alpha', 'delta', 'Charlie'])
   })
+  it('sorts by the current Metacritic and IMDb, not the copy saved when the film was added', () => {
+    // Charlie was saved with no Metacritic and now has 99; delta's IMDb has moved from 90 to 50.
+    const omdbFor = (id: number) => (id === 3 ? { critic: 99, audience: 60 } : id === 4 ? { critic: 70, audience: 50 } : undefined)
+    expect(titles(applyView(list, view({ sort: 'critic' }), none, [], undefined, omdbFor))).toEqual(['Charlie', 'bravo', 'delta', 'Alpha'])
+    expect(titles(applyView(list, view({ sort: 'audience' }), none, [], undefined, omdbFor))).toEqual(['Alpha', 'Charlie', 'delta', 'bravo'])
+  })
+  it('keeps the saved copy for a film with no current answer', () => {
+    const omdbFor = (id: number) => (id === 3 ? { critic: 99, audience: 60 } : undefined)
+    // Only Charlie moves; bravo, delta and Alpha keep their saved Metacritic.
+    expect(titles(applyView(list, view({ sort: 'critic' }), none, [], undefined, omdbFor))).toEqual(['Charlie', 'bravo', 'delta', 'Alpha'])
+  })
   it('title A–Z ignores case', () => {
     expect(titles(applyView(list, view({ sort: 'title' }), none, []))).toEqual(['Alpha', 'bravo', 'Charlie', 'delta'])
   })
@@ -73,6 +84,10 @@ describe('applyView: filters', () => {
   })
   it('has critic score', () => {
     expect(titles(applyView(list, view({ hasCriticScore: true }), facts, []))).toEqual(['delta', 'bravo', 'Alpha'])
+  })
+  it('has critic score counts a current Metacritic the saved copy lacks', () => {
+    const omdbFor = (id: number) => (id === 3 ? { critic: 80, audience: 60 } : undefined)
+    expect(titles(applyView(list, view({ hasCriticScore: true }), facts, [], undefined, omdbFor))).toEqual(['delta', 'Charlie', 'bravo', 'Alpha'])
   })
   it('has critic score counts a Tomatometer without Metacritic', () => {
     const rtFor = (id: number) => (id === 3 ? rt(88, 70) : null)
