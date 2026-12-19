@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-19-tomato-scores',
+    date: '2026-12-19',
+    title: 'Back to the tomatoes',
+    subtitle: 'The critics and the crowd, straight from Rotten Tomatoes',
+    rows: [
+      { glyph: '🍅', title: 'Tomatometer and Popcornmeter', body: 'Every card now shows what the critics and the crowd think on Rotten Tomatoes. A film they haven\'t scored yet just goes without.' },
+    ],
+  },
+  {
     id: '2026-12-18-plex-everywhere',
     date: '2026-12-18',
     title: 'Plex, wherever you look',

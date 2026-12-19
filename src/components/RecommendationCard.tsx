@@ -1,6 +1,7 @@
 import { posterUrl } from '../api/tmdb'
 import { PlexBadge } from './PlexBadge'
 import { WatchlistButton } from './WatchlistButton'
+import { RtScores } from './RtScores'
 import type { Movie, PlexFilm } from '../types'
 
 type Props = {
@@ -53,12 +54,7 @@ export function RecommendationCard({
         </button>
         <div className="rec-meta">
           {/* No year here: two scores plus a year don't fit 120px. Each score hides when missing. */}
-          {typeof movie.tomatometer === 'number' && (
-            <span className="score" title="Critic score"><span aria-hidden="true">🍅</span> {movie.tomatometer}%<span className="sr-only"> critic score</span></span>
-          )}
-          {typeof movie.popcornmeter === 'number' && (
-            <span className="score" title="IMDb user rating"><span aria-hidden="true">⭐</span> {movie.popcornmeter}%<span className="sr-only"> audience score</span></span>
-          )}
+          <RtScores tmdbId={movie.tmdbId} />
         </div>
         {plex && <div className="badges rec-plex"><PlexBadge title={movie.title} plex={plex} /></div>}
         {reason && <div className="rec-reason" title={reason}>{reason}</div>}

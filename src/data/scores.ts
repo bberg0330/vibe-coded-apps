@@ -1,8 +1,21 @@
 import { apiFetch } from './session'
 
+/** Rotten Tomatoes' own numbers for a film (api/_lib/rottenTomatoes.ts); each is null when the page has none. */
+export type RtScoreData = {
+  tomatometer: number | null
+  popcornmeter: number | null
+  /** Rotten Tomatoes' own POSITIVE / NEGATIVE call, which picks the fresh/rotten and positive/spilled marks. */
+  criticsSentiment: 'POSITIVE' | 'NEGATIVE' | null
+  audienceSentiment: 'POSITIVE' | 'NEGATIVE' | null
+  certifiedFresh: boolean
+  verifiedHot: boolean
+}
+
 export type ScoreData = {
   critic?: number | null
   audience?: number | null
+  /** Rotten Tomatoes scores, from the nightly sync. Only the startup load carries them. */
+  rt?: RtScoreData
 }
 
 export type ScoreMap = Record<string, ScoreData>
@@ -71,5 +84,18 @@ function widen(entry: StoredScore): ScoreData {
  * again. Memory only: the server already wrote them to the shared cache.
  */
 export function rememberScores(tmdbId: number, scores: ScoreData): void {
-  cache[String(tmdbId)] = scores
+  const key = String(tmdbId)
+  // An OMDb lookup knows nothing about Rotten Tomatoes: keep what the startup load brought.
+  const rt = scores.rt ?? (key in cache ? widen(cache[key]).rt : undefined)
+  cache[key] = rt ? { ...scores, rt } : scores
+}
+
+/**
+ * Rotten Tomatoes scores for a film, or null if the nightly sync hasn't read its page
+ * (or the page has neither score). Cards show these and nothing else: no fallback
+ * to Metacritic or IMDb, which would put a different source under the same emoji.
+ */
+export function getRtScores(tmdbId: number): RtScoreData | null {
+  const rt = getCachedScores(tmdbId)?.rt
+  return rt && (rt.tomatometer !== null || rt.popcornmeter !== null) ? rt : null
 }

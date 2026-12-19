@@ -3,7 +3,6 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { OptionSheet } from '../components/OptionSheet'
-import { MovieCard } from '../components/MovieCard'
 
 function Harness({ onClose = vi.fn() }: { onClose?: () => void }) {
   const [open, setOpen] = useState(false)
@@ -66,20 +65,5 @@ describe('stacked dialogs', () => {
     await userEvent.keyboard('{Escape}')
     expect(inner).toHaveBeenCalledTimes(1)
     expect(outer).not.toHaveBeenCalled()
-  })
-})
-
-describe('score labels', () => {
-  it('gives each score a spoken name and hides the emoji from screen readers', () => {
-    render(
-      <MovieCard
-        movie={{ tmdbId: 1, title: 'Heat', year: 1995, posterPath: null, popularity: 1, tomatometer: 84, popcornmeter: 83, availability: { streaming: [], rent: [] }, overview: null }}
-        onOpen={vi.fn()} onToggleWatched={vi.fn()} watched={false}
-      />,
-    )
-    const critic = screen.getByTitle('Critic score')
-    expect(critic).toHaveTextContent('critic score')
-    expect(critic.querySelector('[aria-hidden="true"]')).toHaveTextContent('🍅')
-    expect(screen.getByTitle('IMDb user rating')).toHaveTextContent('audience score')
   })
 })

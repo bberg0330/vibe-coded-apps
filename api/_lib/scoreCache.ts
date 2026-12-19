@@ -7,7 +7,7 @@ import { REWIND_RANKING_VERSION, type RewindReader, type RewindStore } from './r
 import type { AlertStore } from './alerts'
 import type { PlexAccount, PlexServer, PlexStore } from './plex'
 import type { RtFilm, RtKnown, RtStore } from './rottenTomatoes.js'
-import type { ScoreData } from '../../src/data/scores'
+import type { RtScoreData, ScoreData } from '../../src/data/scores'
 
 const TABLE = 'movie_night_scores'
 const DAY = 24 * 60 * 60 * 1000
@@ -118,8 +118,38 @@ export function supabaseScoreReader(): { all(): Promise<Record<string, ScoreData
       if (error) throw error
       const scores: Record<string, ScoreData> = {}
       for (const row of data ?? []) scores[String(row.tmdb_id)] = { critic: row.critic, audience: row.audience }
+      // Rotten Tomatoes pages we've read. A failure here costs the RT scores, not the OMDb ones.
+      try {
+        for (const [id, rt] of await readRtScores(supabase)) scores[id] = { ...scores[id], rt }
+      } catch (err) {
+        console.error('rotten tomatoes: could not read scores for the browser', err instanceof Error ? err.message : err)
+      }
       return scores
     },
+  }
+}
+
+const RT_PAGE = 1000
+
+/** Every found Rotten Tomatoes row that has a score, by TMDB id, in pages (the API caps one read). */
+async function readRtScores(supabase: SupabaseClient): Promise<Map<string, RtScoreData>> {
+  const out = new Map<string, RtScoreData>()
+  for (let from = 0; ; from += RT_PAGE) {
+    const { data, error } = await supabase
+      .from('movie_night_rt')
+      .select('tmdb_id, tomatometer, popcornmeter, critics_sentiment, audience_sentiment, certified_fresh, verified_hot')
+      .eq('status', 'found').order('tmdb_id').range(from, from + RT_PAGE - 1)
+    if (error) throw error
+    for (const r of data ?? []) {
+      if (r.tomatometer === null && r.popcornmeter === null) continue
+      const call = (v: unknown) => (v === 'POSITIVE' || v === 'NEGATIVE' ? v : null)
+      out.set(String(r.tmdb_id), {
+        tomatometer: r.tomatometer, popcornmeter: r.popcornmeter,
+        criticsSentiment: call(r.critics_sentiment), audienceSentiment: call(r.audience_sentiment),
+        certifiedFresh: r.certified_fresh === true, verifiedHot: r.verified_hot === true,
+      })
+    }
+    if ((data?.length ?? 0) < RT_PAGE) return out
   }
 }
 

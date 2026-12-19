@@ -1,8 +1,10 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { render, screen } from '@testing-library/react'
 import { RecommendationCard } from './RecommendationCard'
 import type { Movie } from '../types'
+import { resetScoresForTests } from '../data/scores'
+import { rt } from '../data/rtScores.testutil'
 
 const movie = (overrides: Partial<Movie> = {}): Movie => ({
   tmdbId: 1, title: 'Fantastic Mr. Fox', year: 2009, posterPath: null, popularity: 1,
@@ -11,16 +13,19 @@ const movie = (overrides: Partial<Movie> = {}): Movie => ({
 })
 
 describe('RecommendationCard', () => {
-  it('shows both the critic and audience scores', () => {
+  beforeEach(() => { resetScoresForTests({ '1': { rt: rt(93, 79) } }) })
+
+  it('shows both the Tomatometer and the Popcornmeter', () => {
     render(<RecommendationCard movie={movie()} />)
-    expect(screen.getByTitle('Critic score')).toHaveTextContent('🍅 93%')
-    expect(screen.getByTitle('IMDb user rating')).toHaveTextContent('⭐ 79%')
+    expect(screen.getByTitle('Tomatometer')).toHaveTextContent('🍅 93%')
+    expect(screen.getByTitle('Popcornmeter')).toHaveTextContent('🍿 79%')
   })
 
   it('hides a missing score rather than showing a placeholder', () => {
-    render(<RecommendationCard movie={movie({ popcornmeter: null })} />)
-    expect(screen.getByTitle('Critic score')).toBeInTheDocument()
-    expect(screen.queryByTitle('IMDb user rating')).not.toBeInTheDocument()
+    resetScoresForTests({ '1': { rt: rt(93, null) } })
+    render(<RecommendationCard movie={movie()} />)
+    expect(screen.getByTitle('Tomatometer')).toBeInTheDocument()
+    expect(screen.queryByTitle('Popcornmeter')).not.toBeInTheDocument()
   })
 
   it('no longer shows the year', () => {

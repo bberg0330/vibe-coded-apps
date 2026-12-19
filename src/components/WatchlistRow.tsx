@@ -1,4 +1,3 @@
-import { useCurrentScores } from '../hooks/useCurrentScores'
 import { posterUrl } from '../api/tmdb'
 import { relativeAdded } from '../data/watchlist'
 import { IconButton } from './IconButton'
@@ -6,6 +5,7 @@ import { Poster } from './Poster'
 import { Badge } from './Badge'
 import { PlexBadge } from './PlexBadge'
 import { SERVICES } from '../data/providers'
+import { RtScores } from './RtScores'
 import type { PlexFilm, ServiceKey, WatchEntry, WatchlistEntry } from '../types'
 
 /** Rows show this many service badges, then "+N" (Figma 03 Screens · 21). */
@@ -40,8 +40,7 @@ export function WatchlistRow({
   /** Injectable clock for the relative date, for tests. */
   now?: number
 }) {
-  const stored = entry.movie
-  const movie = useCurrentScores(stored)
+  const movie = entry.movie
 
   return (
     <div className="card">
@@ -57,12 +56,7 @@ export function WatchlistRow({
           </button>
           <div className="card-meta">
             {movie.year !== null && <span>{movie.year}</span>}
-            {typeof movie.tomatometer === 'number' && (
-              <span className="score" title="Critic score"><span aria-hidden="true">🍅</span> {movie.tomatometer}%<span className="sr-only"> critic score</span></span>
-            )}
-            {typeof movie.popcornmeter === 'number' && (
-              <span className="score" title="IMDb user rating"><span aria-hidden="true">⭐</span> {movie.popcornmeter}%<span className="sr-only"> audience score</span></span>
-            )}
+            <RtScores tmdbId={movie.tmdbId} />
           </div>
           {(streaming || plex) && (
             <div className="badges">
