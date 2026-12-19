@@ -1,0 +1,316 @@
+// Rotten Tomatoes scores, read from each film's public page (there is no API).
+// Used by the nightly /api/cron/ratings-sync job. Finding the page: the title
+// slug first (m/the_godfather, then m/the_godfather_1972), then Wikidata, which
+// records Rotten Tomatoes ids against TMDB ids. A film nothing matched is kept
+// as a "not_found" row, with manual_path for fixing it by hand.
+import type { FilmRef } from './ratings.js'
+
+export type RtSentiment = 'POSITIVE' | 'NEGATIVE'
+export type RtStatus = 'found' | 'not_found' | 'blocked'
+export type RtFoundBy = 'direct' | 'wikidata' | 'search' | 'manual'
+
+/** What a film's page says. Scores are null when the page has none (say, not yet reviewed). */
+export type RtScores = {
+  tomatometer: number | null
+  popcornmeter: number | null
+  /** Rotten Tomatoes' own call, which picks fresh/rotten and positive/spilled; null with no score. */
+  criticsSentiment: RtSentiment | null
+  audienceSentiment: RtSentiment | null
+  certifiedFresh: boolean
+  verifiedHot: boolean
+}
+
+/** A film to look up. Title and year find the page; they come from the saved Rewind lists. */
+export type RtFilm = FilmRef & { title: string }
+
+/** What we already know about a film, for deciding whether it's due. */
+export type RtKnown = {
+  status: RtStatus
+  checkedAt: Date
+  rtPath: string | null
+  manualPath: string | null
+  attempts: number
+}
+
+/** What gets stored after a lookup. */
+export type RtRecord = {
+  tmdbId: number
+  status: RtStatus
+  rtPath: string | null
+  scores: RtScores | null
+  foundBy: RtFoundBy | null
+  attempts: number
+  lastError: string | null
+  checkedAt: Date
+}
+
+export type RtStore = {
+  /** Films to look up, most urgent first (newest Rewind years). */
+  films(): Promise<RtFilm[]>
+  known(tmdbIds: number[]): Promise<Map<number, RtKnown>>
+  /** Saves an outcome. Never touches manual_path, which only a person sets. */
+  save(record: RtRecord): Promise<void>
+}
+
+const SITE = 'https://www.rottentomatoes.com/'
+const WIKIDATA = 'https://query.wikidata.org/sparql'
+const CLIENT = 'MovieNight/1.0 (household film app)'
+const DAY_MS = 86_400_000
+const HOUR_MS = 3_600_000
+/** Re-read a found page after this long: a film from this year or last changes fast. */
+export const REFRESH_RECENT_DAYS = 7
+export const REFRESH_OLD_DAYS = 60
+/** Look again for a page we couldn't find (a page appears when the film is reviewed). */
+export const RETRY_NOT_FOUND_DAYS = 30
+export const RETRY_BLOCKED_HOURS = 24
+
+const percent = (v: unknown): number | null => {
+  const n = typeof v === 'string' ? Number.parseInt(v, 10) : NaN
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null
+}
+const sentiment = (v: unknown): RtSentiment | null => (v === 'POSITIVE' || v === 'NEGATIVE' ? v : null)
+
+/** The `{...}` right after `"key":`, parsed. The score objects on the page have no nested braces. */
+function scoreObject(html: string, key: string): Record<string, unknown> | null {
+  const m = new RegExp(`"${key}":(\\{[^{}]*\\})`).exec(html)
+  if (!m) return null
+  try {
+    const parsed: unknown = JSON.parse(m[1])
+    return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+/** Reads the Tomatometer and Popcornmeter out of a film page, or null if it has neither block. */
+export function parseRtPage(html: string): (RtScores & { year: number | null }) | null {
+  const critics = scoreObject(html, 'criticsScore')
+  const audience = scoreObject(html, 'audienceScore')
+  if (!critics && !audience) return null
+  const tomatometer = percent(critics?.scorePercent)
+  const popcornmeter = percent(audience?.scorePercent)
+  const date = /"dateCreated"\s*:\s*"(\d{4})/.exec(html)
+  return {
+    tomatometer,
+    popcornmeter,
+    criticsSentiment: tomatometer === null ? null : sentiment(critics?.sentiment),
+    audienceSentiment: popcornmeter === null ? null : sentiment(audience?.sentiment),
+    certifiedFresh: tomatometer !== null && critics?.certified === true,
+    verifiedHot: popcornmeter !== null && audience?.certified === true,
+    year: date ? Number(date[1]) : null,
+  }
+}
+
+/** Rotten Tomatoes' page name for a title: lowercase words joined by underscores, apostrophes dropped. */
+export function titleSlug(title: string): string {
+  return title
+    .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/['’]/g, '')
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+}
+
+/** Page paths to try, in order. Empty when the title has no usable letters. */
+export function slugCandidates(title: string, year: number | null): string[] {
+  const base = titleSlug(title)
+  if (!base) return []
+  return year ? [`m/${base}`, `m/${base}_${year}`] : [`m/${base}`]
+}
+
+/** A hand-supplied path or full URL, as `m/slug`; null if it isn't a Rotten Tomatoes film page. */
+export function normalizeRtPath(input: string): string | null {
+  const m = /^(?:https?:\/\/(?:www\.)?rottentomatoes\.com)?\/?(m\/[a-z0-9_.-]+)\/?(?:[?#].*)?$/i.exec(input.trim())
+  return m ? m[1].toLowerCase() : null
+}
+
+type PageResult =
+  | { kind: 'ok'; html: string }
+  | { kind: 'missing' }
+  | { kind: 'blocked'; status: number }
+  | { kind: 'error'; message: string }
+
+export type RtDeps = { fetch?: typeof fetch }
+
+async function fetchPage(path: string, f: typeof fetch): Promise<PageResult> {
+  try {
+    const res = await f(SITE + path, { headers: { 'user-agent': CLIENT, accept: 'text/html' }, redirect: 'follow' })
+    if (res.status === 404 || res.status === 410) return { kind: 'missing' }
+    if (res.status === 403 || res.status === 429 || res.status === 503) return { kind: 'blocked', status: res.status }
+    if (!res.ok) return { kind: 'error', message: `HTTP ${res.status}` }
+    return { kind: 'ok', html: await res.text() }
+  } catch (err) {
+    return { kind: 'error', message: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+/** Wikidata's Rotten Tomatoes id (P1258) for a TMDB movie id (P4947), as `m/slug`; null if none. */
+export async function wikidataPath(tmdbId: number, f: typeof fetch): Promise<string | null> {
+  const query = `SELECT ?rt WHERE { ?f wdt:P4947 "${Math.trunc(tmdbId)}"; wdt:P1258 ?rt } LIMIT 1`
+  const res = await f(`${WIKIDATA}?format=json&query=${encodeURIComponent(query)}`, {
+    headers: { 'user-agent': CLIENT, accept: 'application/sparql-results+json' },
+  })
+  if (!res.ok) throw new Error(`Wikidata HTTP ${res.status}`)
+  const body: unknown = await res.json()
+  const rows = (body as { results?: { bindings?: { rt?: { value?: unknown } }[] } })?.results?.bindings
+  const value = rows?.[0]?.rt?.value
+  return typeof value === 'string' ? normalizeRtPath(value) : null
+}
+
+/**
+ * Is this page the right film? Within a year of the expected release year. A page that
+ * gives no year can't be confirmed (m/cats is a different film with no date), so it doesn't
+ * count; Wikidata or a hand-set path can still reach it.
+ */
+const yearFits = (pageYear: number | null, year: number | null) => year === null || (pageYear !== null && Math.abs(pageYear - year) <= 1)
+
+export type RtOutcome = Omit<RtRecord, 'tmdbId' | 'attempts' | 'checkedAt'>
+
+/**
+ * Finds a film's page and reads its scores. A hand-set path wins and is not
+ * year-checked (a person chose it). `blocked` means stop: Rotten Tomatoes is refusing us.
+ */
+export async function lookUpRt(film: RtFilm, known: RtKnown | undefined, deps: RtDeps = {}): Promise<RtOutcome> {
+  const f = deps.fetch ?? fetch
+  const year = film.year ?? null
+  const failed = (status: RtStatus, lastError: string | null): RtOutcome => ({ status, rtPath: null, scores: null, foundBy: null, lastError })
+  let transientError: string | null = null
+
+  const tryPath = async (path: string, foundBy: RtFoundBy, verify: boolean): Promise<RtOutcome | null> => {
+    const page = await fetchPage(path, f)
+    if (page.kind === 'blocked') return failed('blocked', `HTTP ${page.status} from ${path}`)
+    if (page.kind === 'error') { transientError = `${path}: ${page.message}`; return null }
+    if (page.kind === 'missing') return null
+    const parsed = parseRtPage(page.html)
+    if (!parsed) { transientError = `${path}: page has no score data`; return null }
+    if (verify && !yearFits(parsed.year, year)) return null
+    const scores: RtScores = {
+      tomatometer: parsed.tomatometer, popcornmeter: parsed.popcornmeter,
+      criticsSentiment: parsed.criticsSentiment, audienceSentiment: parsed.audienceSentiment,
+      certifiedFresh: parsed.certifiedFresh, verifiedHot: parsed.verifiedHot,
+    }
+    return { status: 'found', rtPath: path, scores, foundBy, lastError: null }
+  }
+
+  const manual = known?.manualPath ? normalizeRtPath(known.manualPath) : null
+  if (known?.manualPath && !manual) console.error('rotten tomatoes: ignoring manual_path that is not a film page', film.tmdbId, known.manualPath)
+  if (manual) {
+    const r = await tryPath(manual, 'manual', false)
+    if (r) return r
+  }
+  // A page we already found: read it again rather than searching afresh.
+  if (known?.status === 'found' && known.rtPath && known.rtPath !== manual) {
+    const r = await tryPath(known.rtPath, 'direct', false)
+    if (r) return r
+  }
+
+  for (const path of slugCandidates(film.title, year)) {
+    const r = await tryPath(path, 'direct', true)
+    if (r) return r
+  }
+
+  let viaWikidata: string | null = null
+  try {
+    viaWikidata = await wikidataPath(film.tmdbId, f)
+  } catch (err) {
+    transientError = err instanceof Error ? err.message : String(err)
+  }
+  if (viaWikidata && viaWikidata !== manual) {
+    const r = await tryPath(viaWikidata, 'wikidata', false)
+    if (r) return r
+  }
+
+  return failed('not_found', transientError)
+}
+
+/** Is a film due for a lookup (never looked up, or its last answer is old enough to redo)? */
+export function isDue(film: RtFilm, known: RtKnown | undefined, now: Date): boolean {
+  if (!known) return true
+  // A fresh manual path on a film we couldn't find: try it now.
+  if (known.manualPath && known.status !== 'found') return true
+  const age = now.getTime() - known.checkedAt.getTime()
+  if (known.status === 'blocked') return age >= RETRY_BLOCKED_HOURS * HOUR_MS
+  if (known.status === 'not_found') return age >= RETRY_NOT_FOUND_DAYS * DAY_MS
+  const recent = (film.year ?? 0) >= now.getUTCFullYear() - 1
+  return age >= (recent ? REFRESH_RECENT_DAYS : REFRESH_OLD_DAYS) * DAY_MS
+}
+
+export type RtSyncOptions = RtDeps & {
+  /** Most films looked up in one run. */
+  limit: number
+  deadline?: number
+  now?: Date
+  /** Parallel lookups. Kept small: this is someone else's site. */
+  concurrency?: number
+  /** Pause between a worker's lookups, in ms. */
+  delayMs?: number
+  sleep?: (ms: number) => Promise<void>
+}
+
+export type RtSummary = { checked: number; found: number; notFound: number; blocked: number; due: number; stoppedBy: 'done' | 'limit' | 'deadline' | 'blocked' }
+
+/** Nightly step: looks up the films that are due, newest Rewind years first, and saves each outcome. */
+export async function syncRottenTomatoes(store: RtStore, opts: RtSyncOptions): Promise<RtSummary> {
+  const now = opts.now ?? new Date()
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const pool = await store.films()
+  const known = new Map<number, RtKnown>()
+  for (let i = 0; i < pool.length; i += 200) {
+    for (const [id, k] of await store.known(pool.slice(i, i + 200).map((f) => f.tmdbId))) known.set(id, k)
+  }
+  const seen = new Set<number>()
+  const due = pool.filter((f) => {
+    if (seen.has(f.tmdbId)) return false
+    seen.add(f.tmdbId)
+    return isDue(f, known.get(f.tmdbId), now)
+  })
+  const summary: RtSummary = { checked: 0, found: 0, notFound: 0, blocked: 0, due: due.length, stoppedBy: 'done' }
+  let next = 0
+  let halted = false
+
+  const worker = async () => {
+    while (!halted) {
+      if (summary.checked >= opts.limit) { summary.stoppedBy = 'limit'; return }
+      if (opts.deadline !== undefined && Date.now() > opts.deadline) { summary.stoppedBy = 'deadline'; return }
+      const film = due[next++]
+      if (!film) return
+      summary.checked++
+      const prior = known.get(film.tmdbId)
+      let outcome: RtOutcome
+      try {
+        outcome = await lookUpRt(film, prior, opts)
+      } catch (err) {
+        console.error('rotten tomatoes: lookup failed', film.tmdbId, err)
+        continue
+      }
+      // A film we once read keeps its scores (and 'found') when a later look misses or is refused;
+      // the lookup's error is still recorded.
+      const keep = prior?.status === 'found' && outcome.status !== 'found'
+      const record: RtRecord = {
+        tmdbId: film.tmdbId, ...outcome, status: keep ? 'found' : outcome.status,
+        attempts: outcome.status === 'found' ? 0 : (prior?.attempts ?? 0) + 1,
+        checkedAt: now,
+      }
+      try {
+        await store.save(record)
+      } catch (err) {
+        console.error('rotten tomatoes: could not save', film.tmdbId, err)
+        continue
+      }
+      if (outcome.status === 'found') summary.found++
+      else if (outcome.status === 'not_found') {
+        summary.notFound++
+        if (outcome.lastError) console.error('rotten tomatoes: not found', film.tmdbId, film.title, outcome.lastError)
+      } else {
+        // Refused: carry on tonight would only dig the hole deeper.
+        summary.blocked++
+        summary.stoppedBy = 'blocked'
+        halted = true
+        console.error('rotten tomatoes: blocked, stopping for tonight', outcome.lastError)
+        return
+      }
+      if (opts.delayMs) await sleep(opts.delayMs)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, opts.concurrency ?? 3) }, worker))
+  return summary
+}

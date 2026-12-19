@@ -167,6 +167,31 @@ Rotten Tomatoes scores on 23 Nov 2026. The audience score is IMDb's rating ×10.
   loses them. Plex rejecting the sign-in marks it expired (Settings shows
   Reconnect). Opening Settings re-syncs too, at most every 10 minutes.
 
+## Rotten Tomatoes scores
+
+Rotten Tomatoes has no API, so the nightly run reads each film's public page
+(`api/_lib/rottenTomatoes.ts`) and keeps the Tomatometer, Popcornmeter,
+Rotten Tomatoes' own POSITIVE/NEGATIVE call for each, and the Certified Fresh
+and Verified Hot flags in `movie_night_rt`. It runs after Rewind, before alerts
+(the last 60 seconds before them), over the films in the saved Rewind lists,
+newest year first, at most `RT_SYNC_LIMIT` films a run (default 600, three at a
+time with a short pause). Found pages are re-read weekly for this year's and
+last year's films and every two months for older ones.
+
+- **Finding the page**: `m/<title>` first, then `m/<title>_<year>`, accepting
+  a page only if its release year is within one of TMDB's. If neither works,
+  Wikidata (Rotten Tomatoes id P1258, looked up by TMDB id P4947).
+- **A film no page matched** keeps a row with `status = 'not_found'`, retried
+  after 30 days. To fix one by hand, set `manual_path` on its row (a path like
+  `m/the_godfather` or the full URL); the next run reads that page first and
+  skips the year check. Find the misses with:
+  `select tmdb_id, last_error, attempts, checked_at from movie_night_rt where status = 'not_found' order by checked_at;`
+  The nightly log line `rotten-tomatoes` summarises each run (checked, found,
+  notFound, blocked, due, stoppedBy).
+- **If Rotten Tomatoes refuses us** (403, 429 or 503), the run stops for the
+  night, the film is marked `blocked`, and it is retried the next day.
+- A film already found keeps its scores when a later look misses or is refused.
+
 ## Plex
 
 Settings → **Shared with us** → Connect opens Plex's own sign-in page (a PIN
@@ -181,7 +206,8 @@ deletes the token and the library copy. `/api/plex` (GET `?ids=…`, POST
 `PLEX_TOKEN_KEY` is 32 random bytes, base64: `openssl rand -base64 32`.
 Changing it makes the saved token unreadable, so connect Plex again after.
 
-Vercel env vars: `OMDB_SYNC_BUDGET` (optional, default 950), `PLEX_TOKEN_KEY`
+Vercel env vars: `OMDB_SYNC_BUDGET` (optional, default 950), `RT_SYNC_LIMIT`
+(optional, default 600), `PLEX_TOKEN_KEY`
 (sensitive; production and preview, see *Plex* above). The function
 has no public URL, so it needs no `CRON_SECRET`. Apply
 `supabase/migrations/20261123000000_score_sync.sql` and
@@ -191,7 +217,8 @@ has no public URL, so it needs no `CRON_SECRET`. Apply
 `supabase/migrations/20261124030000_rewind_former_ids.sql` and
 `supabase/migrations/20261125000000_rewind_ranking_version.sql` and
 `supabase/migrations/20261208000000_store_revision.sql` and
-`supabase/migrations/20261218000000_plex.sql` before deploying.
-The last adds `movie_night_store.revision`, which `/api/store` writes against
+`supabase/migrations/20261218000000_plex.sql` and
+`supabase/migrations/20261219000000_rotten_tomatoes.sql` before deploying.
+`20261208000000_store_revision.sql` adds `movie_night_store.revision`, which `/api/store` writes against
 (compare-and-swap, retried a few times, then 503): without it every store
 write fails.
