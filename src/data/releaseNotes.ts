@@ -31,9 +31,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     id: '2026-12-19-scores-sheet',
     date: '2026-12-19',
     title: 'Now showing: every score',
-    subtitle: 'Rotten Tomatoes, IMDb and Metacritic, side by side',
+    subtitle: 'One tap from a card to the whole scorecard',
     rows: [
-      { glyph: '›', title: 'The full scorecard', body: 'Tap the scores on any card to see Rotten Tomatoes, IMDb and Metacritic together. A film’s own page shows them under its title.' },
+      { glyph: '›', title: 'The full scorecard', body: 'Tap the scores on any card for Rotten Tomatoes, IMDb and Metacritic side by side.' },
     ],
   },
   {
