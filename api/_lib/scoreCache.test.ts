@@ -242,12 +242,36 @@ describe('Rewind store', () => {
     const ids = Array.from({ length: 450 }, (_, i) => i + 1)
     results = [{ data: [{ tmdb_id: 1, critic: 80, audience: 70 }] }, { data: [{ tmdb_id: 201, critic: null, audience: null }] }, { data: [] }]
     const found = await supabaseRewindStore()!.scores(ids)
-    expect(callsTo('in').map((c) => (c.args[1] as number[]).length)).toEqual([200, 200, 50])
+    expect(callsTo('in').filter((c) => c.table === 'movie_night_scores').map((c) => (c.args[1] as number[]).length)).toEqual([200, 200, 50])
     // Only films OMDb has answered; a "no rating" answer is still an answer.
     expect(callsTo('not')[0].args).toEqual(['fetched_at', 'is', null])
     expect([...found.keys()].sort()).toEqual([1, 201])
     expect(found.get(1)).toEqual({ critic: 80, audience: 70 })
     expect(found.get(201)).toEqual({ critic: null, audience: null })
+  })
+
+  it('scores: adds the Rotten Tomatoes scores on record, for rated films only', async () => {
+    results = [
+      { data: [{ tmdb_id: 1, critic: 80, audience: 70 }, { tmdb_id: 2, critic: null, audience: null }] },
+      { data: [
+        { tmdb_id: 1, status: 'found', tomatometer: 92, popcornmeter: 88, critics_sentiment: 'POSITIVE', audience_sentiment: 'POSITIVE', certified_fresh: true, verified_hot: false },
+        // A found page with neither score adds nothing.
+        { tmdb_id: 2, status: 'found', tomatometer: null, popcornmeter: null, critics_sentiment: null, audience_sentiment: null, certified_fresh: false, verified_hot: false },
+      ] },
+    ]
+    const found = await supabaseRewindStore()!.scores([1, 2, 3])
+    const rtQuery = calls.filter((c) => c.table === 'movie_night_rt')
+    // Asked only about films OMDb has answered, so Rotten Tomatoes never makes film 3 count as rated.
+    expect(rtQuery.find((c) => c.method === 'in')!.args[1]).toEqual([1, 2])
+    expect(rtQuery.find((c) => c.method === 'eq')!.args).toEqual(['status', 'found'])
+    expect(found.get(1)).toMatchObject({ critic: 80, audience: 70, rt: { tomatometer: 92, popcornmeter: 88, certifiedFresh: true } })
+    expect(found.get(2)).toEqual({ critic: null, audience: null })
+    expect(found.has(3)).toBe(false)
+  })
+
+  it('scores: fails when the Rotten Tomatoes table does, so no year is saved without it', async () => {
+    results = [{ data: [{ tmdb_id: 1, critic: 80, audience: 70 }] }, { error: new Error('rt down') }]
+    await expect(supabaseRewindStore()!.scores([1])).rejects.toThrow('rt down')
   })
 
   it('queue: adds pending rows for films not on record and leaves the rest alone; an empty list makes no query', async () => {

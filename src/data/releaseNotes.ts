@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-19-rewind-scores',
+    date: '2026-12-19',
+    title: 'Now showing: Rewind, re-ranked',
+    subtitle: 'Every year’s top 100 weighs all four scores',
+    rows: [
+      { icon: 'rewind', title: 'Fresh lists', body: 'Rewind years now rank by Rotten Tomatoes, IMDb and Metacritic. Each year updates over the next few nights.' },
+    ],
+  },
+  {
     id: '2026-12-19-every-score',
     date: '2026-12-19',
     title: 'Now showing: every score counts',

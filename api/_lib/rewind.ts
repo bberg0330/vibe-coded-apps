@@ -5,6 +5,7 @@ import { tmdbFetch } from './upstream.js'
 import { BACKFILL_END_YEAR, BACKFILL_START_YEAR, RANKING_MIN_VOTES, type BackfillCursor, type FilmRef } from './ratings.js'
 import type { RewindFilm } from '../../src/types'
 import type { ScoreData } from '../../src/data/scores'
+import { blend, mean, scoreDataScores } from '../../src/data/scoreBlend.js'
 
 /**
  * Films need this many TMDB votes to be ranked, in every year. The backfill
@@ -20,7 +21,7 @@ export const REWIND_SIZE = 100
  * Bump when the ranking changes: saved years from an older version are rebuilt
  * by the nightly run, and keep being served until their replacement is saved.
  */
-export const REWIND_RANKING_VERSION = 4
+export const REWIND_RANKING_VERSION = 5
 /** The current year's list is rebuilt this often, since new films keep arriving. */
 export const REFRESH_CURRENT_AFTER_DAYS = 7
 /** Past years checked per night, newest first, so one run stays well inside its time limit. */
@@ -42,7 +43,9 @@ export type RewindStore = {
   save(year: number, films: RewindFilm[], computedAt: Date, refreshAfter: Date | null): Promise<void>
   /**
    * The films among these with a definitive OMDb answer (a score, or "no
-   * rating", which is an entry with both scores empty), with what it said.
+   * rating", which is an entry with both scores empty), with what it said,
+   * plus `rt` where Rotten Tomatoes scores are on record. Only the OMDb answer
+   * makes a film count as rated: Rotten Tomatoes alone never does.
    */
   scores(tmdbIds: number[]): Promise<Map<number, ScoreData>>
   /**
@@ -68,16 +71,18 @@ const PRIOR_VOTES = 200
 /** Votes at which reach is full marks. */
 const REACH_FULL_VOTES = 20000
 
+/** The critics blend: the Tomatometer and Metacritic, averaged over whichever a film has; null with neither. */
+const criticsOf = (score: ScoreData | undefined) => blend(scoreDataScores(score)).critics
+
 /**
- * The critic weight for one year's films. The critic score is Metacritic's
- * Metascore (OMDb stopped sending Rotten Tomatoes on 23 Nov 2026); many films
- * have none, and where only a few do the critic term is noise, so it fades
- * out with coverage: full weight at CRITIC_FULL_COVERAGE or more, none when no
- * film has a score.
+ * The critic weight for one year's films. The critic score is the critics blend
+ * (Tomatometer and Metacritic); many films have neither, and where only a few
+ * do the critic term is noise, so it fades out with coverage: full weight at
+ * CRITIC_FULL_COVERAGE or more, none when no film has a score.
  */
 export function criticWeightFor(films: RewindFilm[], scores: Map<number, ScoreData>): number {
   if (films.length === 0) return 0
-  const scored = films.filter((f) => scores.get(f.tmdbId)?.critic != null).length
+  const scored = films.filter((f) => criticsOf(scores.get(f.tmdbId)) !== null).length
   return CRITIC_WEIGHT * Math.min(1, scored / films.length / CRITIC_FULL_COVERAGE)
 }
 
@@ -93,18 +98,20 @@ function weightsFor(criticWeight: number) {
 }
 
 /**
- * A film's blended score, 0-100. Audience is TMDB's rating averaged with
- * IMDb's (when OMDb has one), shrunk towards a typical score when votes are
- * few. A missing critic score counts as the audience score, so it neither
- * helps nor hurts the film. See criticWeightFor for the critic weight a year
- * uses; the default is the full weight.
+ * A film's blended score, 0-100. Audience here is a flat average of TMDB's
+ * rating, IMDb's and the Popcornmeter (whichever it has), shrunk towards a
+ * typical score when votes are few; unlike the app's Audience blend it counts
+ * TMDB, whose vote count drives the shrinkage. Critic is the critics blend
+ * (Tomatometer and Metacritic); a missing one counts as the audience score, so
+ * it neither helps nor hurts the film. See criticWeightFor for the critic
+ * weight a year uses; the default is the full weight.
  */
 export function rewindScore(film: RewindFilm, score?: ScoreData, criticWeight = CRITIC_WEIGHT): number {
   const votes = Math.max(film.voteCount, 0)
   const tmdb = film.voteAverage * 10
-  const raw = score?.audience == null ? tmdb : (tmdb + score.audience) / 2
+  const raw = mean([tmdb, score?.audience ?? null, score?.rt?.popcornmeter ?? null]) ?? tmdb
   const audience = (votes * raw + PRIOR_VOTES * PRIOR_AUDIENCE) / (votes + PRIOR_VOTES)
-  const critic = score?.critic ?? audience
+  const critic = criticsOf(score) ?? audience
   const reach = 100 * Math.min(Math.log10(Math.max(votes, 1)) / Math.log10(REACH_FULL_VOTES), 1)
   const weights = weightsFor(criticWeight)
   return weights.audience * audience + weights.critic * critic + weights.reach * reach
