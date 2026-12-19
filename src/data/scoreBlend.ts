@@ -2,7 +2,7 @@
 // an audience blend and an overall score, and the one label (if any) that says
 // how they compare. Decisions: see the "Score chips" PR description.
 import type { Movie } from '../types'
-import type { RtScoreData } from './scores'
+import type { RtScoreData, ScoreData } from './scores'
 
 /**
  * A film's four public scores, each null when the site has none. IMDb is ×10 (0-100)
@@ -44,6 +44,16 @@ export function movieScores(movie: Pick<Movie, 'tomatometer' | 'popcornmeter'>, 
     popcornmeter: rt?.popcornmeter ?? null,
     imdb: movie.popcornmeter,
     metacritic: movie.tomatometer,
+  }
+}
+
+/** A film's four scores from the score cache's entry: OMDb's `critic` (Metacritic) and `audience` (IMDb×10), and its `rt`. */
+export function scoreDataScores(score: ScoreData | undefined): FourScores {
+  return {
+    tomatometer: score?.rt?.tomatometer ?? null,
+    popcornmeter: score?.rt?.popcornmeter ?? null,
+    imdb: score?.audience ?? null,
+    metacritic: score?.critic ?? null,
   }
 }
 
