@@ -54,6 +54,26 @@ export function useRtScoresFor(tmdbIds: number[]): (tmdbId: number) => RtScoreDa
 }
 
 /**
+ * OMDb scores for a list of films, for screens that sort or filter by them. Asks once
+ * (batched) for each film the cache has no full answer for, and returns a new lookup
+ * whenever an answer lands, so a memo keyed on it re-sorts. The lookup gives the cached
+ * entry, full or not; the caller decides what counts as an answer.
+ */
+export function useOmdbScoresFor(tmdbIds: number[]): (tmdbId: number) => ScoreData | undefined {
+  const [answered, setAnswered] = useState(0)
+  const key = tmdbIds.join(',')
+  useEffect(() => {
+    let live = true
+    for (const id of key ? key.split(',').map(Number) : []) {
+      if (!hasOmdbAnswer(id)) void getRottenTomatoesScores(id).then(() => { if (live) setAnswered((n) => n + 1) })
+    }
+    return () => { live = false }
+  }, [key])
+  // `answered` is the point: a new function each time an answer lands.
+  return useMemo(() => (tmdbId: number) => getCachedScores(tmdbId), [answered, key])
+}
+
+/**
  * A film's OMDb scores (Metacritic as `critic`, IMDb×10 as `audience`), looked up
  * when the cache has no full answer. Null until the answer comes back, so a caller
  * can tell "not answered yet" from "no score".

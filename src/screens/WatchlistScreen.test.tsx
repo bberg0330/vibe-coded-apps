@@ -37,9 +37,13 @@ function renderScreen(list = entries) {
   )
 }
 
-/** /api/rt answering with these films' scores and "no score" for the rest; anything else is a 404. */
-const api = (answers: Record<string, unknown> = {}) => vi.fn(async (url: string) => {
+/**
+ * /api/rt answering with these films' scores and "no score" for the rest, and /api/omdb with
+ * `omdb`'s answers (no answer for the rest); anything else is a 404.
+ */
+const api = (answers: Record<string, unknown> = {}, omdb: Record<string, unknown> = {}) => vi.fn(async (url: string) => {
   const u = new URL(url, 'http://test')
+  if (u.pathname === '/api/omdb') return new Response(JSON.stringify(omdb))
   if (u.pathname !== '/api/rt') return new Response('{}', { status: 404 })
   const ids = u.searchParams.get('ids')!.split(',')
   return new Response(JSON.stringify(Object.fromEntries(ids.map((id) => [id, answers[id] ?? null]))))
@@ -79,6 +83,15 @@ describe('WatchlistScreen sort & filter', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sort: Newest added' }))
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Sort by' })).getByRole('radio', { name: /Critic score/ }))
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Beta', 'Gamma']))
+  })
+
+  it('sorts by the current Metacritic, not the copy saved when the film was added', async () => {
+    // Beta was saved before OMDb answered; its Metacritic is 99 now.
+    vi.stubGlobal('fetch', api({}, { 2: { critic: 99, audience: null } }))
+    renderScreen()
+    await userEvent.click(screen.getByRole('button', { name: 'Sort: Newest added' }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Sort by' })).getByRole('radio', { name: /Critic score/ }))
+    await waitFor(() => expect(titles()).toEqual(['Beta', 'Alpha', 'Gamma']))
   })
 
   it('filters by who added it, shows "N of M", and clears', async () => {
