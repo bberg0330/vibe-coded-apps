@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { blend, verdict, type FourScores } from './scoreBlend'
+import { blend, movieScores, verdict, type FourScores } from './scoreBlend'
+import { rt } from './rtScores.testutil'
 
 const scores = (tomatometer: number | null, metacritic: number | null, popcornmeter: number | null, imdb: number | null): FourScores =>
   ({ tomatometer, metacritic, popcornmeter, imdb })
@@ -76,5 +77,14 @@ describe('verdict', () => {
 
   it('gives no label when the scores agree', () => {
     expect(verdict(scores(84, 75, 81, 76))).toBeNull()
+  })
+})
+
+describe('movieScores', () => {
+  it('reads Metacritic and IMDb from a Movie and the Tomatometer and Popcornmeter from Rotten Tomatoes', () => {
+    expect(movieScores({ tomatometer: 74, popcornmeter: 81 }, rt(91, 85))).toEqual({ tomatometer: 91, popcornmeter: 85, imdb: 81, metacritic: 74 })
+  })
+  it('leaves the Rotten Tomatoes scores null without an answer', () => {
+    expect(movieScores({ tomatometer: 74, popcornmeter: null }, null)).toEqual({ tomatometer: null, popcornmeter: null, imdb: null, metacritic: 74 })
   })
 })

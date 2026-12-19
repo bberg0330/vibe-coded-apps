@@ -12,7 +12,7 @@ import { buildRecommendations, type ScoreLookup } from '../../src/data/recommend
 import type { ActorFilms } from '../../src/types.js'
 import { tmdbFetch, UpstreamError } from './upstream.js'
 import { resolveScores, type ScoreCache } from './ratings.js'
-import { fetchWithin, rtOnDemand, tmdbFilmInfo, ON_DEMAND_FETCH_MS, ON_DEMAND_MS, type FilmInfoLookup, type RtStore } from './rottenTomatoes.js'
+import { fetchWithin, rtOnDemand, tmdbFilmInfo, ON_DEMAND_FETCH_MS, ON_DEMAND_MS, type FilmInfoLookup, type RtKnown, type RtStore } from './rottenTomatoes.js'
 
 export type { ScoreCache } from './ratings.js'
 
@@ -143,14 +143,28 @@ export async function handleRecommendations(
   query: Query,
   keys: LookupKeys,
   scoreCache?: ScoreCache,
+  rtStore?: Pick<RtStore, 'known'>,
 ): Promise<LookupResult> {
   const source = Number(one(query.source))
   if (!Number.isInteger(source) || source <= 0) return { status: 400, body: { error: 'bad_source' } }
   if (!keys.tmdbToken) return missingKey('TMDB')
 
   const token = keys.tmdbToken
-  const getScores: ScoreLookup = async (movies) =>
-    (await resolveScores(movies, keys, scoreCache)).scores
+  // OMDb's scores plus the Rotten Tomatoes scores on record (no page reads here: too slow
+  // for a whole pool). Without the table, or if it fails, films go without Rotten Tomatoes.
+  const getScores: ScoreLookup = async (movies) => {
+    const [{ scores }, rt] = await Promise.all([
+      resolveScores(movies, keys, scoreCache),
+      (rtStore?.known(movies.map((m) => m.tmdbId)) ?? Promise.resolve(new Map<number, RtKnown>())).catch((err) => {
+        console.error('rotten tomatoes: recommendations could not read scores', err instanceof Error ? err.message : err)
+        return new Map<number, RtKnown>()
+      }),
+    ])
+    for (const [id, known] of rt) {
+      if (known.status === 'found' && known.scores) scores.set(id, { ...scores.get(id), rt: known.scores })
+    }
+    return scores
+  }
 
   // Each sampled actor's films, so the app can weigh them against the household's ratings.
   // Not household data, so the list stays cacheable for everyone.

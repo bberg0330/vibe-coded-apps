@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { buildRecommendations, type EngineDeps } from './recommendationEngine'
 import type { ScoreData } from './scores'
+import { rt } from './rtScores.testutil'
 import type { CastMember, Movie } from '../types'
 
 const movie = (tmdbId: number, popularity = 10): Movie => ({
@@ -161,6 +162,36 @@ describe('buildRecommendations — score floor', () => {
 
     expect(result.map((m) => m.tmdbId)).toEqual([900])
     expect(result[0].popcornmeter).toBe(78)
+  })
+
+  it('counts Rotten Tomatoes in the Overall score, lifting some films over the floor and others under it', async () => {
+    deps.getFilmography.mockResolvedValue([movie(900, 90), movie(901, 10)])
+    scoresById({
+      // Metacritic and IMDb alone average 62.5; with 92% and 88% the Overall is 76.25.
+      900: { critic: 60, audience: 65, rt: rt(92, 88) },
+      // 72 and 72 alone would pass; with 40% and 50% the Overall is 58.5.
+      901: { critic: 72, audience: 72, rt: rt(40, 50) },
+    })
+
+    const result = await build()
+
+    expect(result.map((m) => m.tmdbId)).toEqual([900])
+    expect(result[0].rt).toMatchObject({ tomatometer: 92, popcornmeter: 88 })
+  })
+
+  it('passes a film on Rotten Tomatoes alone', async () => {
+    deps.getFilmography.mockResolvedValue([movie(900)])
+    scoresById({ 900: { rt: rt(85, 80) } })
+
+    expect((await build()).map((m) => m.tmdbId)).toEqual([900])
+  })
+
+  it('skips the TMDB stand-in when the Popcornmeter has an audience score', async () => {
+    deps.getFilmography.mockResolvedValue([{ ...movie(900), voteAverage: 9, voteCount: 500 }])
+    // Critics 80; the audience is the Popcornmeter's 50, not TMDB's 90, so the Overall is 65.
+    scoresById({ 900: { critic: 80, audience: null, rt: rt(null, 50) } })
+
+    expect(await build()).toEqual([])
   })
 
   it('treats a failed score lookup as no scores rather than failing the list', async () => {

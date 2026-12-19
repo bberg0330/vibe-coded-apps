@@ -6,7 +6,7 @@ import { chooseSource, householdRatings, parseActorFilms, rankForHousehold } fro
 import type { WatchEntry } from '../types'
 
 export type { RecommendationWithAttribution } from './recommendationEngine'
-export { SCORE_FLOOR, averageScore } from './recommendationEngine'
+export { SCORE_FLOOR, overallScore } from './recommendationEngine'
 
 export type Recommendations = {
   source: WatchEntry['movie']
