@@ -15,8 +15,8 @@ const ids = (l: { tmdbId: number }[]) => l.map((m) => m.tmdbId)
 
 describe('rankingPoints', () => {
   it('scores a film on its Overall, Rotten Tomatoes included', () => {
-    // Metacritic and IMDb 70; with 90% and 90% critics and audiences both blend to 80: 0.5 above the floor.
-    expect(rankingPoints({ ...rec(1, [10], 70), rt: rt(90, 90) }, {}, new Map())).toBe(1.5)
+    // Metacritic and IMDb 70; 100% and 100% count as 88 and 84, so critics 79, audiences 77, Overall 78: 0.4 above the floor.
+    expect(rankingPoints({ ...rec(1, [10], 70), rt: rt(100, 100) }, {}, new Map())).toBeCloseTo(1.4)
   })
 
   it('counts shared actors, then score above 70 at 0.5 per 10', () => {

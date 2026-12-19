@@ -73,12 +73,12 @@ describe('WatchlistScreen sort & filter', () => {
   })
 
   it('sorts by the critics blend once Rotten Tomatoes answers', async () => {
-    // Beta has no Metacritic score, but a 99% Tomatometer puts it first.
+    // Beta has no Metacritic score; a 99% Tomatometer (87 on Metacritic's scale) lifts it from last to between Alpha's 90 and Gamma's 60.
     vi.stubGlobal('fetch', api({ 2: rt(99, null) }))
     renderScreen()
     await userEvent.click(screen.getByRole('button', { name: 'Sort: Newest added' }))
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Sort by' })).getByRole('radio', { name: /Critic score/ }))
-    await waitFor(() => expect(titles()).toEqual(['Beta', 'Alpha', 'Gamma']))
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Beta', 'Gamma']))
   })
 
   it('filters by who added it, shows "N of M", and clears', async () => {

@@ -5,7 +5,7 @@ import { tmdbFetch } from './upstream.js'
 import { BACKFILL_END_YEAR, BACKFILL_START_YEAR, RANKING_MIN_VOTES, type BackfillCursor, type FilmRef } from './ratings.js'
 import type { RewindFilm } from '../../src/types'
 import type { ScoreData } from '../../src/data/scores'
-import { blend, mean, scoreDataScores } from '../../src/data/scoreBlend.js'
+import { blend, calibrated, mean, scoreDataScores } from '../../src/data/scoreBlend.js'
 
 /**
  * Films need this many TMDB votes to be ranked, in every year. The backfill
@@ -21,7 +21,7 @@ export const REWIND_SIZE = 100
  * Bump when the ranking changes: saved years from an older version are rebuilt
  * by the nightly run, and keep being served until their replacement is saved.
  */
-export const REWIND_RANKING_VERSION = 5
+export const REWIND_RANKING_VERSION = 6
 /** The current year's list is rebuilt this often, since new films keep arriving. */
 export const REFRESH_CURRENT_AFTER_DAYS = 7
 /** Past years checked per night, newest first, so one run stays well inside its time limit. */
@@ -99,7 +99,7 @@ function weightsFor(criticWeight: number) {
 
 /**
  * A film's blended score, 0-100. Audience here is a flat average of TMDB's
- * rating, IMDb's and the Popcornmeter (whichever it has), shrunk towards a
+ * rating, IMDb's and the Popcornmeter on IMDb's scale (whichever it has), shrunk towards a
  * typical score when votes are few; unlike the app's Audience blend it counts
  * TMDB, whose vote count drives the shrinkage. Critic is the critics blend
  * (Tomatometer and Metacritic); a missing one counts as the audience score, so
@@ -109,7 +109,8 @@ function weightsFor(criticWeight: number) {
 export function rewindScore(film: RewindFilm, score?: ScoreData, criticWeight = CRITIC_WEIGHT): number {
   const votes = Math.max(film.voteCount, 0)
   const tmdb = film.voteAverage * 10
-  const raw = mean([tmdb, score?.audience ?? null, score?.rt?.popcornmeter ?? null]) ?? tmdb
+  const { imdb, popcornmeter } = calibrated(scoreDataScores(score))
+  const raw = mean([tmdb, imdb, popcornmeter]) ?? tmdb
   const audience = (votes * raw + PRIOR_VOTES * PRIOR_AUDIENCE) / (votes + PRIOR_VOTES)
   const critic = criticsOf(score) ?? audience
   const reach = 100 * Math.min(Math.log10(Math.max(votes, 1)) / Math.log10(REACH_FULL_VOTES), 1)
