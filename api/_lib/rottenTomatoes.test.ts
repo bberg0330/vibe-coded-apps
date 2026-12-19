@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
-  isDue, lookUpRt, normalizeRtPath, parseRtPage, slugCandidates, syncRottenTomatoes, titleSlug, tmdbFilmInfo, wikidataPath, SCORED_PAGE,
+  isDue, lookUpRt, normalizeRtPath, parseRtPage, slugCandidates, syncRottenTomatoes, titleSlug, tmdbFilmInfo, wikidataPath, rtOnDemand, SCORED_PAGE, ON_DEMAND_MAX,
   type RtFilm, type RtKnown, type RtRecord, type RtStore,
 } from './rottenTomatoes'
 
@@ -297,5 +297,82 @@ describe('tmdbFilmInfo', () => {
   it('throws on any other failure, so the film is tried again another night', async () => {
     stub(500)
     await expect(tmdbFilmInfo('t')(1)).rejects.toThrow()
+  })
+})
+
+describe('rtOnDemand', () => {
+  const info = vi.fn(async (id: number) => (id === 238 ? { title: 'The Godfather', year: 1972 } : { title: 'Nope', year: 2022 }))
+  const scores = { tomatometer: 50, popcornmeter: 80, criticsSentiment: 'NEGATIVE', audienceSentiment: 'POSITIVE', certifiedFresh: false, verifiedHot: false } as const
+  const at = (ageDays: number) => new Date(NOW.getTime() - ageDays * DAY)
+
+  it('answers from the table, looks up films it has never seen, and saves what it finds', async () => {
+    const { store, saved } = memoryStore([], {
+      1: { status: 'found', checkedAt: at(1), rtPath: 'm/one', manualPath: null, attempts: 0, scores },
+      2: { status: 'not_found', checkedAt: at(1), rtPath: null, manualPath: null, attempts: 1 },
+      3: { status: 'blocked', checkedAt: at(0.1), rtPath: null, manualPath: null, attempts: 1 },
+    })
+    const answers = await rtOnDemand(store, [1, 2, 3, 238], { now: NOW, filmInfo: info, fetch: fakeSite({ 'm/the_godfather': godfather }) })
+    expect(answers.get(1)).toEqual(scores)
+    expect(answers.get(2)).toBeNull()
+    // A film Rotten Tomatoes refused us on is left out until the nightly run gets back to it.
+    expect(answers.has(3)).toBe(false)
+    expect(answers.get(238)).toMatchObject({ tomatometer: 97, popcornmeter: 98 })
+    expect(saved.map((r) => [r.tmdbId, r.status, r.rtPath])).toEqual([[238, 'found', 'm/the_godfather']])
+  })
+  it('leaves out an error miss that is not yet due, and does not retry a failing hand-set path on every request', async () => {
+    const { store, saved } = memoryStore([], {
+      1: { status: 'not_found', checkedAt: at(0.5), rtPath: null, manualPath: null, attempts: 1, lastError: 'Wikidata HTTP 502' },
+      2: { status: 'not_found', checkedAt: at(1), rtPath: null, manualPath: 'm/broken', attempts: 4 },
+    })
+    const answers = await rtOnDemand(store, [1, 2], { now: NOW, filmInfo: info, fetch: fakeSite({}) })
+    expect(answers.has(1)).toBe(false)
+    expect(answers.get(2)).toBeNull()
+    expect(saved).toEqual([])
+  })
+  it('answers a page with neither score as null, like the table does', async () => {
+    const empty = page({ critics: ['', 'POSITIVE', false] })
+    const answers = await rtOnDemand(memoryStore([]).store, [238], { now: NOW, filmInfo: info, fetch: fakeSite({ 'm/the_godfather': empty }) })
+    expect(answers.get(238)).toBeNull()
+  })
+  it('looks nothing up on the site without a title lookup', async () => {
+    const f = fakeSite({})
+    const answers = await rtOnDemand(memoryStore([]).store, [238], { now: NOW, fetch: f })
+    expect(answers.size).toBe(0)
+    expect(f).not.toHaveBeenCalled()
+  })
+  it('records a miss as null and retries a miss that is due', async () => {
+    const { store, saved } = memoryStore([], { 9: { status: 'not_found', checkedAt: at(31), rtPath: null, manualPath: null, attempts: 2 } })
+    const answers = await rtOnDemand(store, [9], { now: NOW, filmInfo: info, fetch: fakeSite({}) })
+    expect(answers.get(9)).toBeNull()
+    expect(saved[0]).toMatchObject({ tmdbId: 9, status: 'not_found', attempts: 3 })
+  })
+  it('saves a miss that came with an error but leaves the film out, since it may still have a page', async () => {
+    const { store, saved } = memoryStore([])
+    const answers = await rtOnDemand(store, [238], { now: NOW, filmInfo: info, fetch: fakeSite({ 'm/the_godfather': 500 }, 502) })
+    expect(answers.has(238)).toBe(false)
+    expect(saved[0]).toMatchObject({ status: 'not_found', lastError: expect.any(String) })
+  })
+  it(`looks up at most ${ON_DEMAND_MAX} new films a request and leaves the rest out`, async () => {
+    const ids = Array.from({ length: ON_DEMAND_MAX + 3 }, (_, i) => i + 1)
+    const answers = await rtOnDemand(memoryStore([]).store, ids, { now: NOW, filmInfo: info, fetch: fakeSite({}) })
+    expect(answers.size).toBe(ON_DEMAND_MAX)
+  })
+  it('starts no lookups past the deadline', async () => {
+    const answers = await rtOnDemand(memoryStore([]).store, [1, 2], { now: NOW, filmInfo: info, deadline: Date.now() - 1, fetch: fakeSite({}) })
+    expect(answers.size).toBe(0)
+  })
+  it('stops at a refusal without saving it, and leaves the film out', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { store, saved } = memoryStore([])
+    const answers = await rtOnDemand(store, [238], { now: NOW, filmInfo: info, fetch: fakeSite({ 'm/the_godfather': 403 }) })
+    expect(answers.size).toBe(0)
+    expect(saved).toEqual([])
+    spy.mockRestore()
+  })
+  it('leaves a film out when its title lookup fails', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const answers = await rtOnDemand(memoryStore([]).store, [5], { now: NOW, filmInfo: async () => { throw new Error('TMDB down') }, fetch: fakeSite({}) })
+    expect(answers.size).toBe(0)
+    spy.mockRestore()
   })
 })

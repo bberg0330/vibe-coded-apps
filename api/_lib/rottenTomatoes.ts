@@ -257,6 +257,9 @@ export async function lookUpRt(film: RtFilm, known: RtKnown | undefined, deps: R
   return failed('not_found', transientError)
 }
 
+/** Misses in a row: back to zero once a page is found. */
+const nextAttempts = (prior: RtKnown | undefined, status: RtStatus) => (status === 'found' ? 0 : (prior?.attempts ?? 0) + 1)
+
 /** Is a film due for a lookup (never looked up, or its last answer is old enough to redo)? */
 export function isDue(film: RtFilm, known: RtKnown | undefined, now: Date): boolean {
   if (!known) return true
@@ -352,7 +355,7 @@ export async function syncRottenTomatoes(store: RtStore, opts: RtSyncOptions): P
       const keep = prior?.status === 'found' && outcome.status !== 'found'
       const record: RtRecord = {
         tmdbId: film.tmdbId, ...outcome, status: keep ? 'found' : outcome.status,
-        attempts: outcome.status === 'found' ? 0 : (prior?.attempts ?? 0) + 1,
+        attempts: nextAttempts(prior, outcome.status),
         checkedAt: now,
       }
       try {
@@ -378,4 +381,78 @@ export async function syncRottenTomatoes(store: RtStore, opts: RtSyncOptions): P
   }
   await Promise.all(Array.from({ length: Math.max(1, opts.concurrency ?? 3) }, worker))
   return summary
+}
+
+export type RtOnDemandOptions = RtDeps & {
+  /** Titles for films looked up on the site. Without it, only the table answers. */
+  filmInfo?: FilmInfoLookup
+  /** Most films this request may look up on the site; the rest wait for the nightly run. */
+  maxNew?: number
+  /** Stop starting new lookups after this time (ms since epoch). */
+  deadline?: number
+  concurrency?: number
+  now?: Date
+}
+
+/** Does a page have a score at all? A page with neither answers as "no score", the same as no page. */
+const hasScore = (scores: RtScores | null): scores is RtScores => scores !== null && (scores.tomatometer !== null || scores.popcornmeter !== null)
+
+/** Films one request looks up on the site, at most. Kept small: it's someone else's site, and the person is waiting. */
+export const ON_DEMAND_MAX = 8
+/** How long one request may keep starting lookups. */
+export const ON_DEMAND_MS = 4_000
+/** How long one on-demand request to Rotten Tomatoes or Wikidata may take: the person is waiting. */
+export const ON_DEMAND_FETCH_MS = 3_000
+
+/** `fetch`, giving up on any request after `ms`. */
+export const fetchWithin = (ms: number): typeof fetch => (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(ms) })
+
+/**
+ * Rotten Tomatoes scores for a few films, for /api/rt: the table first, then the site for films
+ * the table has never seen (and misses due for a retry), up to `maxNew`. Each answered film maps
+ * to its scores, or null when it has no page or the page has no score. A film left out had no
+ * answer this time (over the cap, past the deadline, a refusal or an error, a miss that came
+ * with an error included): ask again later.
+ * A refusal isn't saved: the nightly run decides when to go back.
+ */
+export async function rtOnDemand(store: RtStore, ids: number[], opts: RtOnDemandOptions): Promise<Map<number, RtScores | null>> {
+  const now = opts.now ?? new Date()
+  const known = await store.known(ids)
+  const answers = new Map<number, RtScores | null>()
+  const toLook: number[] = []
+  for (const id of ids) {
+    const k = known.get(id)
+    if (k?.status === 'found') answers.set(id, k.scores ?? null)
+    // Due by age only: a hand-set path that keeps failing is the nightly run's to retry, not every request's.
+    else if (!k || (k.status === 'not_found' && isDue({ tmdbId: id }, { ...k, manualPath: null }, now))) toLook.push(id)
+    // A miss that came with an error isn't "no score" yet.
+    else if (k.status === 'not_found' && !k.lastError) answers.set(id, null)
+    // 'blocked', or an error miss not yet due: no answer yet.
+  }
+
+  const filmInfo = opts.filmInfo
+  const queue = filmInfo ? toLook.slice(0, opts.maxNew ?? ON_DEMAND_MAX) : []
+  let halted = false
+  const worker = async () => {
+    for (let id = queue.shift(); id !== undefined && !halted; id = queue.shift()) {
+      if (opts.deadline !== undefined && Date.now() > opts.deadline) return
+      const prior = known.get(id)
+      try {
+        const info = await filmInfo!(id)
+        const outcome = await lookUpRt({ tmdbId: id, title: info?.title, year: info?.year ?? null }, prior, opts)
+        if (outcome.status === 'blocked') {
+          halted = true
+          console.error('rotten tomatoes: refused during an on-demand lookup', outcome.lastError)
+          return
+        }
+        await store.save({ tmdbId: id, ...outcome, attempts: nextAttempts(prior, outcome.status), checkedAt: now })
+        // A miss that came with an error (a page that timed out, Wikidata down) isn't "no score" yet.
+        if (outcome.status === 'found' || !outcome.lastError) answers.set(id, hasScore(outcome.scores) ? outcome.scores : null)
+      } catch (err) {
+        console.error('rotten tomatoes: on-demand lookup failed', id, err instanceof Error ? err.message : err)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, opts.concurrency ?? 4) }, worker))
+  return answers
 }

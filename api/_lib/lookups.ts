@@ -12,6 +12,7 @@ import { buildRecommendations, type ScoreLookup } from '../../src/data/recommend
 import type { ActorFilms } from '../../src/types.js'
 import { tmdbFetch, UpstreamError } from './upstream.js'
 import { resolveScores, type ScoreCache } from './ratings.js'
+import { fetchWithin, rtOnDemand, tmdbFilmInfo, ON_DEMAND_FETCH_MS, ON_DEMAND_MS, type FilmInfoLookup, type RtStore } from './rottenTomatoes.js'
 
 export type { ScoreCache } from './ratings.js'
 
@@ -97,6 +98,34 @@ export async function handleOmdb(query: Query, keys: LookupKeys, scoreCache?: Sc
   // Only a complete answer may sit at the CDN; a partial one would hide the
   // missing films behind a day-long cache.
   return { status: 200, body, cacheControl: pending.length === 0 ? SHARED_CACHE : undefined }
+}
+
+/**
+ * `GET /api/rt?ids=1585,949` → `{ "1585": { tomatometer, popcornmeter, ... }, "949": null }`.
+ *
+ * Rotten Tomatoes scores for films on screen. The table answers what it can; films it has
+ * never seen are looked up on the site right then, a few per request (`rtOnDemand`). null
+ * means "no Rotten Tomatoes score"; a film left out has no answer yet, so ask again later.
+ * Without the table (local dev) every film is left out.
+ */
+export async function handleRt(query: Query, keys: LookupKeys, store?: RtStore, filmInfo?: FilmInfoLookup): Promise<LookupResult> {
+  const ids = [...new Set((one(query.ids) ?? '').split(',').map(Number))]
+    .filter((n) => Number.isInteger(n) && n > 0)
+  if (ids.length === 0) return { status: 400, body: { error: 'missing_ids' } }
+  if (ids.length > MAX_SCORE_BATCH) return { status: 400, body: { error: 'too_many_ids' } }
+  if (!store) return { status: 200, body: {} }
+  // Without TMDB there are no titles to search with, so only the table answers.
+  const info = filmInfo ?? (keys.tmdbToken ? tmdbFilmInfo(keys.tmdbToken) : undefined)
+  try {
+    const answers = await rtOnDemand(store, ids, { filmInfo: info, deadline: Date.now() + ON_DEMAND_MS, fetch: fetchWithin(ON_DEMAND_FETCH_MS) })
+    const body: Record<string, unknown> = {}
+    for (const [id, scores] of answers) body[String(id)] = scores
+    // Only a complete answer may sit at the CDN, as for /api/omdb.
+    return { status: 200, body, cacheControl: answers.size === ids.length ? SHARED_CACHE : undefined }
+  } catch (err) {
+    console.error('rotten tomatoes: /api/rt failed', err instanceof Error ? err.message : err)
+    return { status: 502, body: { error: 'rt_failed' } }
+  }
 }
 
 /** How many floor-passing films the shared list carries, so household exclusions still leave a full row. */

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
-  handleTmdb, handleOmdb, handleRecommendations, isAllowedTmdbPath,
+  handleTmdb, handleOmdb, handleRecommendations, handleRt, isAllowedTmdbPath,
   SHARED_CACHE, SHARED_LIST_SIZE, type ScoreCache,
 } from './lookups'
 
@@ -175,5 +175,46 @@ describe('handleRecommendations', () => {
 
     expect(result.status).toBe(500)
     expect(result.cacheControl).toBeUndefined()
+  })
+})
+
+describe('handleRt', () => {
+  const found = { tomatometer: 90, popcornmeter: 85, criticsSentiment: 'POSITIVE', audienceSentiment: 'POSITIVE', certifiedFresh: true, verifiedHot: false } as const
+  const store = (rows: Record<number, unknown>) => ({
+    films: async () => [],
+    known: async (ids: number[]) => new Map(ids.filter((id) => rows[id]).map((id) => [id, rows[id]])),
+    save: async () => {},
+  }) as never
+  const row = (status: string, scores: unknown = null) => ({ status, checkedAt: new Date(), rtPath: null, manualPath: null, attempts: 0, scores })
+
+  it('refuses a missing or oversized batch', async () => {
+    expect((await handleRt({}, KEYS, store({}))).status).toBe(400)
+    const ids = Array.from({ length: 26 }, (_, i) => i + 1).join(',')
+    expect((await handleRt({ ids }, KEYS, store({}))).status).toBe(400)
+  })
+  it('answers nothing without the table (local dev)', async () => {
+    expect(await handleRt({ ids: '1' }, KEYS)).toEqual({ status: 200, body: {} })
+  })
+  it('answers from the table, null for no score, and lets the CDN keep a complete answer', async () => {
+    const result = await handleRt({ ids: '1,2' }, KEYS, store({ 1: row('found', found), 2: row('not_found') }))
+    expect(result).toEqual({ status: 200, body: { 1: found, 2: null }, cacheControl: SHARED_CACHE })
+  })
+  it('looks nothing up on the site without a TMDB token, since there are no titles to search with', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await handleRt({ ids: '1,9' }, {}, store({ 1: row('found', found) }))
+    expect(result).toEqual({ status: 200, body: { 1: found }, cacheControl: undefined })
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+  it('keeps a partial answer off the CDN', async () => {
+    const result = await handleRt({ ids: '1,3' }, KEYS, store({ 1: row('found', found), 3: row('blocked') }))
+    expect(result).toEqual({ status: 200, body: { 1: found }, cacheControl: undefined })
+  })
+  it('reports a table failure as an error, which the CDN never keeps', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const broken = { known: async () => { throw new Error('db down') } } as never
+    expect(await handleRt({ ids: '1' }, KEYS, broken)).toEqual({ status: 502, body: { error: 'rt_failed' } })
+    spy.mockRestore()
   })
 })
