@@ -30,10 +30,11 @@ export function ratingsSummary(entry: DatedWatch, me: string, profiles: Profile[
  * One row in the History list, plus its own dropdown menu. A div, not a
  * `<button class="card">` — as a button every row inherited the UA default
  * border and shrank to fit its own content, so the list rendered as a ragged
- * staircase. The tap target is the `.card-main` button inside, matching
- * `MovieCard`. Menu-open/deleting state is lifted to `HistoryScreen`, the
- * same way `TonightRow` receives `cancelling` as a prop — only one row's menu
- * can be open at a time, so the screen owns that, not each row.
+ * staircase. The tap target is the title's `.card-open` button, stretched
+ * over the row, matching `MovieCard`; the scores are a button of their own.
+ * Menu-open/deleting state is lifted to `HistoryScreen`, the same way
+ * `TonightRow` receives `cancelling` as a prop — only one row's menu can be open
+ * at a time, so the screen owns that, not each row.
  *
  * With `rating`, a line under the meta shows the ratings and whose pick it
  * was (Figma 03 Screens · 16, frame 5); before you've rated, it starts with
@@ -69,7 +70,8 @@ export function HistoryRow({
       {pick} <span aria-hidden="true">✎</span>
     </button>
   )
-  // A link can't sit inside the row's own button, so a rated row with one renders its line outside it, like "Rate it →".
+  // A rated row with a link renders its line outside the main area, like "Rate it →",
+  // laid over a slot inside it (below).
   const lineOutside = rating !== undefined && (unrated || pickLink)
   // That line is laid over an invisible copy inside the row (the slot), so the row keeps its
   // Figma height instead of growing a line. Not while the RatingPicker is open: that sits below.
@@ -96,17 +98,20 @@ export function HistoryRow({
   return (
     <div className="history-row">
       <div ref={cardRef} className={['card', lineOutside && 'has-rate', overlay && 'has-overlay'].filter(Boolean).join(' ')}>
-        <button
-          className="card-main"
-          onClick={() => onOpenMovie?.(movie)}
-          style={{ cursor: onOpenMovie ? 'pointer' : 'default' }}
-        >
+        {/* The title is the open button, stretched over the row (.card-open::after), so the scores can be a button of their own. */}
+        <div className="card-main card-main-stretch">
           <Poster src={poster} />
           <div className="card-body">
-            <div className="card-title" data-testid="history-title">{movie.title}</div>
+            <button
+              className="card-open"
+              onClick={() => onOpenMovie?.(movie)}
+              style={{ cursor: onOpenMovie ? 'pointer' : 'default' }}
+            >
+              <span className="card-title" data-testid="history-title">{movie.title}</span>
+            </button>
             <div className="card-meta">
               <span>{new Date(entry.watchedAt).toLocaleDateString()}</span>
-              <RtScores tmdbId={movie.tmdbId} />
+              <RtScores movie={movie} />
               {count > 1 && <span className="rewatch">watched {count}×</span>}
             </div>
             {entry.discoveredVia && (
@@ -122,7 +127,7 @@ export function HistoryRow({
               <div className="history-ratings" data-testid="history-ratings">{summary.join(' · ')}</div>
             )}
           </div>
-        </button>
+        </div>
 
         <div className="card-actions">
           <IconButton

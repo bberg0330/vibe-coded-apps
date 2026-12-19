@@ -54,7 +54,7 @@ export function RecommendationCard({
         </button>
         <div className="rec-meta">
           {/* No year here: two scores plus a year don't fit 120px. Each score hides when missing. */}
-          <RtScores tmdbId={movie.tmdbId} />
+          <RtScores movie={movie} />
         </div>
         {plex && <div className="badges rec-plex"><PlexBadge title={movie.title} plex={plex} /></div>}
         {reason && <div className="rec-reason" title={reason}>{reason}</div>}

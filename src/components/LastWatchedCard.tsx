@@ -19,16 +19,19 @@ export function LastWatchedCard({ movie, onOpen }: Props) {
   const poster = posterUrl(movie.posterPath)
   return (
     <div className="card last-watched-card">
-      <button className="card-main" onClick={() => onOpen?.(movie)}>
+      {/* The title is the open button, stretched over the card, so the scores can be a button of their own. */}
+      <div className="card-main card-main-stretch">
         <Poster src={poster} />
         <div className="card-body">
-          <div className="card-title">{movie.title}</div>
+          <button className="card-open" onClick={() => onOpen?.(movie)}>
+            <span className="card-title">{movie.title}</span>
+          </button>
           <div className="card-meta">
             {movie.year !== null && <span>{movie.year}</span>}
-            <RtScores tmdbId={movie.tmdbId} />
+            <RtScores movie={movie} />
           </div>
         </div>
-      </button>
+      </div>
     </div>
   )
 }

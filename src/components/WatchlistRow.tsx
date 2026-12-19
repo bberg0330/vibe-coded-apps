@@ -56,7 +56,7 @@ export function WatchlistRow({
           </button>
           <div className="card-meta">
             {movie.year !== null && <span>{movie.year}</span>}
-            <RtScores tmdbId={movie.tmdbId} />
+            <RtScores movie={movie} />
           </div>
           {(streaming || plex) && (
             <div className="badges">

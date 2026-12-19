@@ -150,6 +150,17 @@ body {
 .card-title-full, .rewind-row .card-title { display: block; -webkit-line-clamp: unset; }
 .card-meta { display: flex; gap: 8px; color: var(--muted); font-size: 14px; }
 .score { color: var(--accent-text); font-weight: 600; }
+/*
+ * The scores as a button that opens the Scores sheet (RtScores): laid out like the
+ * meta row, above the title's stretched open button (.card-open::after), tapping as
+ * 44pt tall without looking bigger. The muted "›" sits a space after the last score.
+ */
+.scores-open {
+  position: relative; z-index: 1; display: inline-flex; gap: 8px; align-items: baseline;
+  background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; cursor: pointer; text-align: left;
+}
+.scores-open::before { content: ''; position: absolute; inset: calc((100% - 44px) / 2) -4px; }
+.scores-cue { margin-left: -4px; color: var(--muted); }
 .rewatch { color: var(--accent-text); }
 .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .badge {
@@ -235,6 +246,15 @@ a.badge-link::before { content: ''; position: absolute; inset: -12px -4px; }
 .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .link { background: none; border: 0; color: var(--accent-text); font: inherit; cursor: pointer; padding: 8px; }
 .topbar .link { white-space: nowrap; }
+/*
+ * A sheet's Done (or Close, Skip…) taps as at least 44x44pt without growing the header:
+ * an invisible overhang (Figma SheetHeader). Links already 44pt tall (.tap-target) get none.
+ */
+.sheet .topbar > .link { position: relative; }
+.sheet .topbar > .link::before {
+  content: ''; position: absolute;
+  inset: min(0px, calc((100% - 44px) / 2)) min(0px, calc((100% - 44px) / 2));
+}
 /* Back: flush left, a 44pt-tall target, named for where it goes. The name truncates at ~45% of the bar so the gear and avatar never move. */
 .topbar > .link:first-child { padding-left: 0; }
 .topbar .back-link { display: flex; align-items: center; min-height: 44px; min-width: 44px; max-width: 45%; font-size: 17px; }
@@ -485,6 +505,13 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
   font-weight: 600; font-size: 14px; line-height: 1.3;
 }
 .rec-meta { display: flex; gap: 8px; color: var(--muted); font-size: 12px; }
+/*
+ * On a recommendation tile the scores' 44pt reaches 6px up (the row gap) and the rest
+ * down; with a Plex row below, whose own hit area takes that gap and runs down, the
+ * scores reach up into the title instead so the two never overlap.
+ */
+.rec-meta .scores-open::before { inset: -6px -4px calc(100% - 38px); }
+.rec-card-main:has(.rec-plex) .rec-meta .scores-open::before { inset: calc(100% - 38px) -4px -6px; }
 .rec-reason {
   color: var(--muted); font-size: 12px;
 }
@@ -999,3 +1026,33 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .stat-pair { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .stat-film { display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .stat-film .poster { width: 40px; height: 60px; border-radius: 4px; }
+
+/*
+ * Scores sheet and the Cast screen's Scores card (Figma: Proposal: Rotten Tomatoes
+ * scores, 504:161 and 510:9402): a row per source with its logo in a 48x32 slot
+ * (40 tall for the Certified Fresh / Verified Hot badges), name and scale, and
+ * the score on the right.
+ */
+.scores-sheet {
+  display: flex; flex-direction: column; gap: 16px; max-height: 85vh; overflow-y: auto;
+  padding-bottom: max(32px, calc(16px + env(safe-area-inset-bottom)));
+}
+.scores-sheet .topbar { margin-bottom: 0; gap: 12px; }
+/* Done is flush with the header's 23pt line, as in Figma; its overhang (above) makes it 44x44. */
+.scores-sheet .topbar .link { padding: 0; }
+.scores-sheet .topbar h2 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scores-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 16.8px; }
+.scores-card { background: var(--surface); border-radius: 10px; padding: 16px; }
+.score-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.score-row {
+  display: flex; gap: 12px; align-items: center; min-height: 56px; padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.score-logo { flex: none; width: 48px; height: 32px; display: flex; align-items: center; justify-content: center; }
+.score-logo-badge { height: 40px; }
+.score-logo img { display: block; width: auto; }
+.score-labels { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.score-name { font-weight: 600; font-size: 16px; line-height: 22.4px; color: var(--text); }
+.score-source { font-size: 12px; line-height: 16.8px; color: var(--muted); }
+.score-value { flex: none; font-weight: 600; font-size: 16px; line-height: 22.4px; color: var(--accent-text); white-space: nowrap; }
+.score-missing { color: var(--muted); }
