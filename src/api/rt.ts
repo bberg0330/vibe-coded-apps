@@ -5,7 +5,7 @@ import { apiFetch } from '../data/session'
 const BATCH_SIZE = 25
 
 /** Requests one film may take a session. The server looks up a few new films per request, so a screen of new films fills in over two or three. */
-export const RT_TRIES = 3
+export const RT_TRIES = 4
 /** Wait before asking again about films the server left out. */
 export const RT_RETRY_MS = 2_000
 
@@ -75,8 +75,29 @@ async function fetchChunk(ids: number[]): Promise<Record<string, RtScoreData | n
   try {
     const res = await apiFetch(`/api/rt?ids=${ids.join(',')}`)
     if (!res.ok) return {}
-    return ((await res.json()) as Record<string, RtScoreData | null>) ?? {}
+    return parseRtAnswers(await res.json())
   } catch {
     return {}
   }
+}
+
+const isPercent = (v: unknown) => v === null || (typeof v === 'number' && v >= 0 && v <= 100)
+const isCall = (v: unknown) => v === null || v === 'POSITIVE' || v === 'NEGATIVE'
+
+/** The answers in an /api/rt body that have the right shape; anything else counts as no answer. */
+export function parseRtAnswers(body: unknown): Record<string, RtScoreData | null> {
+  const out: Record<string, RtScoreData | null> = {}
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return out
+  for (const [id, v] of Object.entries(body)) {
+    if (v === null) { out[id] = null; continue }
+    if (typeof v !== 'object') continue
+    const r = v as Record<string, unknown>
+    if (!isPercent(r.tomatometer) || !isPercent(r.popcornmeter) || !isCall(r.criticsSentiment) || !isCall(r.audienceSentiment)) continue
+    out[id] = {
+      tomatometer: r.tomatometer as number | null, popcornmeter: r.popcornmeter as number | null,
+      criticsSentiment: r.criticsSentiment as RtScoreData['criticsSentiment'], audienceSentiment: r.audienceSentiment as RtScoreData['audienceSentiment'],
+      certifiedFresh: r.certifiedFresh === true, verifiedHot: r.verifiedHot === true,
+    }
+  }
+  return out
 }

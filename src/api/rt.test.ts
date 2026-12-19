@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { ensureRtScores, resetRtRequestsForTests, RT_TRIES } from './rt'
+import { ensureRtScores, parseRtAnswers, resetRtRequestsForTests, RT_TRIES } from './rt'
 import { getRtScores, hasRtAnswer, resetScoresForTests, type RtScoreData } from '../data/scores'
 import { rt } from '../data/rtScores.testutil'
 
@@ -79,5 +79,14 @@ describe('ensureRtScores', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('parseRtAnswers', () => {
+  it('keeps well-formed answers and drops the rest, treating a bad body as no answers', () => {
+    expect(parseRtAnswers({ 1: rt(90, 80), 2: null, 3: { tomatometer: 'lots' }, 4: 7 })).toEqual({ 1: rt(90, 80), 2: null })
+    expect(parseRtAnswers(null)).toEqual({})
+    expect(parseRtAnswers([rt(1, 2)])).toEqual({})
+    expect(parseRtAnswers('oops')).toEqual({})
   })
 })
