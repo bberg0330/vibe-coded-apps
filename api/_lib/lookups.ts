@@ -12,7 +12,7 @@ import { buildRecommendations, type ScoreLookup } from '../../src/data/recommend
 import type { ActorFilms } from '../../src/types.js'
 import { tmdbFetch, UpstreamError } from './upstream.js'
 import { resolveScores, type ScoreCache } from './ratings.js'
-import { rtOnDemand, tmdbFilmInfo, ON_DEMAND_MS, type FilmInfoLookup, type RtStore } from './rottenTomatoes.js'
+import { fetchWithin, rtOnDemand, tmdbFilmInfo, ON_DEMAND_FETCH_MS, ON_DEMAND_MS, type FilmInfoLookup, type RtStore } from './rottenTomatoes.js'
 
 export type { ScoreCache } from './ratings.js'
 
@@ -116,7 +116,7 @@ export async function handleRt(query: Query, keys: LookupKeys, store?: RtStore, 
   if (!store) return { status: 200, body: {} }
   const info = filmInfo ?? (keys.tmdbToken ? tmdbFilmInfo(keys.tmdbToken) : async () => null)
   try {
-    const answers = await rtOnDemand(store, ids, { filmInfo: info, deadline: Date.now() + ON_DEMAND_MS })
+    const answers = await rtOnDemand(store, ids, { filmInfo: info, deadline: Date.now() + ON_DEMAND_MS, fetch: fetchWithin(ON_DEMAND_FETCH_MS) })
     const body: Record<string, unknown> = {}
     for (const [id, scores] of answers) body[String(id)] = scores
     // Only a complete answer may sit at the CDN, as for /api/omdb.

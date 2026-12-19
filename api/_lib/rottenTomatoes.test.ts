@@ -314,6 +314,12 @@ describe('rtOnDemand', () => {
     expect(answers.get(9)).toBeNull()
     expect(saved[0]).toMatchObject({ tmdbId: 9, status: 'not_found', attempts: 3 })
   })
+  it('saves a miss that came with an error but leaves the film out, since it may still have a page', async () => {
+    const { store, saved } = memoryStore([])
+    const answers = await rtOnDemand(store, [238], { now: NOW, filmInfo: info, fetch: fakeSite({ 'm/the_godfather': 500 }, 502) })
+    expect(answers.has(238)).toBe(false)
+    expect(saved[0]).toMatchObject({ status: 'not_found', lastError: expect.any(String) })
+  })
   it(`looks up at most ${ON_DEMAND_MAX} new films a request and leaves the rest out`, async () => {
     const ids = Array.from({ length: ON_DEMAND_MAX + 3 }, (_, i) => i + 1)
     const answers = await rtOnDemand(memoryStore([]).store, ids, { now: NOW, filmInfo: info, fetch: fakeSite({}) })

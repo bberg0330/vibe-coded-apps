@@ -386,12 +386,18 @@ export type RtOnDemandOptions = RtDeps & {
 export const ON_DEMAND_MAX = 8
 /** How long one request may keep starting lookups. */
 export const ON_DEMAND_MS = 4_000
+/** How long one on-demand request to Rotten Tomatoes or Wikidata may take: the person is waiting. */
+export const ON_DEMAND_FETCH_MS = 3_000
+
+/** `fetch`, giving up on any request after `ms`. */
+export const fetchWithin = (ms: number): typeof fetch => (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(ms) })
 
 /**
  * Rotten Tomatoes scores for a few films, for /api/rt: the table first, then the site for films
  * the table has never seen (and misses due for a retry), up to `maxNew`. Each answered film maps
  * to its scores, or null when it has no page or the page has no score. A film left out had no
- * answer this time (over the cap, past the deadline, a refusal or an error): ask again later.
+ * answer this time (over the cap, past the deadline, a refusal or an error, a miss that came
+ * with an error included): ask again later.
  * A refusal isn't saved: the nightly run decides when to go back.
  */
 export async function rtOnDemand(store: RtStore, ids: number[], opts: RtOnDemandOptions): Promise<Map<number, RtScores | null>> {
@@ -422,7 +428,8 @@ export async function rtOnDemand(store: RtStore, ids: number[], opts: RtOnDemand
           return
         }
         await store.save({ tmdbId: id, ...outcome, attempts: outcome.status === 'found' ? 0 : (prior?.attempts ?? 0) + 1, checkedAt: now })
-        answers.set(id, outcome.scores)
+        // A miss that came with an error (a page that timed out, Wikidata down) isn't "no score" yet.
+        if (outcome.status === 'found' || !outcome.lastError) answers.set(id, outcome.scores)
       } catch (err) {
         console.error('rotten tomatoes: on-demand lookup failed', id, err instanceof Error ? err.message : err)
       }
