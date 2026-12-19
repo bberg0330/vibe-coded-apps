@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getRewindYear, type RewindFilm } from '../api/rewind'
 import { getWatchProviders } from '../api/tmdb'
-import { getCachedScores } from '../data/scores'
+import { getCachedScores, getRtScores } from '../data/scores'
+import { blend, movieScores } from '../data/scoreBlend'
 import { getEnabledServices } from '../data/providers'
 import { whereToWatch } from '../data/providerIds'
 import { getSeenBefore, watchCount } from '../data/history'
@@ -29,6 +30,12 @@ const SORTS: { value: Sort; label: string }[] = [
  * always counts the whole list, whatever the filter shows. A year that
  * isn't ready shows an "unlocks soon" message instead.
  */
+/** A film's critics blend (Tomatometer and Metacritic) from the score cache; null with neither. */
+function criticsOf(tmdbId: number): number | null {
+  const omdb = getCachedScores(tmdbId)
+  return blend(movieScores({ tomatometer: omdb?.critic ?? null, popcornmeter: omdb?.audience ?? null }, getRtScores(tmdbId))).critics
+}
+
 export function RewindYearScreen({
   year, onBackToRewind, onOpenFilm, isOnWatchlist, onToggleWatchlist, onToggleWatched, isPending, version,
 }: {
@@ -99,7 +106,7 @@ export function RewindYearScreen({
   const sorted = sort === 'rating' ? ranked : [...ranked].sort((a, b) =>
     sort === 'popularity'
       ? b.film.popularity - a.film.popularity
-      : (getCachedScores(b.film.tmdbId)?.critic ?? -1) - (getCachedScores(a.film.tmdbId)?.critic ?? -1))
+      : (criticsOf(b.film.tmdbId) ?? -1) - (criticsOf(a.film.tmdbId) ?? -1))
   const shown = watchableOnly ? sorted.filter(({ film }) => whereToWatch(where.get(film.tmdbId), enabled) !== null) : sorted
 
   return (

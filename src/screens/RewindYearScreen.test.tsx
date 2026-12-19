@@ -76,14 +76,15 @@ describe('RewindYearScreen', () => {
     expect(props.onToggleWatched).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 1 }), { streaming: ['netflix'], rent: [] })
   })
 
-  it('sorts by critic score and popularity, keeping each film\'s rank', async () => {
-    vi.mocked(getRewindYear).mockResolvedValue({ films: [film(1, 5), film(2, 9)], formerIds: [] })
+  it('sorts by the critics blend and popularity, keeping each film\'s rank', async () => {
+    vi.mocked(getRewindYear).mockResolvedValue({ films: [film(1, 5), film(2, 9), film(3, 1)], formerIds: [] })
     render(<RewindYearScreen {...props} />)
     await screen.findByText('Film 2')
 
     await userEvent.click(screen.getByRole('button', { name: 'Sort: Rating ▾' }))
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('radio', { name: 'Critic score' }))
-    expect(titles()).toEqual(['Film 2', 'Film 1'])
+    // Film 1: 88% and 10 blend to 49, ahead of Metacritic-only 30 and 20.
+    expect(titles()).toEqual(['Film 1', 'Film 3', 'Film 2'])
     expect(screen.getByLabelText('Number 2')).toBeInTheDocument()
   })
 

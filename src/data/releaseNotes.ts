@@ -34,6 +34,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     subtitle: 'The scores now say when critics and audiences disagree',
     rows: [
       { glyph: '›', title: 'Darling, pleaser or divisive', body: 'Open a film’s scores to see if critics or audiences loved it more, or couldn’t agree.' },
+      { glyph: '✓', title: 'Every score counts', body: 'Recommendations and the Critic and Audience sorts now weigh Rotten Tomatoes, IMDb and Metacritic together.' },
     ],
   },
   {
