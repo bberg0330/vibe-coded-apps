@@ -269,11 +269,9 @@ describe('Rewind store', () => {
     expect(found.has(3)).toBe(false)
   })
 
-  it('scores: ranks without Rotten Tomatoes when its table fails', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+  it('scores: fails when the Rotten Tomatoes table does, so no year is saved without it', async () => {
     results = [{ data: [{ tmdb_id: 1, critic: 80, audience: 70 }] }, { error: new Error('rt down') }]
-    const found = await supabaseRewindStore()!.scores([1])
-    expect(found.get(1)).toEqual({ critic: 80, audience: 70 })
+    await expect(supabaseRewindStore()!.scores([1])).rejects.toThrow('rt down')
   })
 
   it('queue: adds pending rows for films not on record and leaves the rest alone; an empty list makes no query', async () => {
