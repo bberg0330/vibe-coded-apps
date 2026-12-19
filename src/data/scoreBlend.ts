@@ -29,7 +29,8 @@ export const LEAN_GAP = 20
 /** Divisive: one side's two scores this many points apart. */
 export const SPLIT_GAP = 25
 
-function mean(values: (number | null)[]): number | null {
+/** The average of the values present, or null when none are. */
+export function mean(values: (number | null)[]): number | null {
   const present = values.filter((v): v is number => v !== null)
   return present.length === 0 ? null : present.reduce((a, b) => a + b, 0) / present.length
 }

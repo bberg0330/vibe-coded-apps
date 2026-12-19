@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { blend, movieScores, verdict, type FourScores } from './scoreBlend'
+import { blend, movieScores, scoreDataScores, verdict, type FourScores } from './scoreBlend'
 import { rt } from './rtScores.testutil'
 
 const scores = (tomatometer: number | null, metacritic: number | null, popcornmeter: number | null, imdb: number | null): FourScores =>
@@ -86,5 +86,14 @@ describe('movieScores', () => {
   })
   it('leaves the Rotten Tomatoes scores null without an answer', () => {
     expect(movieScores({ tomatometer: 74, popcornmeter: null }, null)).toEqual({ tomatometer: null, popcornmeter: null, imdb: null, metacritic: 74 })
+  })
+})
+
+describe('scoreDataScores', () => {
+  it('reads Metacritic and IMDb from the OMDb answer and the Rotten Tomatoes scores beside it', () => {
+    expect(scoreDataScores({ critic: 74, audience: 81, rt: rt(91, 85) })).toEqual({ tomatometer: 91, popcornmeter: 85, imdb: 81, metacritic: 74 })
+  })
+  it('gives all nulls without an answer', () => {
+    expect(scoreDataScores(undefined)).toEqual({ tomatometer: null, popcornmeter: null, imdb: null, metacritic: null })
   })
 })
