@@ -9,6 +9,7 @@ import { OptionSheet } from '../components/OptionSheet'
 import { WatchlistControls } from '../components/WatchlistControls'
 import { WatchlistRow } from '../components/WatchlistRow'
 import { usePlexFilms } from '../hooks/usePlexFilms'
+import { useRtScoresFor } from '../hooks/useFilmScores'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
 import { WATCHLIST_ROUTE_KEY } from '../router'
 import type { Profile } from '../data/profiles'
@@ -87,9 +88,10 @@ export function WatchlistScreen({
     for (const id of plex.keys()) merged.set(id, { ...merged.get(id), onPlex: true })
     return merged
   }, [tmdbFacts, plex])
+  const rtFor = useRtScoresFor(entries.map((e) => e.movie.tmdbId))
   const shown = useMemo(
-    () => applyView(entries, view, facts, getEnabledServices()),
-    [entries, view, facts],
+    () => applyView(entries, view, facts, getEnabledServices(), rtFor),
+    [entries, view, facts, rtFor],
   )
   const genres = genreCounts(entries, facts)
   // The prune card counts the whole shared list, whatever the filters show.

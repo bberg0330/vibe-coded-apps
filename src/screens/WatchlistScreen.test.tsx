@@ -1,10 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { WatchlistScreen } from './WatchlistScreen'
 import { resetStoreForTests } from '../data/store'
 import { PROFILES } from '../data/profiles'
 import { emptyStore } from '../types'
+import { resetScoresForTests } from '../data/scores'
+import { resetRtRequestsForTests } from '../api/rt'
+import { rt } from '../data/rtScores.testutil'
 import type { WatchlistEntry } from '../types'
 
 vi.mock('../api/tmdb', () => ({
@@ -34,10 +37,22 @@ function renderScreen(list = entries) {
   )
 }
 
+/** /api/rt answering with these films' scores and "no score" for the rest; anything else is a 404. */
+const api = (answers: Record<string, unknown> = {}) => vi.fn(async (url: string) => {
+  const u = new URL(url, 'http://test')
+  if (u.pathname !== '/api/rt') return new Response('{}', { status: 404 })
+  const ids = u.searchParams.get('ids')!.split(',')
+  return new Response(JSON.stringify(Object.fromEntries(ids.map((id) => [id, answers[id] ?? null]))))
+})
+
 beforeEach(() => {
   localStorage.clear()
   resetStoreForTests({ ...emptyStore(), enabledServices: ['netflix'] })
+  resetScoresForTests()
+  resetRtRequestsForTests()
+  vi.stubGlobal('fetch', api())
 })
+afterEach(() => vi.unstubAllGlobals())
 
 describe('WatchlistScreen sort & filter', () => {
   it('starts on Newest added with every film and a plain count', () => {
@@ -55,6 +70,15 @@ describe('WatchlistScreen sort & filter', () => {
     await userEvent.click(within(sheet).getByRole('radio', { name: /Critic score/ }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(titles()).toEqual(['Alpha', 'Gamma', 'Beta'])
+  })
+
+  it('sorts by the critics blend once Rotten Tomatoes answers', async () => {
+    // Beta has no Metacritic score, but a 99% Tomatometer puts it first.
+    vi.stubGlobal('fetch', api({ 2: rt(99, null) }))
+    renderScreen()
+    await userEvent.click(screen.getByRole('button', { name: 'Sort: Newest added' }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Sort by' })).getByRole('radio', { name: /Critic score/ }))
+    await waitFor(() => expect(titles()).toEqual(['Beta', 'Alpha', 'Gamma']))
   })
 
   it('filters by who added it, shows "N of M", and clears', async () => {

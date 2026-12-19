@@ -4,6 +4,7 @@ import {
   type FilmFacts, type WatchlistView,
 } from './watchlistView'
 import type { WatchlistEntry } from '../types'
+import { rt } from './rtScores.testutil'
 
 const e = (
   tmdbId: number, title: string, opts: { by?: string; critic?: number | null; audience?: number | null; year?: number | null } = {},
@@ -41,6 +42,16 @@ describe('applyView: sort', () => {
   it('audience score: highest first, no score last', () => {
     expect(titles(applyView(list, view({ sort: 'audience' }), none, []))).toEqual(['delta', 'Alpha', 'Charlie', 'bravo'])
   })
+  it('critic score blends the Tomatometer with Metacritic', () => {
+    // Alpha: 70 and 100% → 85, above delta's 70 alone; Charlie: 50% alone, no longer last.
+    const rtFor = (id: number) => (id === 1 ? rt(100, null) : id === 3 ? rt(50, null) : null)
+    expect(titles(applyView(list, view({ sort: 'critic' }), none, [], rtFor))).toEqual(['bravo', 'Alpha', 'delta', 'Charlie'])
+  })
+  it('audience score blends the Popcornmeter with IMDb', () => {
+    // bravo: 99% alone → 99; delta: 90 and 40% → 65, below Alpha's 75.
+    const rtFor = (id: number) => (id === 2 ? rt(null, 99) : id === 4 ? rt(null, 40) : null)
+    expect(titles(applyView(list, view({ sort: 'audience' }), none, [], rtFor))).toEqual(['bravo', 'Alpha', 'delta', 'Charlie'])
+  })
   it('title A–Z ignores case', () => {
     expect(titles(applyView(list, view({ sort: 'title' }), none, []))).toEqual(['Alpha', 'bravo', 'Charlie', 'delta'])
   })
@@ -62,6 +73,10 @@ describe('applyView: filters', () => {
   })
   it('has critic score', () => {
     expect(titles(applyView(list, view({ hasCriticScore: true }), facts, []))).toEqual(['delta', 'bravo', 'Alpha'])
+  })
+  it('has critic score counts a Tomatometer without Metacritic', () => {
+    const rtFor = (id: number) => (id === 3 ? rt(88, 70) : null)
+    expect(titles(applyView(list, view({ hasCriticScore: true }), facts, [], rtFor))).toEqual(['delta', 'Charlie', 'bravo', 'Alpha'])
   })
   it('on our services keeps films on an enabled service, and films not looked up yet', () => {
     expect(titles(applyView(list, view({ onOurServices: true }), facts, ['netflix']))).toEqual(['delta', 'Alpha'])
