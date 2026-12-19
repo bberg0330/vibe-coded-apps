@@ -257,6 +257,9 @@ export async function lookUpRt(film: RtFilm, known: RtKnown | undefined, deps: R
   return failed('not_found', transientError)
 }
 
+/** Misses in a row: back to zero once a page is found. */
+const nextAttempts = (prior: RtKnown | undefined, status: RtStatus) => (status === 'found' ? 0 : (prior?.attempts ?? 0) + 1)
+
 /** Is a film due for a lookup (never looked up, or its last answer is old enough to redo)? */
 export function isDue(film: RtFilm, known: RtKnown | undefined, now: Date): boolean {
   if (!known) return true
@@ -352,7 +355,7 @@ export async function syncRottenTomatoes(store: RtStore, opts: RtSyncOptions): P
       const keep = prior?.status === 'found' && outcome.status !== 'found'
       const record: RtRecord = {
         tmdbId: film.tmdbId, ...outcome, status: keep ? 'found' : outcome.status,
-        attempts: outcome.status === 'found' ? 0 : (prior?.attempts ?? 0) + 1,
+        attempts: nextAttempts(prior, outcome.status),
         checkedAt: now,
       }
       try {
@@ -381,7 +384,8 @@ export async function syncRottenTomatoes(store: RtStore, opts: RtSyncOptions): P
 }
 
 export type RtOnDemandOptions = RtDeps & {
-  filmInfo: FilmInfoLookup
+  /** Titles for films looked up on the site. Without it, only the table answers. */
+  filmInfo?: FilmInfoLookup
   /** Most films this request may look up on the site; the rest wait for the nightly run. */
   maxNew?: number
   /** Stop starting new lookups after this time (ms since epoch). */
@@ -389,6 +393,9 @@ export type RtOnDemandOptions = RtDeps & {
   concurrency?: number
   now?: Date
 }
+
+/** Does a page have a score at all? A page with neither answers as "no score", the same as no page. */
+const hasScore = (scores: RtScores | null): scores is RtScores => scores !== null && (scores.tomatometer !== null || scores.popcornmeter !== null)
 
 /** Films one request looks up on the site, at most. Kept small: it's someone else's site, and the person is waiting. */
 export const ON_DEMAND_MAX = 8
@@ -416,28 +423,31 @@ export async function rtOnDemand(store: RtStore, ids: number[], opts: RtOnDemand
   for (const id of ids) {
     const k = known.get(id)
     if (k?.status === 'found') answers.set(id, k.scores ?? null)
-    else if (!k || (k.status === 'not_found' && isDue({ tmdbId: id }, k, now))) toLook.push(id)
-    else if (k.status === 'not_found') answers.set(id, null)
-    // 'blocked' and not due: no answer yet.
+    // Due by age only: a hand-set path that keeps failing is the nightly run's to retry, not every request's.
+    else if (!k || (k.status === 'not_found' && isDue({ tmdbId: id }, { ...k, manualPath: null }, now))) toLook.push(id)
+    // A miss that came with an error isn't "no score" yet.
+    else if (k.status === 'not_found' && !k.lastError) answers.set(id, null)
+    // 'blocked', or an error miss not yet due: no answer yet.
   }
 
-  const queue = toLook.slice(0, opts.maxNew ?? ON_DEMAND_MAX)
+  const filmInfo = opts.filmInfo
+  const queue = filmInfo ? toLook.slice(0, opts.maxNew ?? ON_DEMAND_MAX) : []
   let halted = false
   const worker = async () => {
     for (let id = queue.shift(); id !== undefined && !halted; id = queue.shift()) {
       if (opts.deadline !== undefined && Date.now() > opts.deadline) return
       const prior = known.get(id)
       try {
-        const info = await opts.filmInfo(id)
+        const info = await filmInfo!(id)
         const outcome = await lookUpRt({ tmdbId: id, title: info?.title, year: info?.year ?? null }, prior, opts)
         if (outcome.status === 'blocked') {
           halted = true
           console.error('rotten tomatoes: refused during an on-demand lookup', outcome.lastError)
           return
         }
-        await store.save({ tmdbId: id, ...outcome, attempts: outcome.status === 'found' ? 0 : (prior?.attempts ?? 0) + 1, checkedAt: now })
+        await store.save({ tmdbId: id, ...outcome, attempts: nextAttempts(prior, outcome.status), checkedAt: now })
         // A miss that came with an error (a page that timed out, Wikidata down) isn't "no score" yet.
-        if (outcome.status === 'found' || !outcome.lastError) answers.set(id, outcome.scores)
+        if (outcome.status === 'found' || !outcome.lastError) answers.set(id, hasScore(outcome.scores) ? outcome.scores : null)
       } catch (err) {
         console.error('rotten tomatoes: on-demand lookup failed', id, err instanceof Error ? err.message : err)
       }

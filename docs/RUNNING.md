@@ -199,7 +199,8 @@ last year's films and every two months for older ones.
   at most 8 a request, for up to 4 seconds, four at a time, with their titles
   from TMDB, giving up on any page after 3 seconds. Each film maps to its
   scores, or `null` for no Rotten Tomatoes score; a film left out has no answer
-  yet (a miss that came with an error included). A refusal there isn't saved; the
+  yet (a miss that came with an error included). Without `TMDB_TOKEN` only the
+  table answers. A refusal there isn't saved; the
   nightly run decides when to go back.
 
 ## Plex
