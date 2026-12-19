@@ -249,6 +249,23 @@ export function supabaseRewindStore(): RewindStore | undefined {
         if (error) throw error
         for (const row of data ?? []) found.set(Number(row.tmdb_id), { critic: row.critic, audience: row.audience })
       }
+      // Rotten Tomatoes joins films OMDb has answered, so it never makes a film count as rated.
+      // A failure here ranks the year without it rather than holding the year back.
+      try {
+        const rated = [...found.keys()]
+        for (let i = 0; i < rated.length; i += 200) {
+          const { data, error } = await supabase
+            .from('movie_night_rt').select('tmdb_id, status, tomatometer, popcornmeter, critics_sentiment, audience_sentiment, certified_fresh, verified_hot')
+            .in('tmdb_id', rated.slice(i, i + 200)).eq('status', 'found')
+          if (error) throw error
+          for (const row of data ?? []) {
+            const rt = rtScoresFromRow(row)
+            if (rt) found.set(Number(row.tmdb_id), { ...found.get(Number(row.tmdb_id)), rt })
+          }
+        }
+      } catch (err) {
+        console.error('rewind: could not read Rotten Tomatoes scores', err instanceof Error ? err.message : err)
+      }
       return found
     },
     async queue(films) {
