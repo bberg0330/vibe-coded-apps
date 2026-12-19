@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RewindYearScreen } from './RewindYearScreen'
@@ -25,14 +25,18 @@ const props = {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  // Critic scores 10, 20, 30 for films 1-3, for the critic sort; Rotten Tomatoes for film 1 only.
-  resetScoresForTests({ '1': { critic: 10, audience: null, rt: rt(88, 94) }, '2': { critic: 20, audience: null }, '3': { critic: 30, audience: null } })
+  // Critic scores 10, 20, 30 for films 1-3, for the critic sort; Rotten Tomatoes for film 1, none on record for 2 and 3,
+  // so no row asks /api/rt (which fails if one does).
+  resetScoresForTests({ '1': { critic: 10, audience: null, rt: rt(88, 94) }, '2': { critic: 20, audience: null, rt: null }, '3': { critic: 30, audience: null, rt: null } })
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
   resetRtRequestsForTests()
   vi.mocked(getSeenBefore).mockReturnValue([])
   vi.mocked(watchCount).mockImplementation((id) => (id === 2 ? 1 : 0))
   vi.mocked(getWatchProviders).mockImplementation(async (id) =>
     id === 1 ? { streaming: ['netflix'], rent: [] } : id === 2 ? { streaming: [], rent: ['youtube'] } : { streaming: ['hbomax'], rent: [] })
 })
+
+afterEach(() => vi.unstubAllGlobals())
 
 const titles = () => screen.getAllByText(/^Film \d$/).map((e) => e.textContent)
 
