@@ -270,6 +270,9 @@ describe('App - URL navigation', () => {
     expect(await screen.findByText(/couldn't open that link/i)).toBeInTheDocument()
   })
 
+  // Rotten Tomatoes requests are left out: the cards' follow-up asks (src/api/rt.ts) run on a timer of their own.
+  const screenFetches = () => (fetch as ReturnType<typeof vi.fn>).mock.calls.filter(([url]) => !String(url).includes('/api/rt?')).length
+
   it('moves back via popstate without refetching an already-visited screen', async () => {
     await renderApp()
     searchDebounce.ms = 300 // see the note on `searchDebounce`
@@ -277,14 +280,14 @@ describe('App - URL navigation', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^rushmore/i }))
     await screen.findByRole('button', { name: /mark rushmore as watched/i })
 
-    const fetchCallsBeforeBack = (fetch as ReturnType<typeof vi.fn>).mock.calls.length
+    const fetchCallsBeforeBack = screenFetches()
     await userEvent.click(screen.getByRole('button', { name: /back to search/i }))
 
     expect(await screen.findByRole('searchbox')).toBeInTheDocument()
     // Going back to a screen already held in memory must not hit the network again.
     // Outlast the search debounce: a remounted search screen must not re-query.
     await new Promise((r) => setTimeout(r, 600))
-    expect((fetch as ReturnType<typeof vi.fn>).mock.calls.length).toBe(fetchCallsBeforeBack)
+    expect(screenFetches()).toBe(fetchCallsBeforeBack)
   })
 
   it('moves back via a raw popstate event, identically to the Back button', async () => {
@@ -294,7 +297,7 @@ describe('App - URL navigation', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^rushmore/i }))
     await screen.findByRole('button', { name: /mark rushmore as watched/i })
 
-    const fetchCallsBeforeBack = (fetch as ReturnType<typeof vi.fn>).mock.calls.length
+    const fetchCallsBeforeBack = screenFetches()
 
     // Dispatch the raw browser gesture directly, instead of clicking the
     // on-screen Back button — proving the button is just a thin wrapper
@@ -306,7 +309,7 @@ describe('App - URL navigation', () => {
     // restored from memory, with no extra network round-trip.
     // Outlast the search debounce: a remounted search screen must not re-query.
     await new Promise((r) => setTimeout(r, 600))
-    expect((fetch as ReturnType<typeof vi.fn>).mock.calls.length).toBe(fetchCallsBeforeBack)
+    expect(screenFetches()).toBe(fetchCallsBeforeBack)
   })
 
   it('closes Settings on back rather than navigating the screen stack', async () => {
