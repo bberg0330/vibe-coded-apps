@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-19-scores-sheet',
+    date: '2026-12-19',
+    title: 'Now showing: every score',
+    subtitle: 'Rotten Tomatoes, IMDb and Metacritic, side by side',
+    rows: [
+      { glyph: '›', title: 'The full scorecard', body: 'Tap the scores on any card to see Rotten Tomatoes, IMDb and Metacritic together. A film’s own page shows them under its title.' },
+    ],
+  },
+  {
     id: '2026-12-19-tomato-scores',
     date: '2026-12-19',
     title: 'Back to the tomatoes',
