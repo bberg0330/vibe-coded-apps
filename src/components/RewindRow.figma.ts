@@ -12,9 +12,8 @@ export default {
   imports: ["import { RewindRow } from './RewindRow'"],
   example: figma.code`<RewindRow
   rank={${rank}}
-  title="${title}"
+  film={{ tmdbId: film.tmdbId, title: "${title}", year }}
   posterPath={film.posterPath}
-  scores={getCachedScores(film.tmdbId)}
   where={whereToWatch(availability)}
   watched={watchCount(film.tmdbId) > 0}
   onWatchlist={isOnWatchlist(film.tmdbId)}
