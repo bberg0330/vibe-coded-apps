@@ -35,42 +35,39 @@ export function useRtScores(tmdbId: number): RtScoreData | null {
 }
 
 /**
- * Rotten Tomatoes scores for a list of films, for screens that sort or filter by them.
- * Asks once for each film the cache has no answer for, and returns a new lookup
- * whenever an answer lands, so a memo keyed on it re-sorts.
+ * The list version of useAskOnce: asks once for each film without an answer, and returns
+ * a new lookup whenever an answer lands, so a memo keyed on it re-sorts.
  */
-export function useRtScoresFor(tmdbIds: number[]): (tmdbId: number) => RtScoreData | null {
-  const [answered, setAnswered] = useState(0)
+function useAskOnceFor<T>(
+  tmdbIds: number[], answered: (tmdbId: number) => boolean, ask: (tmdbId: number) => Promise<unknown>, read: (tmdbId: number) => T,
+): (tmdbId: number) => T {
+  const [answers, setAnswers] = useState(0)
   const key = tmdbIds.join(',')
   useEffect(() => {
     let live = true
     for (const id of key ? key.split(',').map(Number) : []) {
-      if (!hasRtAnswer(id)) void ensureRtScores(id).then(() => { if (live) setAnswered((n) => n + 1) })
+      if (!answered(id)) void ask(id).then(() => { if (live) setAnswers((n) => n + 1) })
     }
     return () => { live = false }
-  }, [key])
-  // `answered` is the point: a new function each time an answer lands.
-  return useMemo(() => (tmdbId: number) => getRtScores(tmdbId), [answered, key])
+  }, [key, answered, ask])
+  // `answers` is the point: a new function each time an answer lands.
+  return useMemo(() => (tmdbId: number) => read(tmdbId), [answers, key, read])
 }
 
+/** Rotten Tomatoes scores for a list of films, for screens that sort or filter by them. */
+export function useRtScoresFor(tmdbIds: number[]): (tmdbId: number) => RtScoreData | null {
+  return useAskOnceFor(tmdbIds, hasRtAnswer, ensureRtScores, getRtScores)
+}
+
+/** A film's full OMDb answer (both halves), or undefined until there is one. */
+const fullOmdbAnswer = (tmdbId: number) => (hasOmdbAnswer(tmdbId) ? getCachedScores(tmdbId) : undefined)
+
 /**
- * OMDb scores for a list of films, for screens that sort or filter by them. Asks once
- * (batched) for each film the cache has no full answer for, and returns a new lookup
- * whenever an answer lands, so a memo keyed on it re-sorts. The lookup gives the cached
- * entry, full or not; the caller decides what counts as an answer.
+ * OMDb scores for a list of films, for screens that sort or filter by them: each film's
+ * full answer, or undefined until it has one (asked for once, batched through /api/omdb).
  */
 export function useOmdbScoresFor(tmdbIds: number[]): (tmdbId: number) => ScoreData | undefined {
-  const [answered, setAnswered] = useState(0)
-  const key = tmdbIds.join(',')
-  useEffect(() => {
-    let live = true
-    for (const id of key ? key.split(',').map(Number) : []) {
-      if (!hasOmdbAnswer(id)) void getRottenTomatoesScores(id).then(() => { if (live) setAnswered((n) => n + 1) })
-    }
-    return () => { live = false }
-  }, [key])
-  // `answered` is the point: a new function each time an answer lands.
-  return useMemo(() => (tmdbId: number) => getCachedScores(tmdbId), [answered, key])
+  return useAskOnceFor(tmdbIds, hasOmdbAnswer, getRottenTomatoesScores, fullOmdbAnswer)
 }
 
 /**

@@ -1,5 +1,5 @@
 import type { ServiceKey, WatchlistEntry } from '../types'
-import { movieBlend, type Blend } from './scoreBlend'
+import { blend, movieBlend, scoreDataScores, type Blend } from './scoreBlend'
 import type { RtScoreData, ScoreData } from './scores'
 
 /**
@@ -57,8 +57,8 @@ export function clearFilters(view: WatchlistView): WatchlistView {
  *
  * Critic and Audience sort by the critics' and audiences' blends (scoreBlend.ts), so they need
  * each film's Rotten Tomatoes scores from `rtFor`; without them they fall back to Metacritic and IMDb.
- * Metacritic and IMDb come from `omdbFor`, the current answer, when it has both halves: the copy
- * an entry saved when it was added goes stale (and is empty for a film added before OMDb answered).
+ * Metacritic and IMDb come from `omdbFor`, the film's current full OMDb answer, when there is one:
+ * the copy an entry saved when it was added goes stale (and is empty for a film added before OMDb answered).
  */
 export function applyView(
   entries: WatchlistEntry[],
@@ -68,12 +68,12 @@ export function applyView(
   rtFor: (tmdbId: number) => RtScoreData | null = () => null,
   omdbFor: (tmdbId: number) => ScoreData | undefined = () => undefined,
 ): WatchlistEntry[] {
-  const currentScores = (e: WatchlistEntry) => {
+  const blendFor = (e: WatchlistEntry) => {
     const live = omdbFor(e.movie.tmdbId)
-    // `audience` absent means an old critic-only cache entry, not a full answer.
-    return live && 'audience' in live ? { tomatometer: live.critic ?? null, popcornmeter: live.audience ?? null } : e.movie
+    const rt = rtFor(e.movie.tmdbId)
+    return live ? blend(scoreDataScores({ ...live, rt })) : movieBlend(e.movie, rt)
   }
-  const blends = new Map<number, Blend>(entries.map((e) => [e.movie.tmdbId, movieBlend(currentScores(e), rtFor(e.movie.tmdbId))]))
+  const blends = new Map<number, Blend>(entries.map((e) => [e.movie.tmdbId, blendFor(e)]))
   const blendOf = (e: WatchlistEntry) => blends.get(e.movie.tmdbId)!
   const filtered = entries.filter((e) => {
     const f = facts.get(e.movie.tmdbId)
