@@ -24,10 +24,14 @@ export type Blend = {
   overall: number | null
 }
 
-/** Critics' darling / Crowd pleaser: one side's blend this many points above the other's. */
-export const LEAN_GAP = 20
-/** Divisive: one side's two scores this many points apart. */
-export const SPLIT_GAP = 25
+/**
+ * Critics' darling / Crowd pleaser: one side's blend this many points above the other's.
+ * Gaps are on the calibrated scale; 15 and 12 label about as many films (177 of 768
+ * with Rotten Tomatoes scores, 2026-12-19) as 20 and 25 did on raw scores.
+ */
+export const LEAN_GAP = 15
+/** Divisive: one side's two scores this many points apart, on the calibrated scale. */
+export const SPLIT_GAP = 12
 
 /**
  * Rotten Tomatoes counts the share of positive reviews, not how good they were, so

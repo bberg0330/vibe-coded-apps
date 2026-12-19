@@ -43,23 +43,23 @@ describe('blend', () => {
 })
 
 describe('verdict', () => {
-  it('calls a film the critics lead by 20 or more a Critics’ darling, naming every score', () => {
+  it('calls a film the critics lead by 15 or more a Critics’ darling, naming every score', () => {
     expect(verdict(scores(96, 88, 62, 68))).toEqual({
       label: 'Critics’ darling',
       sentence: 'Critics rate it higher than audiences: 96% and 88 from critics, 62% and 6.8 from audiences.',
     })
   })
 
-  it('calls a film audiences lead by 20 or more a Crowd pleaser, audiences first', () => {
+  it('calls a film audiences lead by 15 or more a Crowd pleaser, audiences first', () => {
     expect(verdict(scores(41, 38, 92, 79))).toEqual({
       label: 'Crowd pleaser',
       sentence: 'Audiences rate it higher than critics: 92% and 7.9 from audiences, 41% and 38 from critics.',
     })
   })
 
-  it('gives no lean label at a gap under 20', () => {
-    expect(verdict(scores(null, 80, null, 61))).toBeNull() // 19 apart
-    expect(verdict(scores(null, 80, null, 60))?.label).toBe('Critics’ darling') // 20 apart
+  it('gives no lean label at a gap under 15', () => {
+    expect(verdict(scores(null, 80, null, 66))).toBeNull() // 14 apart
+    expect(verdict(scores(null, 80, null, 65))?.label).toBe('Critics’ darling') // 15 apart
   })
 
   it('needs a score on each side to lean, and names only the scores it has', () => {
@@ -70,7 +70,7 @@ describe('verdict', () => {
     })
   })
 
-  it('calls a film Divisive when the critics’ two scores are 25 or more apart', () => {
+  it('calls a film Divisive when the critics’ two scores are 12 or more apart', () => {
     expect(verdict(scores(97, 60, 80, 72))).toEqual({
       label: 'Divisive',
       sentence: 'Critics are split: 97% on the Tomatometer, 60 on Metacritic.',
@@ -81,18 +81,18 @@ describe('verdict', () => {
     expect(verdict(scores(90, 64, 77, 67))).toBeNull() // 26 apart as shown, 9 once calibrated
   })
 
-  it('calls a film Divisive when the audience’s two scores are 25 or more apart', () => {
-    expect(verdict(scores(70, 72, 100, 58))).toEqual({
+  it('calls a film Divisive when the audience’s two scores are 12 or more apart', () => {
+    expect(verdict(scores(79, 64, 100, 58))).toEqual({
       label: 'Divisive',
       sentence: 'Audiences are split: 100% on the Popcornmeter, 5.8 on IMDb.',
     })
   })
 
-  it('calls a side split at 25 points apart, not 24', () => {
-    expect(verdict(scores(90, 49, 70, 70))).toBeNull() // critics 24 apart, calibrated
-    expect(verdict(scores(90, 48, 70, 70))?.label).toBe('Divisive') // critics 25 apart
-    expect(verdict(scores(90, 73, 87, 47))).toBeNull() // audiences 24 apart
-    expect(verdict(scores(90, 73, 87, 46))?.sentence).toBe('Audiences are split: 87% on the Popcornmeter, 4.6 on IMDb.')
+  it('calls a side split at 12 points apart, not 11', () => {
+    expect(verdict(scores(90, 62, 70, 70))).toBeNull() // critics 11 apart, calibrated
+    expect(verdict(scores(90, 61, 70, 70))?.label).toBe('Divisive') // critics 12 apart
+    expect(verdict(scores(90, 73, 87, 60))).toBeNull() // audiences 11 apart
+    expect(verdict(scores(90, 73, 87, 59))?.sentence).toBe('Audiences are split: 87% on the Popcornmeter, 5.9 on IMDb.')
   })
 
   it('needs both of a side’s scores to call it split', () => {
