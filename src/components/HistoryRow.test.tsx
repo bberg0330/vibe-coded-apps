@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HistoryRow } from './HistoryRow'
 import { PROFILES } from '../data/profiles'
 import { resetScoresForTests } from '../data/scores'
+import { rt } from '../data/rtScores.testutil'
 import type { DatedWatch } from '../data/history'
 
 const entry = (extra: Partial<DatedWatch>) => ({
@@ -60,28 +61,17 @@ describe('HistoryRow scores', () => {
   beforeEach(() => { resetScoresForTests() })
   afterEach(() => { vi.unstubAllGlobals() })
 
-  it('replaces a stale stored critic score with the current one', async () => {
-    // A watch logs the scores known that night; the film's own screen shows today's.
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ '1': { critic: 65, audience: 68 } }) })))
+  it('shows today\'s Rotten Tomatoes scores, not the ones stored the night it was watched', () => {
+    resetScoresForTests({ '1': { rt: rt(88, 71) } })
     row(entry({}))
-    expect(screen.getByText(/92%/)).toBeInTheDocument() // stored shows until the lookup answers
-    expect(await screen.findByText(/65%/)).toBeInTheDocument()
-    expect(screen.getByText(/68%/)).toBeInTheDocument()
+    expect(screen.getByTitle('Tomatometer')).toHaveTextContent('🍅 88%')
+    expect(screen.getByTitle('Popcornmeter')).toHaveTextContent('🍿 71%')
     expect(screen.queryByText(/92%/)).not.toBeInTheDocument()
   })
 
-  it('drops a stale stored critic score when the lookup says there is none', async () => {
-    resetScoresForTests({ '1': { critic: null, audience: 71 } })
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('should hit the cache') }))
+  it('shows no scores for a film without a Rotten Tomatoes score', () => {
     row(entry({}))
-    await waitFor(() => expect(screen.queryByText(/92%/)).not.toBeInTheDocument())
-  })
-
-  it('keeps the stored scores when the lookup fails', async () => {
-    const fetchMock = vi.fn(async () => { throw new Error('offline') })
-    vi.stubGlobal('fetch', fetchMock)
-    row(entry({}))
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    expect(screen.getByText(/92%/)).toBeInTheDocument()
+    expect(screen.queryByText(/92%/)).not.toBeInTheDocument()
+    expect(screen.queryByTitle('Tomatometer')).not.toBeInTheDocument()
   })
 })

@@ -1,8 +1,24 @@
 import { apiFetch } from './session'
 
+/** Rotten Tomatoes' own numbers for a film (api/_lib/rottenTomatoes.ts); each is null when the page has none. */
+export type RtScoreData = {
+  tomatometer: number | null
+  popcornmeter: number | null
+  /** Rotten Tomatoes' own POSITIVE / NEGATIVE call, which picks the fresh/rotten and positive/spilled marks. */
+  criticsSentiment: 'POSITIVE' | 'NEGATIVE' | null
+  audienceSentiment: 'POSITIVE' | 'NEGATIVE' | null
+  certifiedFresh: boolean
+  verifiedHot: boolean
+}
+
 export type ScoreData = {
   critic?: number | null
   audience?: number | null
+  /**
+   * Rotten Tomatoes scores, from the startup load or /api/rt. null means "no Rotten Tomatoes
+   * score" (no page, or a page with neither); an absent key means "never asked".
+   */
+  rt?: RtScoreData | null
 }
 
 export type ScoreMap = Record<string, ScoreData>
@@ -71,5 +87,31 @@ function widen(entry: StoredScore): ScoreData {
  * again. Memory only: the server already wrote them to the shared cache.
  */
 export function rememberScores(tmdbId: number, scores: ScoreData): void {
-  cache[String(tmdbId)] = scores
+  const key = String(tmdbId)
+  // An OMDb lookup knows nothing about Rotten Tomatoes: keep any answer already held, null included.
+  if ('rt' in scores || !(key in cache)) { cache[key] = scores; return }
+  const held = widen(cache[key])
+  cache[key] = 'rt' in held ? { ...scores, rt: held.rt } : scores
+}
+
+/** Records a Rotten Tomatoes answer from /api/rt (scores, or null for none), keeping the OMDb half. */
+export function rememberRt(tmdbId: number, rt: RtScoreData | null): void {
+  const key = String(tmdbId)
+  cache[key] = key in cache ? { ...widen(cache[key]), rt } : { rt }
+}
+
+/** Has this session an answer about the film's Rotten Tomatoes scores, even "none"? */
+export function hasRtAnswer(tmdbId: number): boolean {
+  const hit = getCachedScores(tmdbId)
+  return hit !== undefined && 'rt' in hit
+}
+
+/**
+ * Rotten Tomatoes scores for a film, or null if we have none (not asked yet, no page,
+ * or a page with neither score). Cards show these and nothing else: no fallback
+ * to Metacritic or IMDb, which would put a different source under the same emoji.
+ */
+export function getRtScores(tmdbId: number): RtScoreData | null {
+  const rt = getCachedScores(tmdbId)?.rt
+  return rt && (rt.tomatometer !== null || rt.popcornmeter !== null) ? rt : null
 }

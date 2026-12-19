@@ -4,22 +4,18 @@
 // records Rotten Tomatoes ids against TMDB ids. A film nothing matched is kept
 // as a "not_found" row, with manual_path for fixing it by hand.
 import type { FilmRef } from './ratings.js'
+import type { RtScoreData } from '../../src/data/scores'
 import { tmdbFetch, UpstreamError } from './upstream.js'
 
 export type RtSentiment = 'POSITIVE' | 'NEGATIVE'
 export type RtStatus = 'found' | 'not_found' | 'blocked'
 export type RtFoundBy = 'direct' | 'wikidata' | 'search' | 'manual'
 
-/** What a film's page says. Scores are null when the page has none (say, not yet reviewed). */
-export type RtScores = {
-  tomatometer: number | null
-  popcornmeter: number | null
-  /** Rotten Tomatoes' own call, which picks fresh/rotten and positive/spilled; null with no score. */
-  criticsSentiment: RtSentiment | null
-  audienceSentiment: RtSentiment | null
-  certifiedFresh: boolean
-  verifiedHot: boolean
-}
+/**
+ * What a film's page says: the shape the browser gets too (src/data/scores.ts). Scores are null
+ * when the page has none (say, not yet reviewed).
+ */
+export type RtScores = RtScoreData
 
 /**
  * A film to look up. Title and year find the page. Rewind's saved lists carry both; films from

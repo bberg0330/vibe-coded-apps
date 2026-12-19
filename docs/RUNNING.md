@@ -110,8 +110,16 @@ situation, because an empty list looks exactly like lost data.
 
 Scores come from OMDb (1,000 requests/day on the free key), looked up by
 IMDb id and stored in Supabase's `movie_night_scores`. The critic score
-(`critic`, shown with 🍅) is Metacritic's Metascore: OMDb stopped sending
-Rotten Tomatoes scores on 23 Nov 2026. The audience score is IMDb's rating ×10.
+(`critic`) is Metacritic's Metascore: OMDb stopped sending Rotten Tomatoes
+scores on 23 Nov 2026. The audience score is IMDb's rating ×10. Both still
+drive sorting, filters and the Rewind ranking. The 🍅 and 🍿 on cards are
+different numbers: Rotten Tomatoes' Tomatometer and Popcornmeter from
+`movie_night_rt` (see *Rotten Tomatoes scores* below), which `/api/scores`
+adds to each film's entry as `rt` (`null` for "no score"). A card for a film
+the startup load has no answer for asks `/api/rt`, which may look it up on the
+spot; a film left out is asked about again two seconds later, four requests a
+session at most. A film with no Rotten Tomatoes score shows
+no scores on its card, with no fallback to the other two.
 
 - On demand: `/api/omdb?ids=…` (batched, up to 25 films) and
   `/api/recommendations` check the table first and only ask OMDb about

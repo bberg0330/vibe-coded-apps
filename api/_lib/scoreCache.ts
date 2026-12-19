@@ -7,7 +7,7 @@ import { REWIND_RANKING_VERSION, type RewindReader, type RewindStore } from './r
 import type { AlertStore } from './alerts'
 import type { PlexAccount, PlexServer, PlexStore } from './plex'
 import type { RtFilm, RtKnown, RtStore } from './rottenTomatoes.js'
-import type { ScoreData } from '../../src/data/scores'
+import type { RtScoreData, ScoreData } from '../../src/data/scores'
 
 const TABLE = 'movie_night_scores'
 const DAY = 24 * 60 * 60 * 1000
@@ -118,8 +118,59 @@ export function supabaseScoreReader(): { all(): Promise<Record<string, ScoreData
       if (error) throw error
       const scores: Record<string, ScoreData> = {}
       for (const row of data ?? []) scores[String(row.tmdb_id)] = { critic: row.critic, audience: row.audience }
+      // Rotten Tomatoes pages we've read. A failure here costs the RT scores, not the OMDb ones.
+      try {
+        for (const [id, rt] of await readRtScores(supabase)) scores[id] = { ...scores[id], rt }
+      } catch (err) {
+        console.error('rotten tomatoes: could not read scores for the browser', err instanceof Error ? err.message : err)
+      }
       return scores
     },
+  }
+}
+
+const RT_PAGE = 1000
+
+/** The score columns of a `movie_night_rt` row. */
+type RtScoreRow = {
+  tomatometer: number | null; popcornmeter: number | null
+  critics_sentiment: unknown; audience_sentiment: unknown
+  certified_fresh: unknown; verified_hot: unknown
+}
+
+/** A row's scores, or null when it has neither. */
+function rtScoresFromRow(r: RtScoreRow): RtScoreData | null {
+  if (r.tomatometer === null && r.popcornmeter === null) return null
+  const call = (v: unknown) => (v === 'POSITIVE' || v === 'NEGATIVE' ? v : null)
+  return {
+    tomatometer: r.tomatometer, popcornmeter: r.popcornmeter,
+    criticsSentiment: call(r.critics_sentiment), audienceSentiment: call(r.audience_sentiment),
+    certifiedFresh: r.certified_fresh === true, verifiedHot: r.verified_hot === true,
+  }
+}
+
+/**
+ * Rotten Tomatoes answers by TMDB id, in pages (the API caps one read): the scores of a found
+ * page, or null for "no score" (a page with neither, or no page at all). A miss that came with
+ * an error is left out, so the browser asks /api/rt again once it's due for a retry.
+ */
+async function readRtScores(supabase: SupabaseClient): Promise<Map<string, RtScoreData | null>> {
+  const out = new Map<string, RtScoreData | null>()
+  for (let from = 0; ; from += RT_PAGE) {
+    const { data, error } = await supabase
+      .from('movie_night_rt')
+      .select('tmdb_id, status, last_error, tomatometer, popcornmeter, critics_sentiment, audience_sentiment, certified_fresh, verified_hot')
+      .in('status', ['found', 'not_found']).order('tmdb_id').range(from, from + RT_PAGE - 1)
+    if (error) throw error
+    for (const r of data ?? []) {
+      const id = String(r.tmdb_id)
+      if (r.status === 'not_found') {
+        if (!r.last_error) out.set(id, null)
+        continue
+      }
+      out.set(id, rtScoresFromRow(r))
+    }
+    if ((data?.length ?? 0) < RT_PAGE) return out
   }
 }
 
@@ -395,11 +446,7 @@ export function supabaseRtStore(): RtStore | undefined {
       return new Map((data ?? []).map((r) => [Number(r.tmdb_id), {
         status: r.status as RtKnown['status'], checkedAt: new Date(r.checked_at), rtPath: r.rt_path ?? null,
         manualPath: r.manual_path ?? null, attempts: Number(r.attempts ?? 0), lastError: r.last_error ?? null,
-        scores: r.tomatometer === null && r.popcornmeter === null ? null : {
-          tomatometer: r.tomatometer, popcornmeter: r.popcornmeter,
-          criticsSentiment: r.critics_sentiment, audienceSentiment: r.audience_sentiment,
-          certifiedFresh: r.certified_fresh === true, verifiedHot: r.verified_hot === true,
-        },
+        scores: rtScoresFromRow(r),
       }]))
     },
     async save(r) {

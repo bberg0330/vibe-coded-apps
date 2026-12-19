@@ -44,6 +44,42 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllEnvs() })
 
+describe('Rotten Tomatoes store', () => {
+  const found = {
+    tmdbId: 7, status: 'found' as const, rtPath: 'm/x', foundBy: 'direct' as const, attempts: 0, lastError: null, checkedAt: NOW,
+    scores: { tomatometer: 90, popcornmeter: 80, criticsSentiment: 'POSITIVE' as const, audienceSentiment: 'POSITIVE' as const, certifiedFresh: true, verifiedHot: false },
+  }
+
+  it('save: writes the scores of a found page, but never manual_path', async () => {
+    await supabaseRtStore()!.save(found)
+    const [row] = callsTo('upsert')[0].args as [Record<string, unknown>]
+    expect(row).toMatchObject({ tmdb_id: 7, status: 'found', rt_path: 'm/x', tomatometer: 90, popcornmeter: 80, certified_fresh: true, found_by: 'direct' })
+    expect(row).not.toHaveProperty('manual_path')
+  })
+
+  it('save: a miss or refusal leaves the earlier page and scores alone', async () => {
+    await supabaseRtStore()!.save({ ...found, status: 'blocked', scores: null, rtPath: null, foundBy: null, attempts: 2, lastError: 'HTTP 429' })
+    const [row] = callsTo('upsert')[0].args as [Record<string, unknown>]
+    expect(row).toMatchObject({ tmdb_id: 7, status: 'blocked', attempts: 2, last_error: 'HTTP 429' })
+    for (const column of ['rt_path', 'tomatometer', 'popcornmeter', 'found_by', 'certified_fresh']) expect(row).not.toHaveProperty(column)
+  })
+
+  it('films: lists the saved Rewind lists newest year first, taking the year from the release date', async () => {
+    results = [{ data: [
+      { year: 2026, films: [{ tmdbId: 1, title: 'A', releaseDate: '2026-03-01' }, { tmdbId: 2, title: 'B' }, { title: 'no id' }] },
+      { year: 2025, films: [{ tmdbId: 3, title: 'C', releaseDate: '2024-12-31' }] },
+    ] }]
+    expect(await supabaseRtStore()!.films()).toEqual([
+      { tmdbId: 1, title: 'A', year: 2026 }, { tmdbId: 2, title: 'B', year: 2026 }, { tmdbId: 3, title: 'C', year: 2024 },
+    ])
+  })
+
+  it('known: maps rows by tmdb id', async () => {
+    results = [{ data: [{ tmdb_id: '7', status: 'not_found', rt_path: null, manual_path: 'm/y', attempts: 3, checked_at: NOW.toISOString(), tomatometer: null, popcornmeter: null }] }]
+    expect((await supabaseRtStore()!.known([7])).get(7)).toEqual({ status: 'not_found', checkedAt: NOW, rtPath: null, manualPath: 'm/y', attempts: 3, lastError: null, scores: null })
+  })
+})
+
 describe('without Supabase credentials', () => {
   it('every store is undefined, so lookups skip the cache instead of crashing', () => {
     vi.stubEnv('SUPABASE_URL', '')
@@ -86,6 +122,48 @@ describe('score cache', () => {
     expect(await supabaseScoreReader()!.all()).toEqual({ '11036': { critic: 51, audience: 78 } })
     expect(callsTo('gte')[0].args).toEqual(['fetched_at', METASCORE_SINCE])
     expect(callsTo('not')).toHaveLength(0)
+  })
+
+  it('reader.all: adds Rotten Tomatoes answers, with or without an OMDb answer: scores, or null for no score', async () => {
+    results = [
+      { data: [{ tmdb_id: 1, critic: 51, audience: 78 }] },
+      { data: [
+        { tmdb_id: 1, tomatometer: 93, popcornmeter: null, critics_sentiment: 'POSITIVE', audience_sentiment: null, certified_fresh: true, verified_hot: false },
+        { tmdb_id: 2, tomatometer: 19, popcornmeter: 53, critics_sentiment: 'NEGATIVE', audience_sentiment: 'NEGATIVE', certified_fresh: false, verified_hot: false },
+        { tmdb_id: 3, tomatometer: null, popcornmeter: null, critics_sentiment: null, audience_sentiment: null, certified_fresh: false, verified_hot: false },
+        { tmdb_id: 4, status: 'not_found', last_error: null, tomatometer: null, popcornmeter: null },
+        { tmdb_id: 5, status: 'not_found', last_error: 'Wikidata HTTP 502', tomatometer: null, popcornmeter: null },
+      ] },
+    ]
+    const all = await supabaseScoreReader()!.all()
+    expect(all['1']).toEqual({
+      critic: 51, audience: 78,
+      rt: { tomatometer: 93, popcornmeter: null, criticsSentiment: 'POSITIVE', audienceSentiment: null, certifiedFresh: true, verifiedHot: false },
+    })
+    expect(all['2']).toEqual({ rt: { tomatometer: 19, popcornmeter: 53, criticsSentiment: 'NEGATIVE', audienceSentiment: 'NEGATIVE', certifiedFresh: false, verifiedHot: false } })
+    // "No score" is an answer too, so the browser doesn't ask again: a page with neither, or no page.
+    expect(all['3']).toEqual({ rt: null })
+    expect(all['4']).toEqual({ rt: null })
+    // A miss that came with an error is no answer: the browser may ask /api/rt again.
+    expect(all['5']).toBeUndefined()
+    const rtSelect = calls.find((c) => c.table === 'movie_night_rt' && c.method === 'in')!
+    expect(rtSelect.args).toEqual(['status', ['found', 'not_found']])
+  })
+
+  it('reader.all: reads Rotten Tomatoes in pages of 1000 until a short page', async () => {
+    const row = (id: number) => ({ tmdb_id: id, tomatometer: 50, popcornmeter: null, critics_sentiment: 'POSITIVE', audience_sentiment: null, certified_fresh: false, verified_hot: false })
+    results = [{ data: [] }, { data: Array.from({ length: 1000 }, (_, i) => row(i + 1)) }, { data: [row(1001)] }]
+    const all = await supabaseScoreReader()!.all()
+    expect(Object.keys(all)).toHaveLength(1001)
+    expect(callsTo('range').map((c) => c.args)).toEqual([[0, 999], [1000, 1999]])
+  })
+
+  it('reader.all: still serves the OMDb scores when the Rotten Tomatoes read fails', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    results = [{ data: [{ tmdb_id: 1, critic: 51, audience: 78 }] }, { error: new Error('rt table missing') }]
+    expect(await supabaseScoreReader()!.all()).toEqual({ '1': { critic: 51, audience: 78 } })
+    expect(err).toHaveBeenCalled()
+    err.mockRestore()
   })
 
   it('put: upserts by tmdb_id, stamping fetched_at and defaulting missing scores to null', async () => {

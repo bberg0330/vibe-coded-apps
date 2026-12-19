@@ -150,7 +150,6 @@ body {
 .card-title-full, .rewind-row .card-title { display: block; -webkit-line-clamp: unset; }
 .card-meta { display: flex; gap: 8px; color: var(--muted); font-size: 14px; }
 .score { color: var(--accent-text); font-weight: 600; }
-.score-none { color: var(--muted); }
 .rewatch { color: var(--accent-text); }
 .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .badge {
@@ -709,7 +708,7 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 }
 @keyframes skeleton-pulse { from { opacity: 1; } to { opacity: .5; } }
 
-/* "🍅 Critics · ⭐ Audience" — one per scored list, tucked under its heading. */
+/* "🍅 Critics · 🍿 Audience" — one per scored list, tucked under its heading. */
 .score-legend { margin: -4px 0 8px; color: var(--muted); font-size: 12px; white-space: pre; }
 
 /*

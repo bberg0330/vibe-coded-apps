@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { FilmographyScreen } from './FilmographyScreen'
 import { clearHttpCache } from '../api/http'
 import { resetScoresForTests } from '../data/scores'
+import { rt } from '../data/rtScores.testutil'
 import { getRottenTomatoesScores } from '../api/omdb'
 import type { Person, Movie } from '../types'
 
@@ -112,15 +113,17 @@ describe('FilmographyScreen', () => {
     })
   })
 
-  it('shows the audience score alongside the critic score', async () => {
+  it('shows the Popcornmeter alongside the Tomatometer', async () => {
     stubApis({
       films: { '8': [film(1, 'Groundhog Day')] },
       scores: { 'Groundhog Day': '96%' },
       imdbRatings: { 'Groundhog Day': '8.0' },
     })
+    resetScoresForTests({ '1': { rt: rt(96, 89) } })
     renderScreen()
 
-    expect(await screen.findByText(scoreText('⭐ 80%'))).toBeInTheDocument()
+    expect(await screen.findByText(scoreText('🍿 89%'))).toBeInTheDocument()
+    expect(screen.getByText(scoreText('🍅 96%'))).toBeInTheDocument()
   })
 
   it('keeps unscored films in the list, at the bottom', async () => {
@@ -130,8 +133,10 @@ describe('FilmographyScreen', () => {
     })
     renderScreen()
 
+    resetScoresForTests({ '2': { rt: rt(80, null) } })
     expect(await screen.findByText('Unknown')).toBeInTheDocument()
-    expect(await screen.findByText('No critic score')).toBeInTheDocument()
+    expect(await screen.findByText(scoreText('🍅 80%'))).toBeInTheDocument()
+    expect(screen.getAllByText(/%/)).toHaveLength(1)
   })
 
   it('still shows the list when scoring fails entirely', async () => {
@@ -210,6 +215,7 @@ describe('FilmographyScreen', () => {
       return { critic: 90, audience: null }
     })
 
+    resetScoresForTests({ '1': { rt: rt(90, null) } })
     renderScreen()
 
     // The survivor's score landing proves stage two ran to completion.
@@ -226,10 +232,11 @@ describe('FilmographyScreen', () => {
       return { critic: 90, audience: null }
     })
 
+    resetScoresForTests({ '1': { rt: rt(90, null) } })
     renderScreen()
 
     expect(await screen.findByText(scoreText('\u{1F345} 90%'))).toBeInTheDocument()
-    expect(screen.getByText('No critic score')).toBeInTheDocument()
+    expect(screen.getAllByText(/%/)).toHaveLength(1)
   })
 
 })

@@ -121,7 +121,7 @@ describe('WatchlistScreen sort & filter', () => {
     renderScreen()
     expect(screen.getAllByTestId('score-legend')).toHaveLength(1)
     expect(screen.getByTestId('score-legend')).toHaveAttribute('aria-hidden', 'true')
-    expect(screen.getByTestId('score-legend')).toHaveTextContent('🍅 Critics · ⭐ Audience')
+    expect(screen.getByTestId('score-legend')).toHaveTextContent('🍅 Critics · 🍿 Audience')
   })
 
   it('shows no legend on the empty list', () => {

@@ -3,11 +3,11 @@ import { HistoryMenu } from './HistoryMenu'
 import { IconButton } from './IconButton'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Poster } from './Poster'
-import { useCurrentScores } from '../hooks/useCurrentScores'
 import { RatingPicker } from './RatingPicker'
 import { canSeeOthers, pickLabel, ratingOf, ratingPhrase } from '../data/ratings'
 import type { DatedWatch } from '../data/history'
 import type { Profile } from '../data/profiles'
+import { RtScores } from './RtScores'
 import type { Rating } from '../types'
 
 /** "You ❤️ · Brian 👍 · your pick": your rating, others' once you can see them, and the picker. */
@@ -55,8 +55,7 @@ export function HistoryRow({
   /** Omit to hide "Move to Seen before" from the menu. */
   onMoveToSeenBefore?: () => void
 }) {
-  // Today's scores, not the ones stored the night it was watched (see useCurrentScores).
-  const movie = useCurrentScores(entry.movie)
+  const movie = entry.movie
   const poster = posterUrl(movie.posterPath)
   const [rateOpen, setRateOpen] = useState(false)
   const summary = rating ? ratingsSummary(entry, rating.me, rating.profiles) : []
@@ -107,19 +106,7 @@ export function HistoryRow({
             <div className="card-title" data-testid="history-title">{movie.title}</div>
             <div className="card-meta">
               <span>{new Date(entry.watchedAt).toLocaleDateString()}</span>
-              {typeof movie.tomatometer === 'number' && (
-                <span className="score" title="Critic score"><span aria-hidden="true">🍅</span> {movie.tomatometer}%<span className="sr-only"> critic score</span></span>
-              )}
-              {/*
-                * Guard on the value, not just on null: entries written
-                * before this field existed have no key at all, and
-                * `undefined !== null` used to render a bare "%".
-                * ⭐ rather than 🍿 — the number is IMDb's user rating,
-                * not Rotten Tomatoes' Popcornmeter.
-                */}
-              {typeof movie.popcornmeter === 'number' && (
-                <span className="score" title="IMDb user rating"><span aria-hidden="true">⭐</span> {movie.popcornmeter}%<span className="sr-only"> audience score</span></span>
-              )}
+              <RtScores tmdbId={movie.tmdbId} />
               {count > 1 && <span className="rewatch">watched {count}×</span>}
             </div>
             {entry.discoveredVia && (

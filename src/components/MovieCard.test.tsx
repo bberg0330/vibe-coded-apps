@@ -1,8 +1,10 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MovieCard } from './MovieCard'
 import type { Movie } from '../types'
+import { resetScoresForTests } from '../data/scores'
+import { rt } from '../data/rtScores.testutil'
 
 /** Matches a score element by its visible text (the emoji is aria-hidden and a screen-reader label follows). */
 const scoreText = (text: string) => (_: string, el: Element | null) =>
@@ -17,11 +19,15 @@ const movie: Movie = {
 }
 
 describe('MovieCard', () => {
-  it('shows title, year and score', () => {
+  beforeEach(() => { resetScoresForTests() })
+
+  it('shows title, year and the Rotten Tomatoes scores', () => {
+    resetScoresForTests({ '1585': { rt: rt(90, 82) } })
     render(<MovieCard movie={movie} onOpen={vi.fn()} onToggleWatched={vi.fn()} watched={false} />)
     expect(screen.getByText('Rushmore')).toBeInTheDocument()
     expect(screen.getByText('1998')).toBeInTheDocument()
     expect(screen.getByText(scoreText('🍅 90%'))).toBeInTheDocument()
+    expect(screen.getByText(scoreText('🍿 82%'))).toBeInTheDocument()
   })
 
   it('badges every service the film streams on', () => {
@@ -30,22 +36,12 @@ describe('MovieCard', () => {
     expect(screen.getByText('HBO Max')).toBeInTheDocument()
   })
 
-  it('shows "No critic score" when the tomatometer is unknown', () => {
-    render(
-      <MovieCard movie={{ ...movie, tomatometer: null }} onOpen={vi.fn()}
-        onToggleWatched={vi.fn()} watched={false} />,
-    )
-    expect(screen.getByText('No critic score')).toBeInTheDocument()
-  })
-
-  it('shows the audience score badge when popcornmeter is known', () => {
-    render(
-      <MovieCard movie={{ ...movie, popcornmeter: 82 }} onOpen={vi.fn()}
-        onToggleWatched={vi.fn()} watched={false} />,
-    )
-    // ⭐, not 🍿: the number is IMDb's user rating scaled to a percentage,
-    // not Rotten Tomatoes' Popcornmeter, which has no public API.
-    expect(screen.getByText(scoreText('⭐ 82%'))).toBeInTheDocument()
+  it('shows no scores for a film without a Rotten Tomatoes score, whatever its other scores', () => {
+    resetScoresForTests({ '1585': { critic: 90, audience: 82 } })
+    render(<MovieCard movie={{ ...movie, popcornmeter: 82 }} onOpen={vi.fn()} onToggleWatched={vi.fn()} watched={false} />)
+    expect(screen.queryByTitle('Tomatometer')).not.toBeInTheDocument()
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument()
+    expect(screen.queryByText('No critic score')).not.toBeInTheDocument()
   })
 
   it('opens the film when the card is tapped', async () => {

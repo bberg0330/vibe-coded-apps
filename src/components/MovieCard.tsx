@@ -6,6 +6,7 @@ import { Pill } from './Pill'
 import { PlexBadge } from './PlexBadge'
 import { Poster } from './Poster'
 import { WatchlistButton } from './WatchlistButton'
+import { RtScores } from './RtScores'
 import type { Movie, PlexFilm } from '../types'
 
 type Props = {
@@ -70,22 +71,7 @@ export function MovieCard({
           : <button className="card-open" onClick={() => onOpen?.(movie)}>{titleText}</button>}
         <div className="card-meta">
           {movie.year !== null && <span>{movie.year}</span>}
-          <span className={movie.tomatometer === null ? 'score-none' : 'score'} title="Critic score">
-            {movie.tomatometer === null
-              ? 'No critic score'
-              : <><span aria-hidden="true">🍅</span> {movie.tomatometer}%<span className="sr-only"> critic score</span></>}
-          </span>
-          {/*
-            * ⭐, not 🍿. This value is IMDb's user rating scaled to a
-            * percentage (see parseImdbRating) — not Rotten Tomatoes'
-            * Popcornmeter, which has no public API. The popcorn icon claimed
-            * a source the number doesn't come from. The `popcornmeter` field
-            * name is left alone deliberately: renaming it would mean
-            * migrating every stored history and watching entry.
-            */}
-          {typeof movie.popcornmeter === 'number' && (
-            <span className="score" title="IMDb user rating"><span aria-hidden="true">⭐</span> {movie.popcornmeter}%<span className="sr-only"> audience score</span></span>
-          )}
+          <RtScores tmdbId={movie.tmdbId} />
           {watchingLabel && <Pill>{watchingLabel}</Pill>}
         </div>
         <div className="badges">
