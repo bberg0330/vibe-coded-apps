@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
-  isDue, lookUpRt, normalizeRtPath, parseRtPage, slugCandidates, syncRottenTomatoes, titleSlug, wikidataPath,
+  isDue, lookUpRt, normalizeRtPath, parseRtPage, slugCandidates, syncRottenTomatoes, titleSlug, tmdbFilmInfo, wikidataPath, rtOnDemand, SCORED_PAGE, ON_DEMAND_MAX,
   type RtFilm, type RtKnown, type RtRecord, type RtStore,
 } from './rottenTomatoes'
 
@@ -164,6 +164,11 @@ describe('isDue', () => {
     expect(isDue(film(), known('blocked', 0.5), NOW)).toBe(false)
     expect(isDue(film(), known('blocked', 1.1), NOW)).toBe(true)
   })
+  it('retries a miss that came with an error after a day, not a month', () => {
+    const blip = (ageDays: number): RtKnown => ({ ...known('not_found', ageDays), lastError: 'Wikidata HTTP 502' })
+    expect(isDue(film(), blip(0.5), NOW)).toBe(false)
+    expect(isDue(film(), blip(1.1), NOW)).toBe(true)
+  })
   it('tries a freshly supplied manual path at once, unless the film is already found', () => {
     expect(isDue(film(), known('not_found', 1, 'm/x'), NOW)).toBe(true)
     expect(isDue(film(), known('found', 1, 'm/x'), NOW)).toBe(false)
@@ -171,10 +176,11 @@ describe('isDue', () => {
 })
 
 /** In-memory RtStore. */
-function memoryStore(films: RtFilm[], rows: Record<number, RtKnown> = {}) {
+function memoryStore(films: RtFilm[], rows: Record<number, RtKnown> = {}, scored?: RtFilm[]) {
   const saved: RtRecord[] = []
   const store: RtStore = {
     films: async () => films,
+    ...(scored && { scored: vi.fn(async (offset: number, limit: number) => scored.slice(offset, offset + limit)) }),
     known: async (ids) => new Map(ids.filter((id) => rows[id]).map((id) => [id, rows[id]])),
     save: async (r) => { saved.push(r) },
   }
@@ -232,6 +238,103 @@ describe('syncRottenTomatoes', () => {
     const summary = await syncRottenTomatoes({ ...store, save }, { ...opts, fetch: fakeSite({ 'm/the_godfather': godfather }) })
     expect(summary.checked).toBe(2)
     expect(saved.map((r) => r.tmdbId)).toEqual([2])
+    spy.mockRestore()
+  })
+  it('moves on to the score table after Rewind, skipping films already listed, and fetches their titles', async () => {
+    const { store, saved } = memoryStore([film({ tmdbId: 1 })], {}, [{ tmdbId: 1, year: 1972 }, { tmdbId: 2, year: 2019 }])
+    const filmInfo = vi.fn(async () => ({ title: 'Cats', year: 2019 }))
+    const summary = await syncRottenTomatoes(store, { ...opts, filmInfo, fetch: fakeSite({ 'm/the_godfather': godfather, 'm/cats_2019': page({ critics: ['19%', 'NEGATIVE', false], created: '2019-12-20' }) }) })
+    expect(summary).toMatchObject({ checked: 2, found: 2, due: 2 })
+    expect(filmInfo).toHaveBeenCalledTimes(1)
+    expect(filmInfo).toHaveBeenCalledWith(2)
+    expect(saved.map((r) => [r.tmdbId, r.rtPath])).toEqual([[1, 'm/the_godfather'], [2, 'm/cats_2019']])
+  })
+  it('reads the score table only until the night is full', async () => {
+    const scored = Array.from({ length: SCORED_PAGE * 3 }, (_, i) => ({ tmdbId: 1000 + i, year: 2020 }))
+    const { store } = memoryStore([], {}, scored)
+    await syncRottenTomatoes(store, { ...opts, limit: 10, filmInfo: async () => null, fetch: fakeSite({}) })
+    expect(store.scored).toHaveBeenCalledTimes(1)
+  })
+  it('falls back to Wikidata when TMDB has no title for a film', async () => {
+    const { store, saved } = memoryStore([], {}, [{ tmdbId: 238, year: 1972 }])
+    await syncRottenTomatoes(store, { ...opts, filmInfo: async () => null, fetch: fakeSite({ 'm/godfather': godfather }, 'm/godfather') })
+    expect(saved[0]).toMatchObject({ status: 'found', foundBy: 'wikidata' })
+  })
+  it('skips a film for tonight when the title lookup fails', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { store, saved } = memoryStore([], {}, [{ tmdbId: 5, year: 2020 }])
+    await syncRottenTomatoes(store, { ...opts, filmInfo: async () => { throw new Error('TMDB down') }, fetch: fakeSite({}) })
+    expect(saved).toEqual([])
+    spy.mockRestore()
+  })
+})
+
+describe('tmdbFilmInfo', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const stub = (status: number, body: unknown = {}) =>
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: status < 400, status, json: async () => body })))
+  it('reads the title and release year', async () => {
+    stub(200, { title: 'Cats', release_date: '2019-12-20' })
+    expect(await tmdbFilmInfo('t')(536869)).toEqual({ title: 'Cats', year: 2019 })
+  })
+  it('gives null for a film TMDB does not know, and a null year when it has no date', async () => {
+    stub(404)
+    expect(await tmdbFilmInfo('t')(1)).toBeNull()
+    stub(200, { title: 'Untitled', release_date: '' })
+    expect(await tmdbFilmInfo('t')(1)).toEqual({ title: 'Untitled', year: null })
+  })
+  it('throws on any other failure, so the film is tried again another night', async () => {
+    stub(500)
+    await expect(tmdbFilmInfo('t')(1)).rejects.toThrow()
+  })
+})
+
+describe('rtOnDemand', () => {
+  const info = vi.fn(async (id: number) => (id === 238 ? { title: 'The Godfather', year: 1972 } : { title: 'Nope', year: 2022 }))
+  const scores = { tomatometer: 50, popcornmeter: 80, criticsSentiment: 'NEGATIVE', audienceSentiment: 'POSITIVE', certifiedFresh: false, verifiedHot: false } as const
+  const at = (ageDays: number) => new Date(NOW.getTime() - ageDays * DAY)
+
+  it('answers from the table, looks up films it has never seen, and saves what it finds', async () => {
+    const { store, saved } = memoryStore([], {
+      1: { status: 'found', checkedAt: at(1), rtPath: 'm/one', manualPath: null, attempts: 0, scores },
+      2: { status: 'not_found', checkedAt: at(1), rtPath: null, manualPath: null, attempts: 1 },
+      3: { status: 'blocked', checkedAt: at(0.1), rtPath: null, manualPath: null, attempts: 1 },
+    })
+    const answers = await rtOnDemand(store, [1, 2, 3, 238], { now: NOW, filmInfo: info, fetch: fakeSite({ 'm/the_godfather': godfather }) })
+    expect(answers.get(1)).toEqual(scores)
+    expect(answers.get(2)).toBeNull()
+    // A film Rotten Tomatoes refused us on is left out until the nightly run gets back to it.
+    expect(answers.has(3)).toBe(false)
+    expect(answers.get(238)).toMatchObject({ tomatometer: 97, popcornmeter: 98 })
+    expect(saved.map((r) => [r.tmdbId, r.status, r.rtPath])).toEqual([[238, 'found', 'm/the_godfather']])
+  })
+  it('records a miss as null and retries a miss that is due', async () => {
+    const { store, saved } = memoryStore([], { 9: { status: 'not_found', checkedAt: at(31), rtPath: null, manualPath: null, attempts: 2 } })
+    const answers = await rtOnDemand(store, [9], { now: NOW, filmInfo: info, fetch: fakeSite({}) })
+    expect(answers.get(9)).toBeNull()
+    expect(saved[0]).toMatchObject({ tmdbId: 9, status: 'not_found', attempts: 3 })
+  })
+  it(`looks up at most ${ON_DEMAND_MAX} new films a request and leaves the rest out`, async () => {
+    const ids = Array.from({ length: ON_DEMAND_MAX + 3 }, (_, i) => i + 1)
+    const answers = await rtOnDemand(memoryStore([]).store, ids, { now: NOW, filmInfo: info, fetch: fakeSite({}) })
+    expect(answers.size).toBe(ON_DEMAND_MAX)
+  })
+  it('starts no lookups past the deadline', async () => {
+    const answers = await rtOnDemand(memoryStore([]).store, [1, 2], { now: NOW, filmInfo: info, deadline: Date.now() - 1, fetch: fakeSite({}) })
+    expect(answers.size).toBe(0)
+  })
+  it('stops at a refusal without saving it, and leaves the film out', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { store, saved } = memoryStore([])
+    const answers = await rtOnDemand(store, [238], { now: NOW, filmInfo: info, fetch: fakeSite({ 'm/the_godfather': 403 }) })
+    expect(answers.size).toBe(0)
+    expect(saved).toEqual([])
+    spy.mockRestore()
+  })
+  it('leaves a film out when its title lookup fails', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const answers = await rtOnDemand(memoryStore([]).store, [5], { now: NOW, filmInfo: async () => { throw new Error('TMDB down') }, fetch: fakeSite({}) })
+    expect(answers.size).toBe(0)
     spy.mockRestore()
   })
 })

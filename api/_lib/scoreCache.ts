@@ -409,13 +409,27 @@ export function supabaseRtStore(): RtStore | undefined {
       }
       return out
     },
+    async scored(offset, limit) {
+      const { data, error } = await supabase
+        .from(TABLE).select('tmdb_id, year').not('year', 'is', null)
+        .order('year', { ascending: false }).order('tmdb_id').range(offset, offset + limit - 1)
+      if (error) throw error
+      return (data ?? []).map((r) => ({ tmdbId: Number(r.tmdb_id), year: Number(r.year) }))
+    },
     async known(tmdbIds) {
       const { data, error } = await supabase
-        .from(TABLE_RT).select('tmdb_id, status, rt_path, manual_path, attempts, checked_at').in('tmdb_id', tmdbIds)
+        .from(TABLE_RT)
+        .select('tmdb_id, status, rt_path, manual_path, attempts, checked_at, last_error, tomatometer, popcornmeter, critics_sentiment, audience_sentiment, certified_fresh, verified_hot')
+        .in('tmdb_id', tmdbIds)
       if (error) throw error
       return new Map((data ?? []).map((r) => [Number(r.tmdb_id), {
         status: r.status as RtKnown['status'], checkedAt: new Date(r.checked_at), rtPath: r.rt_path ?? null,
-        manualPath: r.manual_path ?? null, attempts: Number(r.attempts ?? 0),
+        manualPath: r.manual_path ?? null, attempts: Number(r.attempts ?? 0), lastError: r.last_error ?? null,
+        scores: r.tomatometer === null && r.popcornmeter === null ? null : {
+          tomatometer: r.tomatometer, popcornmeter: r.popcornmeter,
+          criticsSentiment: r.critics_sentiment, audienceSentiment: r.audience_sentiment,
+          certifiedFresh: r.certified_fresh === true, verifiedHot: r.verified_hot === true,
+        },
       }]))
     },
     async save(r) {

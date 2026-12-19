@@ -4,6 +4,7 @@
 // records Rotten Tomatoes ids against TMDB ids. A film nothing matched is kept
 // as a "not_found" row, with manual_path for fixing it by hand.
 import type { FilmRef } from './ratings.js'
+import { tmdbFetch, UpstreamError } from './upstream.js'
 
 export type RtSentiment = 'POSITIVE' | 'NEGATIVE'
 export type RtStatus = 'found' | 'not_found' | 'blocked'
@@ -20,8 +21,30 @@ export type RtScores = {
   verifiedHot: boolean
 }
 
-/** A film to look up. Title and year find the page; they come from the saved Rewind lists. */
-export type RtFilm = FilmRef & { title: string }
+/**
+ * A film to look up. Title and year find the page. Rewind's saved lists carry both; films from
+ * the score table carry only a year, and the sync fetches the title from TMDB (`FilmInfoLookup`).
+ */
+export type RtFilm = FilmRef
+
+/** Title and release year from TMDB, or null when TMDB doesn't know the film. */
+export type FilmInfo = { title: string; year: number | null }
+export type FilmInfoLookup = (tmdbId: number) => Promise<FilmInfo | null>
+
+/** Reads a film's title and year from TMDB. A 404 is "unknown film"; any other failure throws. */
+export function tmdbFilmInfo(token: string): FilmInfoLookup {
+  return async (tmdbId) => {
+    try {
+      const d = await tmdbFetch<{ title?: string; release_date?: string }>(token, `/movie/${Math.trunc(tmdbId)}`, {})
+      if (!d.title) return null
+      const year = Number(d.release_date?.slice(0, 4))
+      return { title: d.title, year: Number.isInteger(year) && year > 0 ? year : null }
+    } catch (err) {
+      if (err instanceof UpstreamError && err.status === 404) return null
+      throw err
+    }
+  }
+}
 
 /** What we already know about a film, for deciding whether it's due. */
 export type RtKnown = {
@@ -30,6 +53,10 @@ export type RtKnown = {
   rtPath: string | null
   manualPath: string | null
   attempts: number
+  /** Why the last look came up empty, if it did for a reason other than "no such page". */
+  lastError?: string | null
+  /** The scores on record, for answering a lookup without opening the page again. */
+  scores?: RtScores | null
 }
 
 /** What gets stored after a lookup. */
@@ -47,6 +74,12 @@ export type RtRecord = {
 export type RtStore = {
   /** Films to look up, most urgent first (newest Rewind years). */
   films(): Promise<RtFilm[]>
+  /**
+   * More films, after Rewind's: every film in the score table that has a year, newest first,
+   * `limit` at a time from `offset` (titles come from TMDB). Optional: a store without it
+   * looks up Rewind's films only.
+   */
+  scored?(offset: number, limit: number): Promise<RtFilm[]>
   known(tmdbIds: number[]): Promise<Map<number, RtKnown>>
   /** Saves an outcome. Never touches manual_path, which only a person sets. */
   save(record: RtRecord): Promise<void>
@@ -62,6 +95,8 @@ export const REFRESH_RECENT_DAYS = 7
 export const REFRESH_OLD_DAYS = 60
 /** Look again for a page we couldn't find (a page appears when the film is reviewed). */
 export const RETRY_NOT_FOUND_DAYS = 30
+/** A miss that came with an error (Wikidata down, a page that wouldn't load) is likely a blip: look again soon. */
+export const RETRY_ERROR_HOURS = 24
 export const RETRY_BLOCKED_HOURS = 24
 
 const percent = (v: unknown): number | null => {
@@ -203,7 +238,7 @@ export async function lookUpRt(film: RtFilm, known: RtKnown | undefined, deps: R
     if (r) return r
   }
 
-  for (const path of slugCandidates(film.title, year)) {
+  for (const path of slugCandidates(film.title ?? '', year)) {
     const r = await tryPath(path, 'direct', true)
     if (r) return r
   }
@@ -229,7 +264,7 @@ export function isDue(film: RtFilm, known: RtKnown | undefined, now: Date): bool
   if (known.manualPath && known.status !== 'found') return true
   const age = now.getTime() - known.checkedAt.getTime()
   if (known.status === 'blocked') return age >= RETRY_BLOCKED_HOURS * HOUR_MS
-  if (known.status === 'not_found') return age >= RETRY_NOT_FOUND_DAYS * DAY_MS
+  if (known.status === 'not_found') return age >= (known.lastError ? RETRY_ERROR_HOURS * HOUR_MS : RETRY_NOT_FOUND_DAYS * DAY_MS)
   const recent = (film.year ?? 0) >= now.getUTCFullYear() - 1
   return age >= (recent ? REFRESH_RECENT_DAYS : REFRESH_OLD_DAYS) * DAY_MS
 }
@@ -244,7 +279,13 @@ export type RtSyncOptions = RtDeps & {
   /** Pause between a worker's lookups, in ms. */
   delayMs?: number
   sleep?: (ms: number) => Promise<void>
+  /** Fills in the title (and a missing year) of films that come without one. */
+  filmInfo?: FilmInfoLookup
 }
+
+/** How many score-table films one read takes, and how many reads a night may make. */
+export const SCORED_PAGE = 500
+export const MAX_SCORED_PAGES = 20
 
 export type RtSummary = { checked: number; found: number; notFound: number; blocked: number; due: number; stoppedBy: 'done' | 'limit' | 'deadline' | 'blocked' }
 
@@ -252,17 +293,28 @@ export type RtSummary = { checked: number; found: number; notFound: number; bloc
 export async function syncRottenTomatoes(store: RtStore, opts: RtSyncOptions): Promise<RtSummary> {
   const now = opts.now ?? new Date()
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
-  const pool = await store.films()
   const known = new Map<number, RtKnown>()
-  for (let i = 0; i < pool.length; i += 200) {
-    for (const [id, k] of await store.known(pool.slice(i, i + 200).map((f) => f.tmdbId))) known.set(id, k)
-  }
   const seen = new Set<number>()
-  const due = pool.filter((f) => {
-    if (seen.has(f.tmdbId)) return false
-    seen.add(f.tmdbId)
-    return isDue(f, known.get(f.tmdbId), now)
-  })
+  const due: RtFilm[] = []
+  /** Adds the due films among `films` to tonight's list. */
+  const take = async (films: RtFilm[]) => {
+    const fresh = films.filter((f) => !seen.has(f.tmdbId) && Boolean(seen.add(f.tmdbId)))
+    for (let i = 0; i < fresh.length; i += 200) {
+      for (const [id, k] of await store.known(fresh.slice(i, i + 200).map((f) => f.tmdbId))) known.set(id, k)
+    }
+    for (const f of fresh) if (isDue(f, known.get(f.tmdbId), now)) due.push(f)
+  }
+
+  // Rewind's films first, then the rest of the score table, newest year first, until the night is full.
+  await take(await store.films())
+  if (store.scored) {
+    for (let page = 0; page < MAX_SCORED_PAGES && due.length < opts.limit; page++) {
+      if (opts.deadline !== undefined && Date.now() > opts.deadline) break
+      const films = await store.scored(page * SCORED_PAGE, SCORED_PAGE)
+      await take(films)
+      if (films.length < SCORED_PAGE) break
+    }
+  }
   const summary: RtSummary = { checked: 0, found: 0, notFound: 0, blocked: 0, due: due.length, stoppedBy: 'done' }
   let next = 0
   let halted = false
@@ -271,12 +323,17 @@ export async function syncRottenTomatoes(store: RtStore, opts: RtSyncOptions): P
     while (!halted) {
       if (summary.checked >= opts.limit) { summary.stoppedBy = 'limit'; return }
       if (opts.deadline !== undefined && Date.now() > opts.deadline) { summary.stoppedBy = 'deadline'; return }
-      const film = due[next++]
-      if (!film) return
+      const queued = due[next++]
+      if (!queued) return
+      let film: RtFilm = queued
       summary.checked++
       const prior = known.get(film.tmdbId)
       let outcome: RtOutcome
       try {
+        if (!film.title && opts.filmInfo) {
+          const info = await opts.filmInfo(film.tmdbId)
+          if (info) film = { ...queued, title: info.title, year: queued.year ?? info.year }
+        }
         outcome = await lookUpRt(film, prior, opts)
       } catch (err) {
         console.error('rotten tomatoes: lookup failed', film.tmdbId, err)
@@ -313,4 +370,64 @@ export async function syncRottenTomatoes(store: RtStore, opts: RtSyncOptions): P
   }
   await Promise.all(Array.from({ length: Math.max(1, opts.concurrency ?? 3) }, worker))
   return summary
+}
+
+export type RtOnDemandOptions = RtDeps & {
+  filmInfo: FilmInfoLookup
+  /** Most films this request may look up on the site; the rest wait for the nightly run. */
+  maxNew?: number
+  /** Stop starting new lookups after this time (ms since epoch). */
+  deadline?: number
+  concurrency?: number
+  now?: Date
+}
+
+/** Films one request looks up on the site, at most. Kept small: it's someone else's site, and the person is waiting. */
+export const ON_DEMAND_MAX = 8
+/** How long one request may keep starting lookups. */
+export const ON_DEMAND_MS = 4_000
+
+/**
+ * Rotten Tomatoes scores for a few films, for /api/rt: the table first, then the site for films
+ * the table has never seen (and misses due for a retry), up to `maxNew`. Each answered film maps
+ * to its scores, or null when it has no page or the page has no score. A film left out had no
+ * answer this time (over the cap, past the deadline, a refusal or an error): ask again later.
+ * A refusal isn't saved: the nightly run decides when to go back.
+ */
+export async function rtOnDemand(store: RtStore, ids: number[], opts: RtOnDemandOptions): Promise<Map<number, RtScores | null>> {
+  const now = opts.now ?? new Date()
+  const known = await store.known(ids)
+  const answers = new Map<number, RtScores | null>()
+  const toLook: number[] = []
+  for (const id of ids) {
+    const k = known.get(id)
+    if (k?.status === 'found') answers.set(id, k.scores ?? null)
+    else if (!k || (k.status === 'not_found' && isDue({ tmdbId: id }, k, now))) toLook.push(id)
+    else if (k.status === 'not_found') answers.set(id, null)
+    // 'blocked' and not due: no answer yet.
+  }
+
+  const queue = toLook.slice(0, opts.maxNew ?? ON_DEMAND_MAX)
+  let halted = false
+  const worker = async () => {
+    for (let id = queue.shift(); id !== undefined && !halted; id = queue.shift()) {
+      if (opts.deadline !== undefined && Date.now() > opts.deadline) return
+      const prior = known.get(id)
+      try {
+        const info = await opts.filmInfo(id)
+        const outcome = await lookUpRt({ tmdbId: id, title: info?.title, year: info?.year ?? null }, prior, opts)
+        if (outcome.status === 'blocked') {
+          halted = true
+          console.error('rotten tomatoes: refused during an on-demand lookup', outcome.lastError)
+          return
+        }
+        await store.save({ tmdbId: id, ...outcome, attempts: outcome.status === 'found' ? 0 : (prior?.attempts ?? 0) + 1, checkedAt: now })
+        answers.set(id, outcome.scores)
+      } catch (err) {
+        console.error('rotten tomatoes: on-demand lookup failed', id, err instanceof Error ? err.message : err)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, opts.concurrency ?? 4) }, worker))
+  return answers
 }
