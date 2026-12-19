@@ -117,16 +117,9 @@ describe('WatchlistScreen sort & filter', () => {
     expect(screen.queryByRole('group', { name: 'Filter' })).not.toBeInTheDocument()
   })
 
-  it('explains the score emoji once, above the list, and only when there are rows', () => {
+  it('lists without a key to the score emoji: 🍅 and 🍿 explain themselves', () => {
     renderScreen()
-    expect(screen.getAllByTestId('score-legend')).toHaveLength(1)
-    expect(screen.getByTestId('score-legend')).toHaveAttribute('aria-hidden', 'true')
-    expect(screen.getByTestId('score-legend')).toHaveTextContent('🍅 Critics · 🍿 Audience')
-  })
-
-  it('shows no legend on the empty list', () => {
-    renderScreen([])
-    expect(screen.queryByTestId('score-legend')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Critics\s*·\s*🍿 Audience/)).not.toBeInTheDocument()
   })
 })
 

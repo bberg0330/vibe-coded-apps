@@ -13,7 +13,6 @@ import { useScrollRestoration } from '../hooks/useScrollRestoration'
 import { WATCHLIST_ROUTE_KEY } from '../router'
 import type { Profile } from '../data/profiles'
 import type { ServiceKey, WatchEntry, WatchlistEntry } from '../types'
-import { ScoreLegend } from '../components/ScoreLegend'
 import { PruneCard } from '../components/PruneCard'
 import { ReviewSheet } from '../components/ReviewSheet'
 import { staleOnWatchlist, watchedOnWatchlist } from '../data/watchlistPrune'
@@ -133,7 +132,6 @@ export function WatchlistScreen({
       )}
 
       {shown.length === 0 && <p className="empty">No films match these filters.</p>}
-      {shown.length > 0 && <ScoreLegend />}
       {shown.map((entry) => (
         <WatchlistRow
           key={entry.movie.tmdbId}

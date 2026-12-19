@@ -8,7 +8,6 @@ import { useScrollRestoration } from '../hooks/useScrollRestoration'
 import { HISTORY_ROUTE_KEY } from '../router'
 import type { Rating, WatchEntry, WatchingEntry } from '../types'
 import type { Profile } from '../data/profiles'
-import { ScoreLegend } from '../components/ScoreLegend'
 
 function download(): void {
   const blob = new Blob([exportJson()], { type: 'application/json' })
@@ -178,7 +177,6 @@ export function HistoryScreen({
           <span className="rate-past-link-count">{ratePastCount}<span aria-hidden="true"> →</span></span>
         </button>
       )}
-      {groups.length > 0 && <ScoreLegend />}
 
       {groups.map(({ entry, count }) => {
         const menuKey = `${entry.movie.tmdbId}:${entry.watchedAt}`

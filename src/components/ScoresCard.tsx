@@ -1,10 +1,10 @@
-import { ScoreRows } from './ScoreRows'
+import { ScoreBreakdown } from './ScoreBreakdown'
 import { useRtScores } from '../hooks/useFilmScores'
 
 /**
- * The Cast screen's Scores section: every score, under the film's header card.
+ * The Cast screen's Scores section: its label and every score, under the film's header card.
  * Hidden when the film has no Rotten Tomatoes score, like the sheet.
- * Figma: Proposal: Rotten Tomatoes scores, section D ScoresCard (510:9402).
+ * Figma: 03 Screens · 26 · Scores, Cast screen (517:9888).
  */
 export function ScoresCard({ tmdbId }: { tmdbId: number }) {
   const rt = useRtScores(tmdbId)
@@ -13,7 +13,7 @@ export function ScoresCard({ tmdbId }: { tmdbId: number }) {
     <section aria-labelledby="scores-heading">
       <h2 id="scores-heading">Scores</h2>
       <div className="scores-card">
-        <ScoreRows tmdbId={tmdbId} rt={rt} />
+        <ScoreBreakdown tmdbId={tmdbId} rt={rt} />
       </div>
     </section>
   )

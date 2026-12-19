@@ -743,9 +743,6 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 }
 @keyframes skeleton-pulse { from { opacity: 1; } to { opacity: .5; } }
 
-/* "🍅 Critics · 🍿 Audience" — one per scored list, tucked under its heading. */
-.score-legend { margin: -4px 0 8px; color: var(--muted); font-size: 12px; white-space: pre; }
-
 /*
  * Rewind (Figma: 03 Screens → 08, "Rewind — year grid" / "Rewind — 2019 top
  * 50" / "Rewind — 1987 unlocks soon"; components YearTile and RewindRow).
@@ -1050,7 +1047,17 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .scores-sheet .topbar .link { padding: 0; }
 .scores-sheet .topbar h2 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scores-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 16.8px; }
-.scores-card { background: var(--surface); border-radius: 10px; padding: 16px; }
+.scores-card { background: var(--surface); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+/*
+ * The one label a film earns (ScoreBreakdown), a badge-coloured pill that hugs
+ * its text, and the sentence under it (Figma: Proposal: Score chips, 514:3).
+ * Plain text, not a control.
+ */
+.score-label {
+  align-self: flex-start; margin: 0; padding: 6px 12px; border-radius: 999px;
+  background: var(--badge-bg); color: var(--text); font-size: 13px; line-height: 18.2px;
+}
+.score-sentence { margin: 0; color: var(--muted); font-size: 14px; line-height: 19.6px; }
 .score-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .score-row {
   display: flex; gap: 12px; align-items: center; min-height: 56px; padding: 8px 0;

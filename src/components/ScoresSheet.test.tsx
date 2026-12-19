@@ -29,7 +29,6 @@ describe('ScoresSheet', () => {
     expect(rows()).toEqual([
       ['Tomatometer', 'Rotten Tomatoes · % of critics', '93%'],
       ['Popcornmeter', 'Rotten Tomatoes · % of audience', '79%'],
-      ['Letterboxd', 'Not available yet', '—No score'],
       ['IMDb', 'Everyone · out of 10', '7.4'],
       ['Metacritic', 'Critics · out of 100', '67'],
     ])
@@ -39,7 +38,7 @@ describe('ScoresSheet', () => {
   it('shows — for a missing score and keeps logos decorative', () => {
     resetScoresForTests({ '1': { rt: rt(93, null), critic: null, audience: null } })
     render(<ScoresSheet film={heat} onClose={() => {}} />)
-    expect(rows().map((r) => r[2])).toEqual(['93%', '—No score', '—No score', '—No score', '—No score'])
+    expect(rows().map((r) => r[2])).toEqual(['93%', '—No score', '—No score', '—No score'])
     for (const img of screen.getByRole('dialog').querySelectorAll('img')) expect(img).toHaveAttribute('alt', '')
   })
 
@@ -59,6 +58,42 @@ describe('ScoresSheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     fireEvent.click(screen.getByRole('button', { name: 'Close scores' }))
     expect(onClose).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Score label', () => {
+  it('names the one label the film earns above the rows, with a sentence naming every score', () => {
+    resetScoresForTests({ '1': { rt: rt(96, 62), critic: 88, audience: 68 } })
+    render(<ScoresSheet film={heat} onClose={() => {}} />)
+    const label = screen.getByText('Critics’ darling')
+    expect(label.tagName).toBe('P') // a label, not a control
+    expect(screen.getByText('Critics rate it higher than audiences: 96% and 88 from critics, 62% and 6.8 from audiences.')).toBeInTheDocument()
+    expect(label.compareDocumentPosition(screen.getByRole('list')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('waits for IMDb and Metacritic before labelling, so the label never flips', async () => {
+    // Rotten Tomatoes alone would say Critics' darling; with IMDb and Metacritic it's Divisive.
+    resetScoresForTests({ '1': { rt: rt(96, 62) } })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ 1: { critic: 50, audience: 85 } }) }))
+    render(<ScoresSheet film={heat} onClose={() => {}} />)
+    expect(screen.queryByText('Critics’ darling')).not.toBeInTheDocument()
+    expect(await screen.findByText('Divisive')).toBeInTheDocument()
+    expect(screen.queryByText('Critics’ darling')).not.toBeInTheDocument()
+  })
+
+  it('shows no label and no sentence when the scores agree', () => {
+    resetScoresForTests({ '1': { rt: rt(84, 81), critic: 75, audience: 76 } })
+    const { container } = render(<ScoresSheet film={heat} onClose={() => {}} />)
+    expect(container.ownerDocument.querySelector('.score-label')).toBeNull()
+    expect(container.ownerDocument.querySelector('.score-sentence')).toBeNull()
+  })
+
+  it('appears on the Cast screen’s Scores card too', () => {
+    resetScoresForTests({ '1': { rt: rt(41, 92), critic: 38, audience: 79 } })
+    render(<ScoresCard tmdbId={1} />)
+    const section = screen.getByRole('region', { name: 'Scores' })
+    expect(within(section).getByText('Crowd pleaser')).toBeInTheDocument()
+    expect(within(section).getByText(/^Audiences rate it higher than critics: 92% and 7.9/)).toBeInTheDocument()
   })
 })
 
@@ -88,7 +123,7 @@ describe('Rotten Tomatoes marks', () => {
     resetScoresForTests({ '1': { rt: rt(93, 79), critic: 67, audience: 74 } })
     render(<ScoresSheet film={heat} onClose={() => {}} />)
     const height = (name: string) => screen.getByRole('dialog').querySelector(`img[data-logo="${name}"]`)?.getAttribute('height')
-    expect([height('letterboxd'), height('imdb'), height('metacritic')]).toEqual(['15', '18', '26'])
+    expect([height('imdb'), height('metacritic')]).toEqual(['18', '26'])
   })
 })
 
@@ -97,7 +132,7 @@ describe('ScoresCard', () => {
     resetScoresForTests({ '1': { rt: rt(93, 79), critic: 67, audience: 74 } })
     render(<ScoresCard tmdbId={1} />)
     const section = screen.getByRole('region', { name: 'Scores' })
-    expect(within(section).getAllByRole('listitem')).toHaveLength(5)
+    expect(within(section).getAllByRole('listitem')).toHaveLength(4)
   })
 
   it('is hidden when the film has no Rotten Tomatoes score', () => {
