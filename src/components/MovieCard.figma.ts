@@ -32,6 +32,10 @@ const watchingLabel = figma.selectedInstance.getEnum('State', {
 // the prop on the same line as `pending`, breaking the one-prop-per-line snippet.
 const watchingLabelProp = watchingLabel ? `\n  watchingLabel="${watchingLabel}"` : ''
 
+// hideScores is code-only: the Cast screen's header passes it because its Scores
+// card carries the scores, and Figma's header instance simply shows none. No
+// Figma property maps to it, so the snippet leaves it out.
+
 // On Plex: the link comes from the screen's Plex lookup (usePlexIds). Plex stale
 // lives inside that PlexFilm, so it needs no prop of its own.
 const plexProp = figma.selectedInstance.getBoolean('On Plex', {

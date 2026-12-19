@@ -5,6 +5,8 @@ import { CastScreen } from './CastScreen'
 import { clearHttpCache } from '../api/http'
 import type { Movie } from '../types'
 import { PROFILES } from '../data/profiles'
+import { resetScoresForTests } from '../data/scores'
+import { rt } from '../data/rtScores.testutil'
 
 const movie: Movie = {
   tmdbId: 1585, title: 'Rushmore', year: 1998, posterPath: null,
@@ -30,6 +32,7 @@ const castB = Array.from({ length: 20 }, (_, i) => ({
 
 beforeEach(() => {
   clearHttpCache()
+  resetScoresForTests()
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
     ok: true, status: 200, json: async () => ({ cast }),
   }))
@@ -92,6 +95,25 @@ describe('CastScreen', () => {
     // be a button — only the watch-toggle button should exist for it.
     expect(screen.queryByRole('button', { name: /^rushmore/i })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /mark rushmore as watched/i })).toBeInTheDocument()
+  })
+
+  it('shows every score in a Scores card under the header, and none on the header itself', async () => {
+    resetScoresForTests({ '1585': { rt: rt(90, 84), critic: 86, audience: 77 } })
+    render(<CastScreen movie={movie} onOpenActor={vi.fn()} onToggleWatched={vi.fn()} watchedCount={0} />)
+    const scores = screen.getByRole('region', { name: 'Scores' })
+    expect(scores).toHaveTextContent('Tomatometer')
+    expect(scores).toHaveTextContent('7.7')
+    expect(screen.queryByTitle('Tomatometer')).not.toBeInTheDocument()
+    // Directly under the header card, before the synopsis.
+    expect(scores.compareDocumentPosition(screen.getByText('Synopsis')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(await screen.findByText('Actor 1')).toBeInTheDocument()
+  })
+
+  it('has no Scores card for a film with no Rotten Tomatoes score', async () => {
+    resetScoresForTests({ '1585': { rt: null, critic: 86, audience: 77 } })
+    render(<CastScreen movie={movie} onOpenActor={vi.fn()} onToggleWatched={vi.fn()} watchedCount={0} />)
+    expect(await screen.findByText('Actor 1')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Scores' })).not.toBeInTheDocument()
   })
 
   it('lets the movie itself be marked watched', async () => {

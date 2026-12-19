@@ -3,6 +3,7 @@ import { getMovieCredits, getMovieDetails, getWatchProviders } from '../api/tmdb
 import { getRottenTomatoesScores } from '../api/omdb'
 import { MovieCard } from '../components/MovieCard'
 import { PersonCard } from '../components/PersonCard'
+import { ScoresCard } from '../components/ScoresCard'
 import { ErrorRetry } from '../components/ErrorRetry'
 import { SectionHeading } from '../components/SectionHeading'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
@@ -127,7 +128,11 @@ export function CastScreen({
         onWatchlist={onWatchlist}
         watchlistPending={watchlistPending}
         plex={plex.get(movie.tmdbId)}
+        hideScores
       />
+
+      {/* Every score, directly under the header (which shows none); hidden with no Rotten Tomatoes score. */}
+      <ScoresCard tmdbId={movie.tmdbId} />
 
       {yourRating?.watch && (() => {
         const { watch, me, profiles } = yourRating
