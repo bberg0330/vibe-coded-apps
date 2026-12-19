@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
-  isDue, lookUpRt, normalizeRtPath, parseRtPage, slugCandidates, syncRottenTomatoes, titleSlug, wikidataPath,
+  isDue, lookUpRt, normalizeRtPath, parseRtPage, slugCandidates, syncRottenTomatoes, titleSlug, tmdbFilmInfo, wikidataPath, SCORED_PAGE,
   type RtFilm, type RtKnown, type RtRecord, type RtStore,
 } from './rottenTomatoes'
 
@@ -164,6 +164,11 @@ describe('isDue', () => {
     expect(isDue(film(), known('blocked', 0.5), NOW)).toBe(false)
     expect(isDue(film(), known('blocked', 1.1), NOW)).toBe(true)
   })
+  it('retries a miss that came with an error after a day, not a month', () => {
+    const blip = (ageDays: number): RtKnown => ({ ...known('not_found', ageDays), lastError: 'Wikidata HTTP 502' })
+    expect(isDue(film(), blip(0.5), NOW)).toBe(false)
+    expect(isDue(film(), blip(1.1), NOW)).toBe(true)
+  })
   it('tries a freshly supplied manual path at once, unless the film is already found', () => {
     expect(isDue(film(), known('not_found', 1, 'm/x'), NOW)).toBe(true)
     expect(isDue(film(), known('found', 1, 'm/x'), NOW)).toBe(false)
@@ -171,10 +176,11 @@ describe('isDue', () => {
 })
 
 /** In-memory RtStore. */
-function memoryStore(films: RtFilm[], rows: Record<number, RtKnown> = {}) {
+function memoryStore(films: RtFilm[], rows: Record<number, RtKnown> = {}, scored?: RtFilm[]) {
   const saved: RtRecord[] = []
   const store: RtStore = {
     films: async () => films,
+    ...(scored && { scored: vi.fn(async (offset: number, limit: number) => scored.slice(offset, offset + limit)) }),
     known: async (ids) => new Map(ids.filter((id) => rows[id]).map((id) => [id, rows[id]])),
     save: async (r) => { saved.push(r) },
   }
@@ -233,5 +239,52 @@ describe('syncRottenTomatoes', () => {
     expect(summary.checked).toBe(2)
     expect(saved.map((r) => r.tmdbId)).toEqual([2])
     spy.mockRestore()
+  })
+  it('moves on to the score table after Rewind, skipping films already listed, and fetches their titles', async () => {
+    const { store, saved } = memoryStore([film({ tmdbId: 1 })], {}, [{ tmdbId: 1, year: 1972 }, { tmdbId: 2, year: 2019 }])
+    const filmInfo = vi.fn(async () => ({ title: 'Cats', year: 2019 }))
+    const summary = await syncRottenTomatoes(store, { ...opts, filmInfo, fetch: fakeSite({ 'm/the_godfather': godfather, 'm/cats_2019': page({ critics: ['19%', 'NEGATIVE', false], created: '2019-12-20' }) }) })
+    expect(summary).toMatchObject({ checked: 2, found: 2, due: 2 })
+    expect(filmInfo).toHaveBeenCalledTimes(1)
+    expect(filmInfo).toHaveBeenCalledWith(2)
+    expect(saved.map((r) => [r.tmdbId, r.rtPath])).toEqual([[1, 'm/the_godfather'], [2, 'm/cats_2019']])
+  })
+  it('reads the score table only until the night is full', async () => {
+    const scored = Array.from({ length: SCORED_PAGE * 3 }, (_, i) => ({ tmdbId: 1000 + i, year: 2020 }))
+    const { store } = memoryStore([], {}, scored)
+    await syncRottenTomatoes(store, { ...opts, limit: 10, filmInfo: async () => null, fetch: fakeSite({}) })
+    expect(store.scored).toHaveBeenCalledTimes(1)
+  })
+  it('falls back to Wikidata when TMDB has no title for a film', async () => {
+    const { store, saved } = memoryStore([], {}, [{ tmdbId: 238, year: 1972 }])
+    await syncRottenTomatoes(store, { ...opts, filmInfo: async () => null, fetch: fakeSite({ 'm/godfather': godfather }, 'm/godfather') })
+    expect(saved[0]).toMatchObject({ status: 'found', foundBy: 'wikidata' })
+  })
+  it('skips a film for tonight when the title lookup fails', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { store, saved } = memoryStore([], {}, [{ tmdbId: 5, year: 2020 }])
+    await syncRottenTomatoes(store, { ...opts, filmInfo: async () => { throw new Error('TMDB down') }, fetch: fakeSite({}) })
+    expect(saved).toEqual([])
+    spy.mockRestore()
+  })
+})
+
+describe('tmdbFilmInfo', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const stub = (status: number, body: unknown = {}) =>
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: status < 400, status, json: async () => body })))
+  it('reads the title and release year', async () => {
+    stub(200, { title: 'Cats', release_date: '2019-12-20' })
+    expect(await tmdbFilmInfo('t')(536869)).toEqual({ title: 'Cats', year: 2019 })
+  })
+  it('gives null for a film TMDB does not know, and a null year when it has no date', async () => {
+    stub(404)
+    expect(await tmdbFilmInfo('t')(1)).toBeNull()
+    stub(200, { title: 'Untitled', release_date: '' })
+    expect(await tmdbFilmInfo('t')(1)).toEqual({ title: 'Untitled', year: null })
+  })
+  it('throws on any other failure, so the film is tried again another night', async () => {
+    stub(500)
+    await expect(tmdbFilmInfo('t')(1)).rejects.toThrow()
   })
 })

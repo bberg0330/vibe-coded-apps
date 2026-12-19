@@ -174,7 +174,9 @@ Rotten Tomatoes has no API, so the nightly run reads each film's public page
 Rotten Tomatoes' own POSITIVE/NEGATIVE call for each, and the Certified Fresh
 and Verified Hot flags in `movie_night_rt`. It runs after Rewind, before alerts
 (the last 60 seconds before them), over the films in the saved Rewind lists,
-newest year first, at most `RT_SYNC_LIMIT` films a run (default 600, three at a
+newest year first, then, while the night has room, every other film in
+`movie_night_scores` that has a year, newest first (read 500 at a time, at most
+20 reads a night; their titles come from TMDB), at most `RT_SYNC_LIMIT` films a run (default 600, three at a
 time with a short pause). Found pages are re-read weekly for this year's and
 last year's films and every two months for older ones.
 
@@ -182,7 +184,8 @@ last year's films and every two months for older ones.
   a page only if its release year is within one of TMDB's. If neither works,
   Wikidata (Rotten Tomatoes id P1258, looked up by TMDB id P4947).
 - **A film no page matched** keeps a row with `status = 'not_found'`, retried
-  after 30 days. To fix one by hand, set `manual_path` on its row (a path like
+  after 30 days, or after a day when the look hit an error (`last_error` set,
+  say Wikidata was down). To fix one by hand, set `manual_path` on its row (a path like
   `m/the_godfather` or the full URL); the next run reads that page first and
   skips the year check. Find the misses with:
   `select tmdb_id, last_error, attempts, checked_at from movie_night_rt where status = 'not_found' order by checked_at;`

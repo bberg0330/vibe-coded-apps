@@ -10,7 +10,7 @@ let results: Array<{ data?: unknown; error?: unknown }>
 /** Chainable, awaitable stand-in for a PostgREST builder; resolves to the next queued result. */
 function builder(table: string) {
   const b: Record<string, unknown> = {}
-  for (const method of ['select', 'upsert', 'insert', 'delete', 'update', 'in', 'eq', 'not', 'or', 'gte', 'order', 'limit']) {
+  for (const method of ['select', 'upsert', 'insert', 'delete', 'update', 'in', 'eq', 'not', 'or', 'gte', 'order', 'limit', 'range']) {
     b[method] = (...args: unknown[]) => { calls.push({ table, method, args }); return b }
   }
   b.maybeSingle = () => b
@@ -27,7 +27,7 @@ vi.mock('@supabase/supabase-js', () => ({
 }))
 
 const {
-  dueFilter, METASCORE_SINCE, supabaseScoreCache, supabaseScoreReader, supabaseBackfillStore, supabaseRewindStore, supabaseRewindReader, supabaseAlertStore,
+  dueFilter, METASCORE_SINCE, supabaseScoreCache, supabaseScoreReader, supabaseBackfillStore, supabaseRewindStore, supabaseRewindReader, supabaseAlertStore, supabaseRtStore,
   RETRY_EMPTY_AFTER_DAYS, REFRESH_RECENT_AFTER_DAYS,
 } = await import('./scoreCache')
 
@@ -244,5 +244,30 @@ describe('alert store', () => {
   it('household: falls back to empty lists when no store row exists', async () => {
     results = [{ data: null }]
     expect(await supabaseAlertStore()!.household()).toEqual({ watchlist: [], enabledServices: [], history: [] })
+  })
+})
+
+describe('Rotten Tomatoes store', () => {
+  it('scored: reads films with a year from the score table, newest first, one page at a time', async () => {
+    results = [{ data: [{ tmdb_id: 7, year: 2026 }, { tmdb_id: '8', year: 1999 }] }]
+    expect(await supabaseRtStore()!.scored!(500, 500)).toEqual([{ tmdbId: 7, year: 2026 }, { tmdbId: 8, year: 1999 }])
+    expect(calls[0].table).toBe('movie_night_scores')
+    expect(callsTo('not')[0].args).toEqual(['year', 'is', null])
+    expect(callsTo('order').map((c) => c.args)).toEqual([['year', { ascending: false }], ['tmdb_id']])
+    expect(callsTo('range')[0].args).toEqual([500, 999])
+  })
+
+  it('known: carries the last error and the scores on record', async () => {
+    results = [{ data: [
+      { tmdb_id: 1, status: 'found', rt_path: 'm/a', manual_path: null, attempts: 0, checked_at: NOW.toISOString(), last_error: null,
+        tomatometer: 90, popcornmeter: null, critics_sentiment: 'POSITIVE', audience_sentiment: null, certified_fresh: true, verified_hot: false },
+      { tmdb_id: 2, status: 'not_found', rt_path: null, manual_path: null, attempts: 1, checked_at: NOW.toISOString(), last_error: 'Wikidata HTTP 502',
+        tomatometer: null, popcornmeter: null, critics_sentiment: null, audience_sentiment: null, certified_fresh: false, verified_hot: false },
+    ] }]
+    const known = await supabaseRtStore()!.known([1, 2])
+    expect(known.get(1)).toMatchObject({ status: 'found', lastError: null, scores: {
+      tomatometer: 90, popcornmeter: null, criticsSentiment: 'POSITIVE', audienceSentiment: null, certifiedFresh: true, verifiedHot: false,
+    } })
+    expect(known.get(2)).toMatchObject({ status: 'not_found', lastError: 'Wikidata HTTP 502', scores: null })
   })
 })

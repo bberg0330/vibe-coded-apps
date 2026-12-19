@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({
   syncPlex: vi.fn(async (..._args: unknown[]) => ({ result: 'synced' })),
   rt: vi.fn(() => ({}) as unknown),
   syncRt: vi.fn(async (..._args: unknown[]) => ({ checked: 5 })),
+  filmInfo: vi.fn((token: string) => `info:${token}`),
 }))
 
 vi.mock('@vercel/schedules', () => ({ handleSchedule: (fn: unknown) => fn }))
@@ -22,7 +23,7 @@ vi.mock('./ratings.js', () => ({ syncRatings: m.syncRatings, DEFAULT_SYNC_BUDGET
 vi.mock('./rewind.js', () => ({ refreshRewind: m.refreshRewind }))
 vi.mock('./alerts.js', () => ({ checkWatchlist: m.checkWatchlist }))
 vi.mock('./plex.js', () => ({ syncPlex: m.syncPlex }))
-vi.mock('./rottenTomatoes.js', () => ({ syncRottenTomatoes: m.syncRt }))
+vi.mock('./rottenTomatoes.js', () => ({ syncRottenTomatoes: m.syncRt, tmdbFilmInfo: m.filmInfo }))
 vi.mock('./scoreCache.js', () => ({
   supabaseScoreCache: m.cache, supabaseBackfillStore: m.backfill, supabaseRewindStore: m.rewind, supabaseAlertStore: m.alerts, supabasePlexStore: m.plex, supabaseRtStore: m.rt,
 }))
@@ -62,6 +63,12 @@ describe('ratings-sync schedule', () => {
     m.syncPlex.mockRejectedValueOnce(new Error('plex down'))
     await expect(POST({ executionId: 'e1' })).resolves.toBeUndefined()
     expect(err).toHaveBeenCalledWith('plex: nightly sync failed', 'e1', expect.any(Error))
+  })
+
+  it('gives the Rotten Tomatoes step a TMDB title lookup for films that come without a title', async () => {
+    await POST({ executionId: 'e1' })
+    expect(m.filmInfo).toHaveBeenCalledWith('tmdb')
+    expect(m.syncRt.mock.calls[0][1]).toMatchObject({ filmInfo: 'info:tmdb' })
   })
 
   it('uses RT_SYNC_LIMIT when set', async () => {
