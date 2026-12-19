@@ -48,7 +48,7 @@ function ratedWatches(): WatchEntry[] {
  * and the films' scores (see recommendationRanking.ts), and keeps the top `MAX_RESULTS`.
  */
 /** Bump when the server's floor or scoring changes: it is part of the CDN's cache key. */
-export const LIST_RULE = 'overall-4'
+export const LIST_RULE = 'overall-4-calibrated'
 
 export async function getRecommendationsFor(profileId: string): Promise<Recommendations | null> {
   const source = pickSourceMovie(profileId)

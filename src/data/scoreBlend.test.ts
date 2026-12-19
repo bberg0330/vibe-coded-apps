@@ -1,18 +1,43 @@
 import { describe, it, expect } from 'vitest'
-import { blend, movieScores, scoreDataScores, verdict, type FourScores } from './scoreBlend'
+import { blend, calibrated, movieScores, popcornmeterOnImdbScale, scoreDataScores, tomatometerOnMetacriticScale, verdict, type FourScores } from './scoreBlend'
 import { rt } from './rtScores.testutil'
 
 const scores = (tomatometer: number | null, metacritic: number | null, popcornmeter: number | null, imdb: number | null): FourScores =>
   ({ tomatometer, metacritic, popcornmeter, imdb })
 
+// Rotten Tomatoes values in these tests are mostly calibration points, whose
+// calibrated values are whole: Tomatometer 90 → 73, 97 → 86; Popcornmeter 87 → 71, 100 → 84.
+
+describe('calibration', () => {
+  it('moves Rotten Tomatoes onto Metacritic’s and IMDb’s scales, between and at the measured points', () => {
+    expect(tomatometerOnMetacriticScale(90)).toBe(73)
+    expect(tomatometerOnMetacriticScale(84.5)).toBe(68.5) // halfway from 79 → 64 to 90 → 73
+    expect(tomatometerOnMetacriticScale(0)).toBe(13)
+    expect(tomatometerOnMetacriticScale(100)).toBe(88)
+    expect(popcornmeterOnImdbScale(87)).toBe(71)
+    expect(popcornmeterOnImdbScale(100)).toBe(84)
+  })
+
+  it('never reorders scores', () => {
+    for (let n = 1; n <= 100; n++) {
+      expect(tomatometerOnMetacriticScale(n)).toBeGreaterThan(tomatometerOnMetacriticScale(n - 1))
+      expect(popcornmeterOnImdbScale(n)).toBeGreaterThan(popcornmeterOnImdbScale(n - 1))
+    }
+  })
+
+  it('leaves Metacritic, IMDb and missing scores alone', () => {
+    expect(calibrated(scores(null, 77, 87, 69))).toEqual(scores(null, 77, 71, 69))
+  })
+})
+
 describe('blend', () => {
-  it('averages each side, then the two sides', () => {
-    expect(blend(scores(96, 88, 62, 68))).toEqual({ critics: 92, audience: 65, overall: 78.5 })
+  it('averages each side, then the two sides, with Rotten Tomatoes calibrated', () => {
+    expect(blend(scores(90, 77, 87, 69))).toEqual({ critics: 75, audience: 70, overall: 72.5 })
   })
 
   it('uses whatever a side has, and whichever side there is', () => {
-    expect(blend(scores(90, null, null, 70))).toEqual({ critics: 90, audience: 70, overall: 80 })
-    expect(blend(scores(null, null, 80, 70))).toEqual({ critics: null, audience: 75, overall: 75 })
+    expect(blend(scores(90, null, null, 70))).toEqual({ critics: 73, audience: 70, overall: 71.5 })
+    expect(blend(scores(null, null, 87, 71))).toEqual({ critics: null, audience: 71, overall: 71 })
     expect(blend(scores(null, null, null, null))).toEqual({ critics: null, audience: null, overall: null })
   })
 })
@@ -33,8 +58,8 @@ describe('verdict', () => {
   })
 
   it('gives no lean label at a gap under 20', () => {
-    expect(verdict(scores(80, 80, 61, 61))).toBeNull() // 19 apart
-    expect(verdict(scores(80, 80, 60, 60))?.label).toBe('Critics’ darling') // 20 apart
+    expect(verdict(scores(null, 80, null, 61))).toBeNull() // 19 apart
+    expect(verdict(scores(null, 80, null, 60))?.label).toBe('Critics’ darling') // 20 apart
   })
 
   it('needs a score on each side to lean, and names only the scores it has', () => {
@@ -46,24 +71,28 @@ describe('verdict', () => {
   })
 
   it('calls a film Divisive when the critics’ two scores are 25 or more apart', () => {
-    expect(verdict(scores(88, 52, 80, 72))).toEqual({
+    expect(verdict(scores(97, 60, 80, 72))).toEqual({
       label: 'Divisive',
-      sentence: 'Critics are split: 88% on the Tomatometer, 52 on Metacritic.',
+      sentence: 'Critics are split: 97% on the Tomatometer, 60 on Metacritic.',
     })
   })
 
+  it('measures a split on one scale, so Rotten Tomatoes running high isn’t a split', () => {
+    expect(verdict(scores(90, 64, 77, 67))).toBeNull() // 26 apart as shown, 9 once calibrated
+  })
+
   it('calls a film Divisive when the audience’s two scores are 25 or more apart', () => {
-    expect(verdict(scores(70, 72, 90, 56))).toEqual({
+    expect(verdict(scores(70, 72, 100, 58))).toEqual({
       label: 'Divisive',
-      sentence: 'Audiences are split: 90% on the Popcornmeter, 5.6 on IMDb.',
+      sentence: 'Audiences are split: 100% on the Popcornmeter, 5.8 on IMDb.',
     })
   })
 
   it('calls a side split at 25 points apart, not 24', () => {
-    expect(verdict(scores(85, 61, 70, 70))).toBeNull() // critics 24 apart
-    expect(verdict(scores(85, 60, 70, 70))?.label).toBe('Divisive') // critics 25 apart
-    expect(verdict(scores(70, 70, 85, 61))).toBeNull() // audiences 24 apart
-    expect(verdict(scores(70, 70, 85, 60))?.sentence).toBe('Audiences are split: 85% on the Popcornmeter, 6.0 on IMDb.')
+    expect(verdict(scores(90, 49, 70, 70))).toBeNull() // critics 24 apart, calibrated
+    expect(verdict(scores(90, 48, 70, 70))?.label).toBe('Divisive') // critics 25 apart
+    expect(verdict(scores(90, 73, 87, 47))).toBeNull() // audiences 24 apart
+    expect(verdict(scores(90, 73, 87, 46))?.sentence).toBe('Audiences are split: 87% on the Popcornmeter, 4.6 on IMDb.')
   })
 
   it('needs both of a side’s scores to call it split', () => {
@@ -72,7 +101,7 @@ describe('verdict', () => {
 
   it('prefers a lean label over Divisive, and checks critics first for a split', () => {
     expect(verdict(scores(99, 60, 40, 42))?.label).toBe('Critics’ darling')
-    expect(verdict(scores(90, 60, 90, 60))?.sentence).toMatch(/^Critics are split/)
+    expect(verdict(scores(97, 60, 96, 53))?.sentence).toMatch(/^Critics are split/)
   })
 
   it('gives no label when the scores agree', () => {

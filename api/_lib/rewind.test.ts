@@ -95,18 +95,18 @@ describe('rewindScore', () => {
     expect(rewindScore(f, { critic: null, audience: 50 })).toBeLessThan(rewindScore(f))
   })
 
-  it('averages TMDB, IMDb and the Popcornmeter equally for the audience', () => {
+  it('averages TMDB, IMDb and the Popcornmeter (on IMDb’s scale) equally for the audience', () => {
     const f = film(1, 7, 1e9) // shrinkage negligible
-    // At zero critic weight: 0.75 × audience + 0.25 × reach (100).
-    expect(rewindScore(f, { critic: null, audience: 80, rt: rt(null, 90) }, 0)).toBeCloseTo(0.75 * 80 + 25, 3)
-    expect(rewindScore(f, { rt: rt(null, 91) }, 0)).toBeCloseTo(0.75 * 80.5 + 25, 3)
+    // At zero critic weight: 0.75 × audience + 0.25 × reach (100). Popcornmeter 100% counts as 84, 87% as 71.
+    expect(rewindScore(f, { critic: null, audience: 80, rt: rt(null, 100) }, 0)).toBeCloseTo(0.75 * 78 + 25, 3)
+    expect(rewindScore(f, { rt: rt(null, 87) }, 0)).toBeCloseTo(0.75 * 70.5 + 25, 3)
   })
 
   it('uses the critics blend, so the Tomatometer counts alongside Metacritic', () => {
     const f = film(1, 8, 1e9) // audience 80, reach 100
-    // Full critic weight 0.2, audience 0.6, reach 0.2; critics blend of 96% and 60 is 78.
-    expect(rewindScore(f, { critic: 60, audience: null, rt: rt(96, null) })).toBeCloseTo(0.6 * 80 + 0.2 * 78 + 0.2 * 100, 3)
-    expect(rewindScore(f, { critic: null, audience: null, rt: rt(96, null) })).toBeGreaterThan(rewindScore(f))
+    // Full critic weight 0.2, audience 0.6, reach 0.2; 97% counts as 86, so the critics blend with 60 is 73.
+    expect(rewindScore(f, { critic: 60, audience: null, rt: rt(97, null) })).toBeCloseTo(0.6 * 80 + 0.2 * 73 + 0.2 * 100, 3)
+    expect(rewindScore(f, { critic: null, audience: null, rt: rt(97, null) })).toBeGreaterThan(rewindScore(f))
   })
 
   it('treats a film with no votes as the unproven film it is, not a NaN', () => {

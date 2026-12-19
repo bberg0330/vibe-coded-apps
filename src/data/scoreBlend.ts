@@ -29,6 +29,45 @@ export const LEAN_GAP = 20
 /** Divisive: one side's two scores this many points apart. */
 export const SPLIT_GAP = 25
 
+/**
+ * Rotten Tomatoes counts the share of positive reviews, not how good they were, so
+ * its scores run high in the middle and low at the bottom next to Metacritic and
+ * IMDb. Before scores are blended or compared, each Rotten Tomatoes score is moved
+ * onto its partner's scale by matching ranks: the Tomatometer at a given
+ * percentile maps to Metacritic at that percentile, the Popcornmeter to IMDb×10.
+ * Points are [Rotten Tomatoes, partner], straight lines between them.
+ *
+ * Measured 2026-12-19 from films with both scores (646 Tomatometer/Metacritic,
+ * 722 Popcornmeter/IMDb) at percentiles 0, 2, 10, 25, 50, 75, 90; 0 is
+ * extrapolated and 100 sits between the 90th percentile and the mean partner
+ * score of films at 100%. Re-measure once Rotten Tomatoes covers more films.
+ * Displays always show the real Rotten Tomatoes score.
+ */
+const TOMATOMETER_TO_METACRITIC: [number, number][] = [[0, 13], [10, 21], [37, 43], [65, 54], [79, 64], [90, 73], [95, 81], [97, 86], [100, 88]]
+const POPCORNMETER_TO_IMDB: [number, number][] = [[0, 44], [23, 52], [41, 58], [65, 64], [77, 67], [87, 71], [93, 75], [96, 79], [100, 84]]
+
+function along(points: [number, number][], x: number): number {
+  const i = points.findIndex(([px]) => px >= x)
+  if (i <= 0) return points[Math.max(i, 0)][1]
+  const [x0, y0] = points[i - 1]
+  const [x1, y1] = points[i]
+  return y0 + ((x - x0) * (y1 - y0)) / (x1 - x0)
+}
+
+/** A Tomatometer on Metacritic's scale, for blending and comparing (never for display). */
+export const tomatometerOnMetacriticScale = (n: number) => along(TOMATOMETER_TO_METACRITIC, n)
+/** A Popcornmeter on IMDb×10's scale, for blending and comparing (never for display). */
+export const popcornmeterOnImdbScale = (n: number) => along(POPCORNMETER_TO_IMDB, n)
+
+/** The four scores with Rotten Tomatoes moved onto Metacritic's and IMDb's scales. */
+export function calibrated(s: FourScores): FourScores {
+  return {
+    ...s,
+    tomatometer: s.tomatometer === null ? null : tomatometerOnMetacriticScale(s.tomatometer),
+    popcornmeter: s.popcornmeter === null ? null : popcornmeterOnImdbScale(s.popcornmeter),
+  }
+}
+
 /** The average of the values present, or null when none are. */
 export function mean(values: (number | null)[]): number | null {
   const present = values.filter((v): v is number => v !== null)
@@ -63,7 +102,9 @@ export function movieBlend(movie: Pick<Movie, 'tomatometer' | 'popcornmeter'>, r
   return blend(movieScores(movie, rt))
 }
 
-export function blend(s: FourScores): Blend {
+/** The blends, with Rotten Tomatoes on the other sites' scales (see calibrated). */
+export function blend(scores: FourScores): Blend {
+  const s = calibrated(scores)
   const critics = mean([s.tomatometer, s.metacritic])
   const audience = mean([s.popcornmeter, s.imdb])
   return { critics, audience, overall: mean([critics, audience]) }
@@ -91,10 +132,12 @@ function sideText(rt: number | null, other: number | null, otherFormat: (n: numb
  * The film's label: Critics' darling or Crowd pleaser when one side's blend leads
  * by LEAN_GAP (needs a score on each side), else Divisive when one side's own two
  * scores are SPLIT_GAP apart (needs both of that side's scores; critics checked
- * first), else none. One label at most.
+ * first), else none. One label at most. Gaps are measured with Rotten Tomatoes on
+ * the other sites' scales; the sentence quotes the real scores.
  */
 export function verdict(s: FourScores): Verdict | null {
   const { critics, audience } = blend(s)
+  const c = calibrated(s)
   const fromCritics = sideText(s.tomatometer, s.metacritic, scoreText.metacritic)
   const fromAudiences = sideText(s.popcornmeter, s.imdb, outOf10)
   if (critics !== null && audience !== null) {
@@ -105,10 +148,10 @@ export function verdict(s: FourScores): Verdict | null {
       return { label: 'Crowd pleaser', sentence: `Audiences rate it higher than critics: ${fromAudiences} from audiences, ${fromCritics} from critics.` }
     }
   }
-  if (s.tomatometer !== null && s.metacritic !== null && Math.abs(s.tomatometer - s.metacritic) >= SPLIT_GAP) {
+  if (s.tomatometer !== null && s.metacritic !== null && Math.abs(c.tomatometer! - s.metacritic) >= SPLIT_GAP) {
     return { label: 'Divisive', sentence: `Critics are split: ${percent(s.tomatometer)} on the Tomatometer, ${s.metacritic} on Metacritic.` }
   }
-  if (s.popcornmeter !== null && s.imdb !== null && Math.abs(s.popcornmeter - s.imdb) >= SPLIT_GAP) {
+  if (s.popcornmeter !== null && s.imdb !== null && Math.abs(c.popcornmeter! - s.imdb) >= SPLIT_GAP) {
     return { label: 'Divisive', sentence: `Audiences are split: ${percent(s.popcornmeter)} on the Popcornmeter, ${outOf10(s.imdb)} on IMDb.` }
   }
   return null
