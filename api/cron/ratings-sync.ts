@@ -4,7 +4,7 @@ import { serverKeys } from '../_lib/respond.js'
 import { refreshRewind } from '../_lib/rewind.js'
 import { checkWatchlist } from '../_lib/alerts.js'
 import { supabaseAlertStore, supabaseBackfillStore, supabasePlexStore, supabaseRewindStore, supabaseRtStore, supabaseScoreCache } from '../_lib/scoreCache.js'
-import { syncRottenTomatoes } from '../_lib/rottenTomatoes.js'
+import { syncRottenTomatoes, tmdbFilmInfo } from '../_lib/rottenTomatoes.js'
 import { syncPlex } from '../_lib/plex.js'
 
 /** Leave headroom under the function's maxDuration (vercel.json) to write results. */
@@ -46,12 +46,12 @@ export const POST = handleSchedule(async (metadata) => {
     console.log('rewind', metadata.executionId, JSON.stringify(result))
   }
 
-  // Rotten Tomatoes pages: Rewind's films first. A failure here shouldn't cost the other jobs their time.
+  // Rotten Tomatoes pages: Rewind's films first, then every other scored film, newest first. A failure here shouldn't cost the other jobs their time.
   const rt = supabaseRtStore()
   if (rt) {
     try {
       const limit = Number(process.env.RT_SYNC_LIMIT) || DEFAULT_RT_LIMIT
-      const result = await syncRottenTomatoes(rt, { limit, deadline: deadline - ALERTS_MS - PLEX_MS, concurrency: 3, delayMs: 250 })
+      const result = await syncRottenTomatoes(rt, { limit, deadline: deadline - ALERTS_MS - PLEX_MS, concurrency: 3, delayMs: 250, filmInfo: keys.tmdbToken ? tmdbFilmInfo(keys.tmdbToken) : undefined })
       console.log('rotten-tomatoes', metadata.executionId, JSON.stringify(result))
     } catch (err) {
       console.error('rotten-tomatoes: nightly sync failed', metadata.executionId, err)
