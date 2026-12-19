@@ -58,6 +58,13 @@ describe('verdict', () => {
     })
   })
 
+  it('calls a side split at 25 points apart, not 24', () => {
+    expect(verdict(scores(85, 61, 70, 70))).toBeNull() // critics 24 apart
+    expect(verdict(scores(85, 60, 70, 70))?.label).toBe('Divisive') // critics 25 apart
+    expect(verdict(scores(70, 70, 85, 61))).toBeNull() // audiences 24 apart
+    expect(verdict(scores(70, 70, 85, 60))?.sentence).toBe('Audiences are split: 85% on the Popcornmeter, 6.0 on IMDb.')
+  })
+
   it('needs both of a side’s scores to call it split', () => {
     expect(verdict(scores(95, null, 90, null))).toBeNull()
   })

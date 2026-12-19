@@ -31,9 +31,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     id: '2026-12-19-score-labels',
     date: '2026-12-19',
     title: 'Now showing: critics vs. the crowd',
-    subtitle: 'Every scorecard says who loved it more',
+    subtitle: 'The scores now say when critics and audiences disagree',
     rows: [
-      { glyph: '⚖', title: 'Darling, pleaser or divisive', body: 'Open a film’s scores to see whether critics or audiences loved it more, or couldn’t agree, and by how much.' },
+      { glyph: '›', title: 'Darling, pleaser or divisive', body: 'Open a film’s scores to see if critics or audiences loved it more, or couldn’t agree.' },
     ],
   },
   {

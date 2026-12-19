@@ -6,6 +6,7 @@ import rtPopcornSpilled from '../assets/scores/rt-popcorn-spilled.svg'
 import rtVerifiedHot from '../assets/scores/rt-verified-hot.svg'
 import imdbLogo from '../assets/scores/imdb.svg'
 import metacriticLogo from '../assets/scores/metacritic.svg'
+import { scoreText } from '../data/scoreBlend'
 import type { RtScoreData, ScoreData } from '../data/scores'
 
 /** A logo as drawn in a row: the official file, scaled to `height` points tall. */
@@ -52,17 +53,17 @@ type Row = { name: string; source: string; value: string | null; logo: ScoreLogo
  * Every public score for a film, each on its site's own scale: Tomatometer and
  * Popcornmeter, then IMDb and Metacritic (`omdb`). A missing score shows "—".
  * Logos are decorative; the source name sits beside each.
- * Figma: Proposal: Score chips, ScoresSheet rows (514:3).
+ * Figma: 03 Screens · 26 · Scores, Scores sheet rows (517:9887).
  */
 export function ScoreRows({ rt, omdb }: { rt: RtScoreData; omdb: ScoreData }) {
   const imdb = omdb.audience ?? null
   const metacritic = omdb.critic ?? null
   const rows: Row[] = [
-    { name: 'Tomatometer', source: 'Rotten Tomatoes · % of critics', value: rt.tomatometer !== null ? `${rt.tomatometer}%` : null, logo: tomatometerMark(rt) },
-    { name: 'Popcornmeter', source: 'Rotten Tomatoes · % of audience', value: rt.popcornmeter !== null ? `${rt.popcornmeter}%` : null, logo: popcornmeterMark(rt) },
+    { name: 'Tomatometer', source: 'Rotten Tomatoes · % of critics', value: rt.tomatometer !== null ? scoreText.percent(rt.tomatometer) : null, logo: tomatometerMark(rt) },
+    { name: 'Popcornmeter', source: 'Rotten Tomatoes · % of audience', value: rt.popcornmeter !== null ? scoreText.percent(rt.popcornmeter) : null, logo: popcornmeterMark(rt) },
     // IMDb is stored ×10 to share the critic score's scale; shown on IMDb's own.
-    { name: 'IMDb', source: 'Everyone · out of 10', value: imdb !== null ? (imdb / 10).toFixed(1) : null, logo: IMDB },
-    { name: 'Metacritic', source: 'Critics · out of 100', value: metacritic !== null ? String(metacritic) : null, logo: METACRITIC },
+    { name: 'IMDb', source: 'Everyone · out of 10', value: imdb !== null ? scoreText.imdb(imdb) : null, logo: IMDB },
+    { name: 'Metacritic', source: 'Critics · out of 100', value: metacritic !== null ? scoreText.metacritic(metacritic) : null, logo: METACRITIC },
   ]
   return (
     <ul className="score-rows">

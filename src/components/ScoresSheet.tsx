@@ -13,7 +13,7 @@ export type ScoresFilm = Pick<Movie, 'tmdbId' | 'title' | 'year'>
  * The Scores sheet: the label and every public score for one film (ScoreBreakdown), opened from the
  * scores on any card. Done, the scrim or Escape closes it; focus is held inside
  * while open (useDialogFocus). A film with no Rotten Tomatoes score has no sheet.
- * Figma: Proposal: Rotten Tomatoes scores, section B ScoresSheet (504:161).
+ * Figma: 03 Screens · 26 · Scores, Scores sheet (517:9887).
  */
 export function ScoresSheet({ film, onClose }: { film: ScoresFilm; onClose: () => void }) {
   const dialogRef = useDialogFocus<HTMLDivElement>(onClose)

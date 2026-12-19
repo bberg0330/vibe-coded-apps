@@ -71,6 +71,16 @@ describe('Score label', () => {
     expect(label.compareDocumentPosition(screen.getByRole('list')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it('waits for IMDb and Metacritic before labelling, so the label never flips', async () => {
+    // Rotten Tomatoes alone would say Critics' darling; with IMDb and Metacritic it's Divisive.
+    resetScoresForTests({ '1': { rt: rt(96, 62) } })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ 1: { critic: 50, audience: 85 } }) }))
+    render(<ScoresSheet film={heat} onClose={() => {}} />)
+    expect(screen.queryByText('Critics’ darling')).not.toBeInTheDocument()
+    expect(await screen.findByText('Divisive')).toBeInTheDocument()
+    expect(screen.queryByText('Critics’ darling')).not.toBeInTheDocument()
+  })
+
   it('shows no label and no sentence when the scores agree', () => {
     resetScoresForTests({ '1': { rt: rt(84, 81), critic: 75, audience: 76 } })
     const { container } = render(<ScoresSheet film={heat} onClose={() => {}} />)

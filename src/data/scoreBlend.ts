@@ -43,12 +43,16 @@ export type ScoreLabel = 'Critics’ darling' | 'Crowd pleaser' | 'Divisive'
 /** The one label a film earns, with the sentence that backs it up. */
 export type Verdict = { label: ScoreLabel; sentence: string }
 
-// Each score on its site's own scale, as the Scores sheet shows it.
-const percent = (n: number) => `${n}%`
-const outOf10 = (n: number) => (n / 10).toFixed(1)
+/** Each score as its site shows it: Rotten Tomatoes as a percentage, IMDb out of 10 (from ×10), Metacritic out of 100. */
+export const scoreText = {
+  percent: (n: number) => `${n}%`,
+  imdb: (imdbTimes10: number) => (imdbTimes10 / 10).toFixed(1),
+  metacritic: (n: number) => String(n),
+}
+const { percent, imdb: outOf10 } = scoreText
 
-/** "96% and 88": a side's scores, Rotten Tomatoes first, skipping any it lacks. */
-function side(rt: number | null, other: number | null, otherFormat: (n: number) => string): string {
+/** "96% and 88": one side's scores, Rotten Tomatoes first, skipping any it lacks. */
+function sideText(rt: number | null, other: number | null, otherFormat: (n: number) => string): string {
   return [rt === null ? null : percent(rt), other === null ? null : otherFormat(other)].filter(Boolean).join(' and ')
 }
 
@@ -60,8 +64,8 @@ function side(rt: number | null, other: number | null, otherFormat: (n: number) 
  */
 export function verdict(s: FourScores): Verdict | null {
   const { critics, audience } = blend(s)
-  const fromCritics = side(s.tomatometer, s.metacritic, String)
-  const fromAudiences = side(s.popcornmeter, s.imdb, outOf10)
+  const fromCritics = sideText(s.tomatometer, s.metacritic, scoreText.metacritic)
+  const fromAudiences = sideText(s.popcornmeter, s.imdb, outOf10)
   if (critics !== null && audience !== null) {
     if (critics - audience >= LEAN_GAP) {
       return { label: 'Critics’ darling', sentence: `Critics rate it higher than audiences: ${fromCritics} from critics, ${fromAudiences} from audiences.` }

@@ -36,10 +36,11 @@ export function useRtScores(tmdbId: number): RtScoreData | null {
 
 /**
  * A film's OMDb scores (Metacritic as `critic`, IMDb×10 as `audience`), looked up
- * when the cache has no full answer. Empty until the answer comes back.
+ * when the cache has no full answer. Null until the answer comes back, so a caller
+ * can tell "not answered yet" from "no score".
  * (getRottenTomatoesScores is OMDb's lookup; the name predates the switch.)
  */
-export function useOmdbScores(tmdbId: number): ScoreData {
+export function useOmdbScores(tmdbId: number): ScoreData | null {
   useAskOnce(tmdbId, hasOmdbAnswer, getRottenTomatoesScores)
-  return getCachedScores(tmdbId) ?? {}
+  return hasOmdbAnswer(tmdbId) ? getCachedScores(tmdbId)! : null
 }
