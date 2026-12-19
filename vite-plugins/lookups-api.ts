@@ -2,7 +2,7 @@ import type { Plugin } from 'vite'
 import { loadEnv } from 'vite'
 // Explicit .ts extensions: see the note in vite.config.ts about the native config loader.
 import {
-  handleTmdb, handleOmdb, handleRecommendations,
+  handleTmdb, handleOmdb, handleRecommendations, handleRt,
   type LookupKeys, type LookupResult,
 } from '../api/_lib/lookups.ts'
 import { handleSession, type SessionConfig } from '../api/_lib/session.ts'
@@ -14,7 +14,7 @@ import { handlePlex } from '../api/_lib/plex.ts'
 type Handler = (path: string, query: Record<string, string>, keys: LookupKeys) => Promise<LookupResult>
 
 /**
- * Dev-server twin of api/tmdb.ts, api/omdb.ts, api/recommendations.ts and api/rewind.ts,
+ * Dev-server twin of api/tmdb.ts, api/omdb.ts, api/rt.ts, api/recommendations.ts and api/rewind.ts,
  * running the same handlers so dev and prod can't drift. Keys come from
  * TMDB_TOKEN / OMDB_KEY in .env.local (no VITE_ prefix, so Vite never puts
  * them in the client bundle). No persistent score cache in dev.
@@ -26,6 +26,8 @@ export function lookupsApi(): Plugin {
     '/api/tmdb': handleTmdb,
     '/api/omdb': (_path, q, k) => handleOmdb(q, k),
     '/api/recommendations': (_path, q, k) => handleRecommendations(q, k),
+    // No Supabase in dev: no Rotten Tomatoes scores.
+    '/api/rt': (_path, q, k) => handleRt(q, k),
     // No Supabase in dev: ranks recent years live from TMDB.
     '/api/rewind': (_path, q, k) => handleRewind(q, k.tmdbToken, undefined),
     // No Supabase in dev: never any alerts.

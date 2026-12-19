@@ -371,3 +371,63 @@ export async function syncRottenTomatoes(store: RtStore, opts: RtSyncOptions): P
   await Promise.all(Array.from({ length: Math.max(1, opts.concurrency ?? 3) }, worker))
   return summary
 }
+
+export type RtOnDemandOptions = RtDeps & {
+  filmInfo: FilmInfoLookup
+  /** Most films this request may look up on the site; the rest wait for the nightly run. */
+  maxNew?: number
+  /** Stop starting new lookups after this time (ms since epoch). */
+  deadline?: number
+  concurrency?: number
+  now?: Date
+}
+
+/** Films one request looks up on the site, at most. Kept small: it's someone else's site, and the person is waiting. */
+export const ON_DEMAND_MAX = 8
+/** How long one request may keep starting lookups. */
+export const ON_DEMAND_MS = 4_000
+
+/**
+ * Rotten Tomatoes scores for a few films, for /api/rt: the table first, then the site for films
+ * the table has never seen (and misses due for a retry), up to `maxNew`. Each answered film maps
+ * to its scores, or null when it has no page or the page has no score. A film left out had no
+ * answer this time (over the cap, past the deadline, a refusal or an error): ask again later.
+ * A refusal isn't saved: the nightly run decides when to go back.
+ */
+export async function rtOnDemand(store: RtStore, ids: number[], opts: RtOnDemandOptions): Promise<Map<number, RtScores | null>> {
+  const now = opts.now ?? new Date()
+  const known = await store.known(ids)
+  const answers = new Map<number, RtScores | null>()
+  const toLook: number[] = []
+  for (const id of ids) {
+    const k = known.get(id)
+    if (k?.status === 'found') answers.set(id, k.scores ?? null)
+    else if (!k || (k.status === 'not_found' && isDue({ tmdbId: id }, k, now))) toLook.push(id)
+    else if (k.status === 'not_found') answers.set(id, null)
+    // 'blocked' and not due: no answer yet.
+  }
+
+  const queue = toLook.slice(0, opts.maxNew ?? ON_DEMAND_MAX)
+  let halted = false
+  const worker = async () => {
+    for (let id = queue.shift(); id !== undefined && !halted; id = queue.shift()) {
+      if (opts.deadline !== undefined && Date.now() > opts.deadline) return
+      const prior = known.get(id)
+      try {
+        const info = await opts.filmInfo(id)
+        const outcome = await lookUpRt({ tmdbId: id, title: info?.title, year: info?.year ?? null }, prior, opts)
+        if (outcome.status === 'blocked') {
+          halted = true
+          console.error('rotten tomatoes: refused during an on-demand lookup', outcome.lastError)
+          return
+        }
+        await store.save({ tmdbId: id, ...outcome, attempts: outcome.status === 'found' ? 0 : (prior?.attempts ?? 0) + 1, checkedAt: now })
+        answers.set(id, outcome.scores)
+      } catch (err) {
+        console.error('rotten tomatoes: on-demand lookup failed', id, err instanceof Error ? err.message : err)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, opts.concurrency ?? 4) }, worker))
+  return answers
+}

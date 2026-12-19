@@ -52,7 +52,7 @@ afterEach(() => { vi.unstubAllEnvs() })
 describe('lookups dev plugin', () => {
   it('mounts every lookup route plus the session endpoint', () => {
     expect(Object.keys(boot()).sort()).toEqual([
-      '/api/alerts', '/api/omdb', '/api/plex', '/api/recommendations', '/api/rewind', '/api/session', '/api/tmdb',
+      '/api/alerts', '/api/omdb', '/api/plex', '/api/recommendations', '/api/rewind', '/api/rt', '/api/session', '/api/tmdb',
     ])
   })
 
