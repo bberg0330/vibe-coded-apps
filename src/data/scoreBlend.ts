@@ -47,6 +47,11 @@ export function movieScores(movie: Pick<Movie, 'tomatometer' | 'popcornmeter'>, 
   }
 }
 
+/** A Movie's blends, Rotten Tomatoes included: `blend(movieScores(movie, rt))`. */
+export function movieBlend(movie: Pick<Movie, 'tomatometer' | 'popcornmeter'>, rt: RtScoreData | null | undefined): Blend {
+  return blend(movieScores(movie, rt))
+}
+
 export function blend(s: FourScores): Blend {
   const critics = mean([s.tomatometer, s.metacritic])
   const audience = mean([s.popcornmeter, s.imdb])

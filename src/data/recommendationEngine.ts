@@ -5,7 +5,7 @@
 // fakes. Keep it that way — this file ships to both.
 import type { Movie, CastMember } from '../types'
 import type { RtScoreData, ScoreData } from './scores'
-import { blend, movieScores } from './scoreBlend.js'
+import { movieBlend } from './scoreBlend.js'
 
 /**
  * A recommended film plus the source-film cast members who are also in it, in billing order,
@@ -151,5 +151,5 @@ function clearsFloor(movie: RecommendationWithAttribution): boolean {
 
 /** A recommendation's Overall score from all four sources it carries; null with none. */
 export function overallScore(movie: RecommendationWithAttribution): number | null {
-  return blend(movieScores(movie, movie.rt)).overall
+  return movieBlend(movie, movie.rt).overall
 }

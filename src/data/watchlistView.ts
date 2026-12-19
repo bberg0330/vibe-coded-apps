@@ -1,5 +1,5 @@
 import type { ServiceKey, WatchlistEntry } from '../types'
-import { blend, movieScores, type Blend } from './scoreBlend'
+import { movieBlend, type Blend } from './scoreBlend'
 import type { RtScoreData } from './scores'
 
 /**
@@ -65,7 +65,7 @@ export function applyView(
   enabledServices: ServiceKey[],
   rtFor: (tmdbId: number) => RtScoreData | null = () => null,
 ): WatchlistEntry[] {
-  const blends = new Map<number, Blend>(entries.map((e) => [e.movie.tmdbId, blend(movieScores(e.movie, rtFor(e.movie.tmdbId)))]))
+  const blends = new Map<number, Blend>(entries.map((e) => [e.movie.tmdbId, movieBlend(e.movie, rtFor(e.movie.tmdbId))]))
   const blendOf = (e: WatchlistEntry) => blends.get(e.movie.tmdbId)!
   const filtered = entries.filter((e) => {
     const f = facts.get(e.movie.tmdbId)

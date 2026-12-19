@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getRewindYear, type RewindFilm } from '../api/rewind'
 import { getWatchProviders } from '../api/tmdb'
-import { getCachedScores, getRtScores } from '../data/scores'
-import { blend, movieScores } from '../data/scoreBlend'
+import { getCachedScores, type RtScoreData } from '../data/scores'
+import { useRtScoresFor } from '../hooks/useFilmScores'
+import { movieBlend } from '../data/scoreBlend'
 import { getEnabledServices } from '../data/providers'
 import { whereToWatch } from '../data/providerIds'
 import { getSeenBefore, watchCount } from '../data/history'
@@ -23,6 +24,13 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'popularity', label: 'Popularity' },
 ]
 
+/** A film's critics blend (Tomatometer and Metacritic) from the score caches; null with neither. */
+function criticsOf(tmdbId: number, rtFor: (tmdbId: number) => RtScoreData | null): number | null {
+  const omdb = getCachedScores(tmdbId)
+  // A Movie's tomatometer/popcornmeter fields hold Metacritic and IMDb, as the cache's critic/audience do.
+  return movieBlend({ tomatometer: omdb?.critic ?? null, popcornmeter: omdb?.audience ?? null }, rtFor(tmdbId)).critics
+}
+
 /**
  * One Rewind year: the top films in rank order, household progress, sort,
  * and "Watchable now". The filter is off when a year opens, so the whole list
@@ -30,12 +38,6 @@ const SORTS: { value: Sort; label: string }[] = [
  * always counts the whole list, whatever the filter shows. A year that
  * isn't ready shows an "unlocks soon" message instead.
  */
-/** A film's critics blend (Tomatometer and Metacritic) from the score cache; null with neither. */
-function criticsOf(tmdbId: number): number | null {
-  const omdb = getCachedScores(tmdbId)
-  return blend(movieScores({ tomatometer: omdb?.critic ?? null, popcornmeter: omdb?.audience ?? null }, getRtScores(tmdbId))).critics
-}
-
 export function RewindYearScreen({
   year, onBackToRewind, onOpenFilm, isOnWatchlist, onToggleWatchlist, onToggleWatched, isPending, version,
 }: {
@@ -84,6 +86,8 @@ export function RewindYearScreen({
     return () => { live = false }
   }, [films])
 
+  // Re-sorts by critic score as each film's Rotten Tomatoes answer lands. Above the early returns: it's a hook.
+  const rtFor = useRtScoresFor(Array.isArray(films) ? films.map((f) => f.tmdbId) : [])
   const seenBefore = useMemo(() => new Set(getSeenBefore().map((e) => e.movie.tmdbId)), [version, films])
 
   if (error) return <div className="screen"><ErrorRetry message={`Couldn't load Rewind ${year}.`} onRetry={() => setAttempt((a) => a + 1)} /></div>
@@ -106,7 +110,7 @@ export function RewindYearScreen({
   const sorted = sort === 'rating' ? ranked : [...ranked].sort((a, b) =>
     sort === 'popularity'
       ? b.film.popularity - a.film.popularity
-      : (criticsOf(b.film.tmdbId) ?? -1) - (criticsOf(a.film.tmdbId) ?? -1))
+      : (criticsOf(b.film.tmdbId, rtFor) ?? -1) - (criticsOf(a.film.tmdbId, rtFor) ?? -1))
   const shown = watchableOnly ? sorted.filter(({ film }) => whereToWatch(where.get(film.tmdbId), enabled) !== null) : sorted
 
   return (
