@@ -161,6 +161,13 @@ body {
 }
 .scores-open::before { content: ''; position: absolute; inset: calc((100% - 44px) / 2) -4px; }
 .scores-cue { margin-left: -4px; color: var(--muted); }
+/*
+ * Scores over a Plex badge (MovieCard, WatchlistRow): the meta and badge rows are only
+ * ~44pt together, so the two split the 4px gap and never overlap. The scores keep their
+ * reach up (about 34pt in all); Plex keeps 44pt by reaching down instead of up.
+ */
+.card-body:has(.badge-link) .card-meta .scores-open::before { bottom: -2px; }
+.card-meta:has(.scores-open) + .badges a.badge-link::before { inset: -2px -4px calc(100% - 42px); }
 .rewatch { color: var(--accent-text); }
 .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .badge {
@@ -507,11 +514,12 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .rec-meta { display: flex; gap: 8px; color: var(--muted); font-size: 12px; }
 /*
  * On a recommendation tile the scores' 44pt reaches 6px up (the row gap) and the rest
- * down; with a Plex row below, whose own hit area takes that gap and runs down, the
- * scores reach up into the title instead so the two never overlap.
+ * down into the caption. With a Plex row below, the two split the 6px gap between them:
+ * the scores reach up into the title instead (41pt), and Plex keeps 44pt by reaching down.
  */
 .rec-meta .scores-open::before { inset: -6px -4px calc(100% - 38px); }
-.rec-card-main:has(.rec-plex) .rec-meta .scores-open::before { inset: calc(100% - 38px) -4px -6px; }
+.rec-card-main:has(.rec-plex) .rec-meta .scores-open::before { inset: calc(100% - 38px) -4px -3px; }
+.rec-card-main:has(.scores-open) .rec-plex a.badge-link::before { inset: -3px -4px -20px; }
 .rec-reason {
   color: var(--muted); font-size: 12px;
 }
