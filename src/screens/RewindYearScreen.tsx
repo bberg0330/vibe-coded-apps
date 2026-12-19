@@ -129,9 +129,8 @@ export function RewindYearScreen({
           <RewindRow
             key={film.tmdbId}
             rank={rank}
-            title={film.title}
+            film={{ tmdbId: film.tmdbId, title: film.title, year }}
             posterPath={film.posterPath}
-            scores={getCachedScores(film.tmdbId)}
             where={whereToWatch(where.get(film.tmdbId), enabled)}
             watched={watched}
             canUnmark={!watched || seenBefore.has(film.tmdbId)}

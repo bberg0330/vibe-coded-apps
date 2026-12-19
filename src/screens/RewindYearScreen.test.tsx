@@ -6,11 +6,13 @@ import { whereToWatch } from '../data/providerIds'
 import { getRewindYear } from '../api/rewind'
 import { getWatchProviders } from '../api/tmdb'
 import { watchCount, getSeenBefore } from '../data/history'
+import { resetScoresForTests } from '../data/scores'
+import { resetRtRequestsForTests } from '../api/rt'
+import { rt } from '../data/rtScores.testutil'
 
 vi.mock('../api/rewind', () => ({ getRewindYear: vi.fn() }))
 vi.mock('../api/tmdb', () => ({ getWatchProviders: vi.fn(), posterUrl: () => null }))
 vi.mock('../data/history', () => ({ watchCount: vi.fn(), getSeenBefore: vi.fn() }))
-vi.mock('../data/scores', () => ({ getCachedScores: (id: number) => ({ critic: id * 10, audience: null }) }))
 vi.mock('../data/providers', async (orig) => ({ ...(await orig<object>()), getEnabledServices: () => ['netflix'] }))
 
 const film = (tmdbId: number, popularity = 1) =>
@@ -23,6 +25,9 @@ const props = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // Critic scores 10, 20, 30 for films 1-3, for the critic sort; Rotten Tomatoes for film 1 only.
+  resetScoresForTests({ '1': { critic: 10, audience: null, rt: rt(88, 94) }, '2': { critic: 20, audience: null }, '3': { critic: 30, audience: null } })
+  resetRtRequestsForTests()
   vi.mocked(getSeenBefore).mockReturnValue([])
   vi.mocked(watchCount).mockImplementation((id) => (id === 2 ? 1 : 0))
   vi.mocked(getWatchProviders).mockImplementation(async (id) =>
@@ -85,5 +90,14 @@ describe('RewindYearScreen', () => {
     expect(await screen.findByRole('heading', { name: 'Rewind 1987 unlocks soon' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Back to Rewind' }))
     expect(props.onBackToRewind).toHaveBeenCalled()
+  })
+
+  it('shows each film\'s Rotten Tomatoes scores like every other card, not Metacritic or IMDb', async () => {
+    vi.mocked(getRewindYear).mockResolvedValue({ films: [film(1)], formerIds: [] })
+    render(<RewindYearScreen {...props} />)
+    await screen.findByText('Film 1')
+    expect(screen.getByTitle('Tomatometer')).toHaveTextContent('🍅 88%')
+    expect(screen.getByTitle('Popcornmeter')).toHaveTextContent('🍿 94%')
+    expect(screen.queryByText('⭐')).not.toBeInTheDocument()
   })
 })
