@@ -743,9 +743,6 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 }
 @keyframes skeleton-pulse { from { opacity: 1; } to { opacity: .5; } }
 
-/* "🍅 Critics · 🍿 Audience" — one per scored list, tucked under its heading. */
-.score-legend { margin: -4px 0 8px; color: var(--muted); font-size: 12px; white-space: pre; }
-
 /*
  * Rewind (Figma: 03 Screens → 08, "Rewind — year grid" / "Rewind — 2019 top
  * 50" / "Rewind — 1987 unlocks soon"; components YearTile and RewindRow).

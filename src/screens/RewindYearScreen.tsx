@@ -11,7 +11,6 @@ import { Chip } from '../components/Chip'
 import { ErrorRetry } from '../components/ErrorRetry'
 import { OptionSheet } from '../components/OptionSheet'
 import { RewindRow } from '../components/RewindRow'
-import { ScoreLegend } from '../components/ScoreLegend'
 import { SkeletonRows } from '../components/SkeletonRows'
 import { Progress } from '../components/YearTile'
 import type { Availability } from '../types'
@@ -116,7 +115,6 @@ export function RewindYearScreen({
         <Chip label={`Sort: ${SORTS.find((s) => s.value === sort)!.label} ▾`} active={false} onClick={() => setSortOpen(true)} />
         <Chip label={watchableOnly ? '✓ Watchable now' : 'Watchable now'} active={watchableOnly} onClick={() => setWatchableOnly((w) => !w)} />
       </div>
-      <ScoreLegend />
       {films === null && <SkeletonRows label={`Loading Rewind ${year}`} />}
       {films !== null && list.length === 0 && <p className="empty">No films from {year} have enough votes to rank.</p>}
       {films && watchableOnly && loadingWhere && shown.length === 0 && <SkeletonRows label="Checking where to watch" />}
