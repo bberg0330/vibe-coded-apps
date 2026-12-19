@@ -52,6 +52,7 @@ import { migrateFromLocalStorage } from './data/migrate'
 import { PROFILES, type ProfileId } from './data/profiles'
 import { getActiveProfileId, setActiveProfileId } from './data/activeProfile'
 import { hashFor, parseHash, rehydrate, RehydrationError } from './router'
+import { ScoresSheetHost } from './components/ScoresSheet'
 import type { Movie, Rating, WatchEntry, WatchingEntry, WatchlistEntry, Screen } from './types'
 
 /** The tab a screen belongs to. Cast and Filmography are drill-downs reached from any tab, so none is highlighted. */
@@ -991,7 +992,8 @@ export default function App() {
     return <ProfileGate profiles={PROFILES} onSelect={selectProfile} />
   }
 
-  return (
+  // The Scores sheet opens from cards on any screen, so its host wraps them all.
+  const app = (
     <div className="app">
       <TopBar
         showBack={pointer > 0}
@@ -1283,4 +1285,5 @@ export default function App() {
       <Analytics />
     </div>
   )
+  return <ScoresSheetHost>{app}</ScoresSheetHost>
 }

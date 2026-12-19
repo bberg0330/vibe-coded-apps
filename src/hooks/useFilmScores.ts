@@ -1,0 +1,45 @@
+import { useEffect, useState } from 'react'
+import { ensureRtScores } from '../api/rt'
+import { getRottenTomatoesScores } from '../api/omdb'
+import { getCachedScores, getRtScores, hasRtAnswer } from '../data/scores'
+import type { RtScoreData, ScoreData } from '../data/scores'
+
+/**
+ * Asks once, per film, for an answer the cache doesn't hold yet, and re-renders
+ * when it comes back. The caller reads the answer from the cache.
+ */
+function useAskOnce(tmdbId: number, answered: (tmdbId: number) => boolean, ask: (tmdbId: number) => Promise<unknown>): void {
+  const [, rerender] = useState(0)
+  useEffect(() => {
+    if (answered(tmdbId)) return
+    let live = true
+    void ask(tmdbId).then(() => { if (live) rerender((n) => n + 1) })
+    return () => { live = false }
+  }, [tmdbId, answered, ask])
+}
+
+/** True when the cache answers both OMDb halves; `audience: null` is an answer, a missing key is not. */
+const hasOmdbAnswer = (tmdbId: number) => {
+  const hit = getCachedScores(tmdbId)
+  return hit !== undefined && 'audience' in hit
+}
+
+/**
+ * A film's Rotten Tomatoes scores, or null when it has none (or no answer yet).
+ * A film the startup load had no answer for is asked about once (/api/rt, which may
+ * look it up on the spot), and the component re-renders when the answer comes back.
+ */
+export function useRtScores(tmdbId: number): RtScoreData | null {
+  useAskOnce(tmdbId, hasRtAnswer, ensureRtScores)
+  return getRtScores(tmdbId)
+}
+
+/**
+ * A film's OMDb scores (Metacritic as `critic`, IMDb×10 as `audience`), looked up
+ * when the cache has no full answer. Empty until the answer comes back.
+ * (getRottenTomatoesScores is OMDb's lookup; the name predates the switch.)
+ */
+export function useOmdbScores(tmdbId: number): ScoreData {
+  useAskOnce(tmdbId, hasOmdbAnswer, getRottenTomatoesScores)
+  return getCachedScores(tmdbId) ?? {}
+}

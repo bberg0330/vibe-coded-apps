@@ -43,12 +43,14 @@ type Props = {
   watchlistPending?: boolean
   /** Set when the film is in a Plex library shared with the household: a "Plex ↗" link leads the badges. */
   plex?: PlexFilm
+  /** Hides the 🍅/🍿 scores: the Cast screen's header, whose Scores card below carries them all. */
+  hideScores?: boolean
 }
 
 export function MovieCard({
   movie, onOpen, onToggleWatched, watched, noOpen, pending = false,
   watchingLabel = null, recommendationTooltip = null,
-  onToggleWatchlist, onWatchlist = false, watchlistPending = false, availabilityChecked = false, plex,
+  onToggleWatchlist, onWatchlist = false, watchlistPending = false, availabilityChecked = false, plex, hideScores = false,
 }: Props) {
   const poster = posterUrl(movie.posterPath)
   const badges = [
@@ -71,7 +73,7 @@ export function MovieCard({
           : <button className="card-open" onClick={() => onOpen?.(movie)}>{titleText}</button>}
         <div className="card-meta">
           {movie.year !== null && <span>{movie.year}</span>}
-          <RtScores tmdbId={movie.tmdbId} />
+          {!hideScores && <RtScores movie={movie} />}
           {watchingLabel && <Pill>{watchingLabel}</Pill>}
         </div>
         <div className="badges">
