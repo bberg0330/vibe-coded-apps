@@ -131,19 +131,28 @@ export function supabaseScoreReader(): { all(): Promise<Record<string, ScoreData
 
 const RT_PAGE = 1000
 
-/** Every found Rotten Tomatoes row that has a score, by TMDB id, in pages (the API caps one read). */
-async function readRtScores(supabase: SupabaseClient): Promise<Map<string, RtScoreData>> {
-  const out = new Map<string, RtScoreData>()
+/**
+ * Rotten Tomatoes answers by TMDB id, in pages (the API caps one read): the scores of a found
+ * page, or null for "no score" (a page with neither, or no page at all). A miss that came with
+ * an error is left out, so the browser asks /api/rt again once it's due for a retry.
+ */
+async function readRtScores(supabase: SupabaseClient): Promise<Map<string, RtScoreData | null>> {
+  const out = new Map<string, RtScoreData | null>()
   for (let from = 0; ; from += RT_PAGE) {
     const { data, error } = await supabase
       .from('movie_night_rt')
-      .select('tmdb_id, tomatometer, popcornmeter, critics_sentiment, audience_sentiment, certified_fresh, verified_hot')
-      .eq('status', 'found').order('tmdb_id').range(from, from + RT_PAGE - 1)
+      .select('tmdb_id, status, last_error, tomatometer, popcornmeter, critics_sentiment, audience_sentiment, certified_fresh, verified_hot')
+      .in('status', ['found', 'not_found']).order('tmdb_id').range(from, from + RT_PAGE - 1)
     if (error) throw error
     for (const r of data ?? []) {
-      if (r.tomatometer === null && r.popcornmeter === null) continue
+      const id = String(r.tmdb_id)
+      if (r.status === 'not_found') {
+        if (!r.last_error) out.set(id, null)
+        continue
+      }
+      if (r.tomatometer === null && r.popcornmeter === null) { out.set(id, null); continue }
       const call = (v: unknown) => (v === 'POSITIVE' || v === 'NEGATIVE' ? v : null)
-      out.set(String(r.tmdb_id), {
+      out.set(id, {
         tomatometer: r.tomatometer, popcornmeter: r.popcornmeter,
         criticsSentiment: call(r.critics_sentiment), audienceSentiment: call(r.audience_sentiment),
         certifiedFresh: r.certified_fresh === true, verifiedHot: r.verified_hot === true,

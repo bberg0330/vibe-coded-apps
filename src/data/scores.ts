@@ -14,8 +14,11 @@ export type RtScoreData = {
 export type ScoreData = {
   critic?: number | null
   audience?: number | null
-  /** Rotten Tomatoes scores, from the nightly sync. Only the startup load carries them. */
-  rt?: RtScoreData
+  /**
+   * Rotten Tomatoes scores, from the startup load or /api/rt. null means "no Rotten Tomatoes
+   * score" (no page, or a page with neither); an absent key means "never asked".
+   */
+  rt?: RtScoreData | null
 }
 
 export type ScoreMap = Record<string, ScoreData>
@@ -85,14 +88,27 @@ function widen(entry: StoredScore): ScoreData {
  */
 export function rememberScores(tmdbId: number, scores: ScoreData): void {
   const key = String(tmdbId)
-  // An OMDb lookup knows nothing about Rotten Tomatoes: keep what the startup load brought.
-  const rt = scores.rt ?? (key in cache ? widen(cache[key]).rt : undefined)
-  cache[key] = rt ? { ...scores, rt } : scores
+  // An OMDb lookup knows nothing about Rotten Tomatoes: keep any answer already held, null included.
+  if ('rt' in scores || !(key in cache)) { cache[key] = scores; return }
+  const held = widen(cache[key])
+  cache[key] = 'rt' in held ? { ...scores, rt: held.rt } : scores
+}
+
+/** Records a Rotten Tomatoes answer from /api/rt (scores, or null for none), keeping the OMDb half. */
+export function rememberRt(tmdbId: number, rt: RtScoreData | null): void {
+  const key = String(tmdbId)
+  cache[key] = key in cache ? { ...widen(cache[key]), rt } : { rt }
+}
+
+/** Has this session an answer about the film's Rotten Tomatoes scores, even "none"? */
+export function hasRtAnswer(tmdbId: number): boolean {
+  const hit = getCachedScores(tmdbId)
+  return hit !== undefined && 'rt' in hit
 }
 
 /**
- * Rotten Tomatoes scores for a film, or null if the nightly sync hasn't read its page
- * (or the page has neither score). Cards show these and nothing else: no fallback
+ * Rotten Tomatoes scores for a film, or null if we have none (not asked yet, no page,
+ * or a page with neither score). Cards show these and nothing else: no fallback
  * to Metacritic or IMDb, which would put a different source under the same emoji.
  */
 export function getRtScores(tmdbId: number): RtScoreData | null {

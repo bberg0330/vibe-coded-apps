@@ -115,7 +115,9 @@ scores on 23 Nov 2026. The audience score is IMDb's rating ×10. Both still
 drive sorting, filters and the Rewind ranking. The 🍅 and 🍿 on cards are
 different numbers: Rotten Tomatoes' Tomatometer and Popcornmeter from
 `movie_night_rt` (see *Rotten Tomatoes scores* below), which `/api/scores`
-adds to each film's entry as `rt`. A film with no Rotten Tomatoes score shows
+adds to each film's entry as `rt` (`null` for "no score"). A card for a film
+the startup load has no answer for asks `/api/rt` once a session, which may
+look it up on the spot. A film with no Rotten Tomatoes score shows
 no scores on its card, with no fallback to the other two.
 
 - On demand: `/api/omdb?ids=…` (batched, up to 25 films) and

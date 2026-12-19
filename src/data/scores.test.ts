@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { loadScores, getCachedScores, rememberScores, resetScoresForTests } from './scores'
+import { loadScores, getCachedScores, rememberScores, rememberRt, hasRtAnswer, resetScoresForTests } from './scores'
+import { rt } from './rtScores.testutil'
 
 beforeEach(() => {
   resetScoresForTests()
@@ -39,6 +40,31 @@ describe('rememberScores', () => {
     rememberScores(1585, { critic: 90, audience: 77 })
     expect(getCachedScores(1585)).toEqual({ critic: 90, audience: 77 })
     expect(f).not.toHaveBeenCalled()
+  })
+
+  it('keeps a Rotten Tomatoes answer the OMDb lookup knows nothing about, "none" included', () => {
+    resetScoresForTests({ '1': { rt: rt(90, 80) }, '2': { rt: null } })
+    rememberScores(1, { critic: 70, audience: 60 })
+    rememberScores(2, { critic: 70, audience: 60 })
+    expect(getCachedScores(1)).toEqual({ critic: 70, audience: 60, rt: rt(90, 80) })
+    expect(getCachedScores(2)).toEqual({ critic: 70, audience: 60, rt: null })
+  })
+})
+
+describe('rememberRt', () => {
+  it('adds the answer to what the film already has, or starts an entry', () => {
+    resetScoresForTests({ '1': { critic: 70, audience: 60 } })
+    rememberRt(1, rt(90, 80))
+    rememberRt(2, null)
+    expect(getCachedScores(1)).toEqual({ critic: 70, audience: 60, rt: rt(90, 80) })
+    expect(getCachedScores(2)).toEqual({ rt: null })
+  })
+
+  it('counts "no score" as an answer, and an entry with no rt key as never asked', () => {
+    resetScoresForTests({ '1': { critic: 70 }, '2': { rt: null } })
+    expect(hasRtAnswer(1)).toBe(false)
+    expect(hasRtAnswer(2)).toBe(true)
+    expect(hasRtAnswer(3)).toBe(false)
   })
 })
 

@@ -75,8 +75,8 @@ describe('Rotten Tomatoes store', () => {
   })
 
   it('known: maps rows by tmdb id', async () => {
-    results = [{ data: [{ tmdb_id: '7', status: 'not_found', rt_path: null, manual_path: 'm/y', attempts: 3, checked_at: NOW.toISOString() }] }]
-    expect((await supabaseRtStore()!.known([7])).get(7)).toEqual({ status: 'not_found', checkedAt: NOW, rtPath: null, manualPath: 'm/y', attempts: 3 })
+    results = [{ data: [{ tmdb_id: '7', status: 'not_found', rt_path: null, manual_path: 'm/y', attempts: 3, checked_at: NOW.toISOString(), tomatometer: null, popcornmeter: null }] }]
+    expect((await supabaseRtStore()!.known([7])).get(7)).toEqual({ status: 'not_found', checkedAt: NOW, rtPath: null, manualPath: 'm/y', attempts: 3, lastError: null, scores: null })
   })
 })
 
@@ -124,13 +124,15 @@ describe('score cache', () => {
     expect(callsTo('not')).toHaveLength(0)
   })
 
-  it('reader.all: adds the Rotten Tomatoes scores found, with or without an OMDb answer, and skips pages with no score', async () => {
+  it('reader.all: adds Rotten Tomatoes answers, with or without an OMDb answer: scores, or null for no score', async () => {
     results = [
       { data: [{ tmdb_id: 1, critic: 51, audience: 78 }] },
       { data: [
         { tmdb_id: 1, tomatometer: 93, popcornmeter: null, critics_sentiment: 'POSITIVE', audience_sentiment: null, certified_fresh: true, verified_hot: false },
         { tmdb_id: 2, tomatometer: 19, popcornmeter: 53, critics_sentiment: 'NEGATIVE', audience_sentiment: 'NEGATIVE', certified_fresh: false, verified_hot: false },
         { tmdb_id: 3, tomatometer: null, popcornmeter: null, critics_sentiment: null, audience_sentiment: null, certified_fresh: false, verified_hot: false },
+        { tmdb_id: 4, status: 'not_found', last_error: null, tomatometer: null, popcornmeter: null },
+        { tmdb_id: 5, status: 'not_found', last_error: 'Wikidata HTTP 502', tomatometer: null, popcornmeter: null },
       ] },
     ]
     const all = await supabaseScoreReader()!.all()
@@ -139,9 +141,13 @@ describe('score cache', () => {
       rt: { tomatometer: 93, popcornmeter: null, criticsSentiment: 'POSITIVE', audienceSentiment: null, certifiedFresh: true, verifiedHot: false },
     })
     expect(all['2']).toEqual({ rt: { tomatometer: 19, popcornmeter: 53, criticsSentiment: 'NEGATIVE', audienceSentiment: 'NEGATIVE', certifiedFresh: false, verifiedHot: false } })
-    expect(all['3']).toBeUndefined()
-    const rtSelect = calls.find((c) => c.table === 'movie_night_rt' && c.method === 'eq')!
-    expect(rtSelect.args).toEqual(['status', 'found'])
+    // "No score" is an answer too, so the browser doesn't ask again: a page with neither, or no page.
+    expect(all['3']).toEqual({ rt: null })
+    expect(all['4']).toEqual({ rt: null })
+    // A miss that came with an error is no answer: the browser may ask /api/rt again.
+    expect(all['5']).toBeUndefined()
+    const rtSelect = calls.find((c) => c.table === 'movie_night_rt' && c.method === 'in')!
+    expect(rtSelect.args).toEqual(['status', ['found', 'not_found']])
   })
 
   it('reader.all: reads Rotten Tomatoes in pages of 1000 until a short page', async () => {
