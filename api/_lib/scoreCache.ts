@@ -6,6 +6,7 @@ import type { BackfillStore, FilmRef, ScoreCache } from './ratings'
 import { REWIND_RANKING_VERSION, type RewindReader, type RewindStore } from './rewind.js'
 import type { AlertStore } from './alerts'
 import type { PlexAccount, PlexServer, PlexStore } from './plex'
+import type { RtFilm, RtKnown, RtStore } from './rottenTomatoes.js'
 import type { ScoreData } from '../../src/data/scores'
 
 const TABLE = 'movie_night_scores'
@@ -351,6 +352,55 @@ export function supabasePlexStore(): PlexStore | undefined {
       if (!data?.length) return
       const { error: films } = await supabase.from(FILMS).delete().gte('tmdb_id', 0)
       if (films) throw films
+    },
+  }
+}
+
+/** Rotten Tomatoes lookups in `movie_night_rt`; the film pool is the saved Rewind lists, newest year first. */
+export function supabaseRtStore(): RtStore | undefined {
+  const url = process.env.SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) return undefined
+  const supabase = createClient(url, key)
+  const TABLE_RT = 'movie_night_rt'
+
+  return {
+    async films() {
+      const { data, error } = await supabase.from('movie_night_rewind_years').select('year, films').order('year', { ascending: false })
+      if (error) throw error
+      const out: RtFilm[] = []
+      for (const row of data ?? []) {
+        for (const f of Array.isArray(row.films) ? row.films : []) {
+          // Saved lists are our own writes, but check the shape anyway: one bad entry shouldn't stop the night.
+          if (typeof f?.tmdbId !== 'number' || typeof f?.title !== 'string') continue
+          const year = Number(String(f.releaseDate ?? '').slice(0, 4))
+          out.push({ tmdbId: f.tmdbId, title: f.title, year: Number.isFinite(year) && year > 0 ? year : Number(row.year) })
+        }
+      }
+      return out
+    },
+    async known(tmdbIds) {
+      const { data, error } = await supabase
+        .from(TABLE_RT).select('tmdb_id, status, rt_path, manual_path, attempts, checked_at').in('tmdb_id', tmdbIds)
+      if (error) throw error
+      return new Map((data ?? []).map((r) => [Number(r.tmdb_id), {
+        status: r.status as RtKnown['status'], checkedAt: new Date(r.checked_at), rtPath: r.rt_path ?? null,
+        manualPath: r.manual_path ?? null, attempts: Number(r.attempts ?? 0),
+      }]))
+    },
+    async save(r) {
+      // manual_path is left out on purpose: only a person writes it. With no scores
+      // (a miss or a refusal) the earlier page and scores are left as they are.
+      const { error } = await supabase.from(TABLE_RT).upsert({
+        tmdb_id: r.tmdbId, status: r.status, attempts: r.attempts, last_error: r.lastError, checked_at: r.checkedAt.toISOString(),
+        ...(r.scores && {
+          rt_path: r.rtPath, found_by: r.foundBy,
+          tomatometer: r.scores.tomatometer, popcornmeter: r.scores.popcornmeter,
+          critics_sentiment: r.scores.criticsSentiment, audience_sentiment: r.scores.audienceSentiment,
+          certified_fresh: r.scores.certifiedFresh, verified_hot: r.scores.verifiedHot,
+        }),
+      })
+      if (error) throw error
     },
   }
 }
