@@ -5,7 +5,7 @@ import { tmdbFetch } from './upstream.js'
 import { BACKFILL_END_YEAR, BACKFILL_START_YEAR, RANKING_MIN_VOTES, type BackfillCursor, type FilmRef } from './ratings.js'
 import type { RewindFilm } from '../../src/types'
 import type { ScoreData } from '../../src/data/scores'
-import { blend, mean, popcornmeterOnImdbScale, scoreDataScores } from '../../src/data/scoreBlend.js'
+import { blend, calibrated, mean, scoreDataScores } from '../../src/data/scoreBlend.js'
 
 /**
  * Films need this many TMDB votes to be ranked, in every year. The backfill
@@ -109,8 +109,8 @@ function weightsFor(criticWeight: number) {
 export function rewindScore(film: RewindFilm, score?: ScoreData, criticWeight = CRITIC_WEIGHT): number {
   const votes = Math.max(film.voteCount, 0)
   const tmdb = film.voteAverage * 10
-  const pm = score?.rt?.popcornmeter
-  const raw = mean([tmdb, score?.audience ?? null, pm == null ? null : popcornmeterOnImdbScale(pm)]) ?? tmdb
+  const { imdb, popcornmeter } = calibrated(scoreDataScores(score))
+  const raw = mean([tmdb, imdb, popcornmeter]) ?? tmdb
   const audience = (votes * raw + PRIOR_VOTES * PRIOR_AUDIENCE) / (votes + PRIOR_VOTES)
   const critic = criticsOf(score) ?? audience
   const reach = 100 * Math.min(Math.log10(Math.max(votes, 1)) / Math.log10(REACH_FULL_VOTES), 1)

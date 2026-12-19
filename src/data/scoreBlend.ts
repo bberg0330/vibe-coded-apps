@@ -50,18 +50,20 @@ export const SPLIT_GAP = 12
 const TOMATOMETER_TO_METACRITIC: [number, number][] = [[0, 13], [10, 21], [37, 43], [65, 54], [79, 64], [90, 73], [95, 81], [97, 86], [100, 88]]
 const POPCORNMETER_TO_IMDB: [number, number][] = [[0, 44], [23, 52], [41, 58], [65, 64], [77, 67], [87, 71], [93, 75], [96, 79], [100, 84]]
 
-function along(points: [number, number][], x: number): number {
+function interpolate(points: [number, number][], x: number): number {
   const i = points.findIndex(([px]) => px >= x)
-  if (i <= 0) return points[Math.max(i, 0)][1]
+  // Clamp outside the points: below the first, or past the last (findIndex gives -1).
+  if (i === 0) return points[0][1]
+  if (i === -1) return points[points.length - 1][1]
   const [x0, y0] = points[i - 1]
   const [x1, y1] = points[i]
   return y0 + ((x - x0) * (y1 - y0)) / (x1 - x0)
 }
 
 /** A Tomatometer on Metacritic's scale, for blending and comparing (never for display). */
-export const tomatometerOnMetacriticScale = (n: number) => along(TOMATOMETER_TO_METACRITIC, n)
+export const tomatometerOnMetacriticScale = (n: number) => interpolate(TOMATOMETER_TO_METACRITIC, n)
 /** A Popcornmeter on IMDb×10's scale, for blending and comparing (never for display). */
-export const popcornmeterOnImdbScale = (n: number) => along(POPCORNMETER_TO_IMDB, n)
+export const popcornmeterOnImdbScale = (n: number) => interpolate(POPCORNMETER_TO_IMDB, n)
 
 /** The four scores with Rotten Tomatoes moved onto Metacritic's and IMDb's scales. */
 export function calibrated(s: FourScores): FourScores {
@@ -108,7 +110,11 @@ export function movieBlend(movie: Pick<Movie, 'tomatometer' | 'popcornmeter'>, r
 
 /** The blends, with Rotten Tomatoes on the other sites' scales (see calibrated). */
 export function blend(scores: FourScores): Blend {
-  const s = calibrated(scores)
+  return blendCalibrated(calibrated(scores))
+}
+
+/** The blends of scores already on one scale. */
+function blendCalibrated(s: FourScores): Blend {
   const critics = mean([s.tomatometer, s.metacritic])
   const audience = mean([s.popcornmeter, s.imdb])
   return { critics, audience, overall: mean([critics, audience]) }
@@ -140,8 +146,8 @@ function sideText(rt: number | null, other: number | null, otherFormat: (n: numb
  * the other sites' scales; the sentence quotes the real scores.
  */
 export function verdict(s: FourScores): Verdict | null {
-  const { critics, audience } = blend(s)
-  const c = calibrated(s)
+  const cal = calibrated(s)
+  const { critics, audience } = blendCalibrated(cal)
   const fromCritics = sideText(s.tomatometer, s.metacritic, scoreText.metacritic)
   const fromAudiences = sideText(s.popcornmeter, s.imdb, outOf10)
   if (critics !== null && audience !== null) {
@@ -152,10 +158,10 @@ export function verdict(s: FourScores): Verdict | null {
       return { label: 'Crowd pleaser', sentence: `Audiences rate it higher than critics: ${fromAudiences} from audiences, ${fromCritics} from critics.` }
     }
   }
-  if (s.tomatometer !== null && s.metacritic !== null && Math.abs(c.tomatometer! - s.metacritic) >= SPLIT_GAP) {
+  if (s.tomatometer !== null && cal.tomatometer !== null && s.metacritic !== null && Math.abs(cal.tomatometer - s.metacritic) >= SPLIT_GAP) {
     return { label: 'Divisive', sentence: `Critics are split: ${percent(s.tomatometer)} on the Tomatometer, ${s.metacritic} on Metacritic.` }
   }
-  if (s.popcornmeter !== null && s.imdb !== null && Math.abs(c.popcornmeter! - s.imdb) >= SPLIT_GAP) {
+  if (s.popcornmeter !== null && cal.popcornmeter !== null && s.imdb !== null && Math.abs(cal.popcornmeter - s.imdb) >= SPLIT_GAP) {
     return { label: 'Divisive', sentence: `Audiences are split: ${percent(s.popcornmeter)} on the Popcornmeter, ${outOf10(s.imdb)} on IMDb.` }
   }
   return null

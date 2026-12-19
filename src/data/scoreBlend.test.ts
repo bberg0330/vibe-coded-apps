@@ -25,6 +25,12 @@ describe('calibration', () => {
     }
   })
 
+  it('clamps a score outside 0-100 to the nearest end rather than reordering it', () => {
+    expect(tomatometerOnMetacriticScale(101)).toBe(88)
+    expect(tomatometerOnMetacriticScale(-5)).toBe(13)
+    expect(popcornmeterOnImdbScale(101)).toBe(84)
+  })
+
   it('leaves Metacritic, IMDb and missing scores alone', () => {
     expect(calibrated(scores(null, 77, 87, 69))).toEqual(scores(null, 77, 71, 69))
   })
