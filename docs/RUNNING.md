@@ -204,8 +204,9 @@ last year's films and every two months for older ones.
 - **On demand**: `/api/rt?ids=…` (up to 25 films) answers from the table and
   looks up, right then, films it has never seen and misses that are due again:
   at most 8 a request, for up to 4 seconds, four at a time, with their titles
-  from TMDB. Each film maps to its scores, or `null` for no Rotten Tomatoes
-  score; a film left out has no answer yet. A refusal there isn't saved; the
+  from TMDB, giving up on any page after 3 seconds. Each film maps to its
+  scores, or `null` for no Rotten Tomatoes score; a film left out has no answer
+  yet (a miss that came with an error included). A refusal there isn't saved; the
   nightly run decides when to go back.
 
 ## Plex
