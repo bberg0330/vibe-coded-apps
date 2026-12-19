@@ -199,6 +199,14 @@ describe('handleRt', () => {
     const result = await handleRt({ ids: '1,2' }, KEYS, store({ 1: row('found', found), 2: row('not_found') }))
     expect(result).toEqual({ status: 200, body: { 1: found, 2: null }, cacheControl: SHARED_CACHE })
   })
+  it('looks nothing up on the site without a TMDB token, since there are no titles to search with', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await handleRt({ ids: '1,9' }, {}, store({ 1: row('found', found) }))
+    expect(result).toEqual({ status: 200, body: { 1: found }, cacheControl: undefined })
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
   it('keeps a partial answer off the CDN', async () => {
     const result = await handleRt({ ids: '1,3' }, KEYS, store({ 1: row('found', found), 3: row('blocked') }))
     expect(result).toEqual({ status: 200, body: { 1: found }, cacheControl: undefined })

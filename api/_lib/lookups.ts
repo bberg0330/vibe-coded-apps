@@ -114,7 +114,8 @@ export async function handleRt(query: Query, keys: LookupKeys, store?: RtStore, 
   if (ids.length === 0) return { status: 400, body: { error: 'missing_ids' } }
   if (ids.length > MAX_SCORE_BATCH) return { status: 400, body: { error: 'too_many_ids' } }
   if (!store) return { status: 200, body: {} }
-  const info = filmInfo ?? (keys.tmdbToken ? tmdbFilmInfo(keys.tmdbToken) : async () => null)
+  // Without TMDB there are no titles to search with, so only the table answers.
+  const info = filmInfo ?? (keys.tmdbToken ? tmdbFilmInfo(keys.tmdbToken) : undefined)
   try {
     const answers = await rtOnDemand(store, ids, { filmInfo: info, deadline: Date.now() + ON_DEMAND_MS, fetch: fetchWithin(ON_DEMAND_FETCH_MS) })
     const body: Record<string, unknown> = {}
