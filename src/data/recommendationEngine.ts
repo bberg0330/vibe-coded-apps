@@ -4,12 +4,16 @@
 // (api/_lib/lookups.ts) runs it with real TMDB/OMDb calls; tests run it with
 // fakes. Keep it that way — this file ships to both.
 import type { Movie, CastMember } from '../types'
-import type { ScoreData } from './scores'
+import type { RtScoreData, ScoreData } from './scores'
+import { movieBlend } from './scoreBlend.js'
 
-/** A recommended film plus the source-film cast members who are also in it, in billing order. */
-export type RecommendationWithAttribution = Movie & { viaActors: CastMember[] }
+/**
+ * A recommended film plus the source-film cast members who are also in it, in billing order,
+ * and its Rotten Tomatoes scores when the server has them (absent or null: none on record).
+ */
+export type RecommendationWithAttribution = Movie & { viaActors: CastMember[]; rt?: RtScoreData | null }
 
-/** Scores for a batch of films, keyed by tmdbId. A film missing from the map has no OMDb scores. */
+/** Scores for a batch of films, keyed by tmdbId, with `rt` where Rotten Tomatoes scores are on record. A film missing from the map has none. */
 export type ScoreLookup = (movies: Movie[]) => Promise<Map<number, ScoreData>>
 
 export type EngineDeps = {
@@ -40,7 +44,7 @@ const SCORED_POOL_SIZE = 36
  */
 const SCORE_BATCH_SIZE = 12
 
-/** Minimum average of critic and audience score (0-100) for a film to be recommended. */
+/** Minimum Overall score (0-100; see scoreBlend.ts) for a film to be recommended. */
 export const SCORE_FLOOR = 70
 
 /** TMDB vote counts below this are too thin to stand in for a missing IMDb rating. */
@@ -56,12 +60,12 @@ const MIN_TMDB_VOTES = 50
  * tonight.
  *
  * Then a quality floor: the top candidates get their scores fetched (in
- * batches, stopping once there are enough), and only those whose critic
- * (Rotten Tomatoes) and audience (IMDb) scores average at least
- * `SCORE_FLOOR` survive. When IMDb has no rating, TMDB's own vote average
- * stands in (if enough people voted); when only one score exists it must
- * clear the floor alone; with none, the film is dropped. Returned items carry
- * their scores.
+ * batches, stopping once there are enough), and only those whose Overall
+ * score (critics' and audiences' blends of Tomatometer, Metacritic,
+ * Popcornmeter and IMDb) reaches `SCORE_FLOOR` survive. When neither IMDb nor
+ * the Popcornmeter has a score, TMDB's own vote average stands in for the
+ * audience (if enough people voted); missing scores use whatever is present;
+ * with none, the film is dropped. Returned items carry their scores.
  */
 export async function buildRecommendations(
   sourceId: number,
@@ -122,26 +126,30 @@ export async function buildRecommendations(
   return items.slice(0, limit)
 }
 
-/** Fills `tomatometer`/`popcornmeter`, falling back to TMDB's vote average for the audience score. */
+/**
+ * Fills `tomatometer`/`popcornmeter` (Metacritic and IMDb×10) and `rt`. With no audience
+ * score from IMDb or the Popcornmeter, TMDB's vote average stands in as the IMDb one.
+ */
 function withScores(movie: RecommendationWithAttribution, scores: ScoreData): RecommendationWithAttribution {
-  const tmdbAudience = (movie.voteCount ?? 0) >= MIN_TMDB_VOTES && movie.voteAverage
+  const rt = scores.rt ?? movie.rt ?? null
+  const imdb = scores.audience ?? movie.popcornmeter
+  const tmdbAudience = imdb === null && rt?.popcornmeter == null && (movie.voteCount ?? 0) >= MIN_TMDB_VOTES && movie.voteAverage
     ? Math.round(movie.voteAverage * 10)
     : null
   return {
     ...movie,
     tomatometer: scores.critic ?? movie.tomatometer,
-    popcornmeter: scores.audience ?? movie.popcornmeter ?? tmdbAudience,
+    popcornmeter: imdb ?? tmdbAudience,
+    rt,
   }
 }
 
 function clearsFloor(movie: RecommendationWithAttribution): boolean {
-  const avg = averageScore(movie)
-  return avg !== null && avg >= SCORE_FLOOR
+  const overall = overallScore(movie)
+  return overall !== null && overall >= SCORE_FLOOR
 }
 
-/** Mean of whichever of the two scores exist; null when neither does. */
-export function averageScore(movie: Pick<Movie, 'tomatometer' | 'popcornmeter'>): number | null {
-  const known = [movie.tomatometer, movie.popcornmeter].filter((n): n is number => typeof n === 'number')
-  if (known.length === 0) return null
-  return known.reduce((a, b) => a + b, 0) / known.length
+/** A recommendation's Overall score from all four sources it carries; null with none. */
+export function overallScore(movie: RecommendationWithAttribution): number | null {
+  return movieBlend(movie, movie.rt).overall
 }

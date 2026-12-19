@@ -6,7 +6,7 @@ import { chooseSource, householdRatings, parseActorFilms, rankForHousehold } fro
 import type { WatchEntry } from '../types'
 
 export type { RecommendationWithAttribution } from './recommendationEngine'
-export { SCORE_FLOOR, averageScore } from './recommendationEngine'
+export { SCORE_FLOOR, overallScore } from './recommendationEngine'
 
 export type Recommendations = {
   source: WatchEntry['movie']
@@ -47,11 +47,15 @@ function ratedWatches(): WatchEntry[] {
  * watching tonight" film), reorders the rest with the household's ratings
  * and the films' scores (see recommendationRanking.ts), and keeps the top `MAX_RESULTS`.
  */
+/** Bump when the server's floor or scoring changes: it is part of the CDN's cache key. */
+export const LIST_RULE = 'overall-4'
+
 export async function getRecommendationsFor(profileId: string): Promise<Recommendations | null> {
   const source = pickSourceMovie(profileId)
   if (!source) return null
 
-  const res = await apiFetch(`${ENDPOINT}?${new URLSearchParams({ source: String(source.tmdbId) })}`)
+  // `rule` names the scoring rule, so lists the CDN cached under an older floor are never served.
+  const res = await apiFetch(`${ENDPOINT}?${new URLSearchParams({ source: String(source.tmdbId), rule: LIST_RULE })}`)
   if (!res.ok) throw new Error(`Recommendations request failed with ${res.status}`)
   const body = (await res.json()) as { items: RecommendationWithAttribution[]; actorFilms?: unknown }
   const { items } = body

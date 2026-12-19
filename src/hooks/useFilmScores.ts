@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ensureRtScores } from '../api/rt'
 import { getRottenTomatoesScores } from '../api/omdb'
 import { getCachedScores, getRtScores, hasRtAnswer } from '../data/scores'
@@ -32,6 +32,25 @@ const hasOmdbAnswer = (tmdbId: number) => {
 export function useRtScores(tmdbId: number): RtScoreData | null {
   useAskOnce(tmdbId, hasRtAnswer, ensureRtScores)
   return getRtScores(tmdbId)
+}
+
+/**
+ * Rotten Tomatoes scores for a list of films, for screens that sort or filter by them.
+ * Asks once for each film the cache has no answer for, and returns a new lookup
+ * whenever an answer lands, so a memo keyed on it re-sorts.
+ */
+export function useRtScoresFor(tmdbIds: number[]): (tmdbId: number) => RtScoreData | null {
+  const [answered, setAnswered] = useState(0)
+  const key = tmdbIds.join(',')
+  useEffect(() => {
+    let live = true
+    for (const id of key ? key.split(',').map(Number) : []) {
+      if (!hasRtAnswer(id)) void ensureRtScores(id).then(() => { if (live) setAnswered((n) => n + 1) })
+    }
+    return () => { live = false }
+  }, [key])
+  // `answered` is the point: a new function each time an answer lands.
+  return useMemo(() => (tmdbId: number) => getRtScores(tmdbId), [answered, key])
 }
 
 /**

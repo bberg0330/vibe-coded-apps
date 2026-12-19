@@ -28,6 +28,16 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-19-every-score',
+    date: '2026-12-19',
+    title: 'Now showing: every score counts',
+    subtitle: 'Rotten Tomatoes, IMDb and Metacritic, weighed together',
+    rows: [
+      { glyph: '✓', title: 'Better picks', body: 'Recommendations weigh all four scores now. Scroll Search for tonight’s picks.' },
+      { glyph: '›', title: 'Smarter sorts', body: 'Sort your watchlist by Critic or Audience score to see them blended.' },
+    ],
+  },
+  {
     id: '2026-12-19-score-labels',
     date: '2026-12-19',
     title: 'Now showing: critics vs. the crowd',

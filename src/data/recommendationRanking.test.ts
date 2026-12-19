@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { chooseSource, rankForHousehold, rankingPoints, householdRatings, parseActorFilms } from './recommendationRanking'
 import type { RecommendationWithAttribution } from './recommendationEngine'
 import type { Rating, WatchEntry } from '../types'
+import { rt } from './rtScores.testutil'
 
 const actor = (id: number) => ({ tmdbId: id, name: `Actor ${id}`, character: null, profilePath: null }) as unknown as RecommendationWithAttribution['viaActors'][number]
 const rec = (id: number, actors: number[], score = 70): RecommendationWithAttribution => ({
@@ -13,6 +14,11 @@ const watch = (id: number, ratings: Record<string, Rating> = {}, watchedAt: stri
 const ids = (l: { tmdbId: number }[]) => l.map((m) => m.tmdbId)
 
 describe('rankingPoints', () => {
+  it('scores a film on its Overall, Rotten Tomatoes included', () => {
+    // Metacritic and IMDb 70; with 90% and 90% critics and audiences both blend to 80: 0.5 above the floor.
+    expect(rankingPoints({ ...rec(1, [10], 70), rt: rt(90, 90) }, {}, new Map())).toBe(1.5)
+  })
+
   it('counts shared actors, then score above 70 at 0.5 per 10', () => {
     expect(rankingPoints(rec(1, [10, 11], 90), {}, new Map())).toBe(3)
     expect(rankingPoints(rec(1, [10], 65), {}, new Map())).toBe(1)

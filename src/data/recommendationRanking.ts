@@ -1,6 +1,6 @@
 // How the household's ratings and the films' scores reorder the shared
 // recommendation list. Pure: no store, no fetch, so it is easy to test.
-import { averageScore, SCORE_FLOOR, type RecommendationWithAttribution } from './recommendationEngine'
+import { overallScore, SCORE_FLOOR, type RecommendationWithAttribution } from './recommendationEngine'
 import type { ActorFilms, Rating, WatchEntry } from '../types'
 
 /** Points per rating when it counts towards a film's actors. "Didn't watch" counts nothing. */
@@ -43,8 +43,8 @@ export function rankingPoints(
   ratings: HouseholdRatings,
   sourceId?: number,
 ): number {
-  const avg = averageScore(movie)
-  const scorePoints = avg === null ? 0 : (Math.max(0, avg - SCORE_FLOOR) / 10) * SCORE_POINTS_PER_10
+  const overall = overallScore(movie)
+  const scorePoints = overall === null ? 0 : (Math.max(0, overall - SCORE_FLOOR) / 10) * SCORE_POINTS_PER_10
   const films = new Set(movie.viaActors.flatMap((actor) => actorFilms[String(actor.tmdbId)] ?? []))
   films.delete(movie.tmdbId)
   if (sourceId !== undefined) films.delete(sourceId)

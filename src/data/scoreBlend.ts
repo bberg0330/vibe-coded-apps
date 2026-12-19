@@ -1,6 +1,8 @@
 // How Movie Night reads a film's four public scores together: a critics blend,
 // an audience blend and an overall score, and the one label (if any) that says
 // how they compare. Decisions: see the "Score chips" PR description.
+import type { Movie } from '../types'
+import type { RtScoreData } from './scores'
 
 /**
  * A film's four public scores, each null when the site has none. IMDb is ×10 (0-100)
@@ -30,6 +32,24 @@ export const SPLIT_GAP = 25
 function mean(values: (number | null)[]): number | null {
   const present = values.filter((v): v is number => v !== null)
   return present.length === 0 ? null : present.reduce((a, b) => a + b, 0) / present.length
+}
+
+/**
+ * A film's four scores from a Movie, whose `tomatometer` and `popcornmeter` fields hold
+ * Metacritic and IMDb×10 (the names predate Rotten Tomatoes), plus its Rotten Tomatoes scores.
+ */
+export function movieScores(movie: Pick<Movie, 'tomatometer' | 'popcornmeter'>, rt: RtScoreData | null | undefined): FourScores {
+  return {
+    tomatometer: rt?.tomatometer ?? null,
+    popcornmeter: rt?.popcornmeter ?? null,
+    imdb: movie.popcornmeter,
+    metacritic: movie.tomatometer,
+  }
+}
+
+/** A Movie's blends, Rotten Tomatoes included: `blend(movieScores(movie, rt))`. */
+export function movieBlend(movie: Pick<Movie, 'tomatometer' | 'popcornmeter'>, rt: RtScoreData | null | undefined): Blend {
+  return blend(movieScores(movie, rt))
 }
 
 export function blend(s: FourScores): Blend {

@@ -1,4 +1,6 @@
 import type { ServiceKey, WatchlistEntry } from '../types'
+import { movieBlend, type Blend } from './scoreBlend'
+import type { RtScoreData } from './scores'
 
 /**
  * How the Watchlist screen is sorted and filtered. Purely a view: the stored
@@ -52,17 +54,24 @@ export function clearFilters(view: WatchlistView): WatchlistView {
  *
  * A film whose TMDB answer hasn't arrived is kept by the services and genre
  * filters rather than flickering out and back in as lookups land.
+ *
+ * Critic and Audience sort by the critics' and audiences' blends (scoreBlend.ts), so they need
+ * each film's Rotten Tomatoes scores from `rtFor`; without them they fall back to Metacritic and IMDb.
  */
 export function applyView(
   entries: WatchlistEntry[],
   view: WatchlistView,
   facts: ReadonlyMap<number, FilmFacts>,
   enabledServices: ServiceKey[],
+  rtFor: (tmdbId: number) => RtScoreData | null = () => null,
 ): WatchlistEntry[] {
+  const blends = new Map<number, Blend>(entries.map((e) => [e.movie.tmdbId, movieBlend(e.movie, rtFor(e.movie.tmdbId))]))
+  const blendOf = (e: WatchlistEntry) => blends.get(e.movie.tmdbId)!
   const filtered = entries.filter((e) => {
     const f = facts.get(e.movie.tmdbId)
     if (view.addedBy !== null && e.profileId !== view.addedBy) return false
-    if (view.hasCriticScore && typeof e.movie.tomatometer !== 'number') return false
+    // Any critic score counts: the Tomatometer or Metacritic.
+    if (view.hasCriticScore && blendOf(e).critics === null) return false
     if (view.onOurServices && f?.streaming && !f.onPlex && !f.streaming.some((k) => enabledServices.includes(k))) return false
     if (view.genre !== null && f?.genres && !f.genres.includes(view.genre)) return false
     return true
@@ -80,8 +89,8 @@ export function applyView(
   switch (view.sort) {
     case 'newest': return filtered
     case 'oldest': return [...filtered].reverse()
-    case 'critic': return [...filtered].sort(byNumberDesc((e) => e.movie.tomatometer))
-    case 'audience': return [...filtered].sort(byNumberDesc((e) => e.movie.popcornmeter))
+    case 'critic': return [...filtered].sort(byNumberDesc((e) => blendOf(e).critics))
+    case 'audience': return [...filtered].sort(byNumberDesc((e) => blendOf(e).audience))
     case 'year': return [...filtered].sort(byNumberDesc((e) => e.movie.year))
     case 'title': return [...filtered].sort((a, b) =>
       a.movie.title.localeCompare(b.movie.title, undefined, { sensitivity: 'base' }))

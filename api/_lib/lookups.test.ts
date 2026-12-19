@@ -163,6 +163,33 @@ describe('handleRecommendations', () => {
     expect(result.status).toBe(200)
   })
 
+  it('counts the Rotten Tomatoes scores on record towards the floor and returns them', async () => {
+    stubUpstream([film(100), film(200, 50), film(201, 10)])
+    const scores = (tomatometer: number, popcornmeter: number) => ({
+      tomatometer, popcornmeter, criticsSentiment: null, audienceSentiment: null, certifiedFresh: false, verifiedHot: false,
+    })
+    const known = (s: ReturnType<typeof scores>) => ({ status: 'found' as const, checkedAt: new Date(), rtPath: null, manualPath: null, attempts: 1, scores: s })
+    // OMDb gives 80/80 to both; 201's 20% and 30% pull its Overall to 52.5.
+    const rtStore = { known: vi.fn(async () => new Map([[200, known(scores(96, 90))], [201, known(scores(20, 30))]])) }
+
+    const result = await handleRecommendations({ source: '100' }, KEYS, undefined, rtStore)
+
+    const { items } = result.body as { items: { tmdbId: number; rt?: unknown }[] }
+    expect(items.map((m) => m.tmdbId)).toEqual([200])
+    expect(items[0].rt).toMatchObject({ tomatometer: 96, popcornmeter: 90 })
+  })
+
+  it('still answers without Rotten Tomatoes when its table is down', async () => {
+    stubUpstream([film(100), film(200)])
+    const rtStore = { known: vi.fn(async () => { throw new Error('table down') }) }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await handleRecommendations({ source: '100' }, KEYS, undefined, rtStore)
+
+    expect(result.status).toBe(200)
+    expect((result.body as { items: { tmdbId: number }[] }).items.map((m) => m.tmdbId)).toEqual([200])
+  })
+
   it('rejects a bad source id and a missing token', async () => {
     expect((await handleRecommendations({ source: 'abc' }, KEYS)).status).toBe(400)
     expect((await handleRecommendations({ source: '100' }, {})).status).toBe(503)
