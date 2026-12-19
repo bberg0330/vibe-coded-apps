@@ -3,7 +3,7 @@ import { getMovieCredits, getMovieDetails, getWatchProviders } from '../api/tmdb
 import { getRottenTomatoesScores } from '../api/omdb'
 import { MovieCard } from '../components/MovieCard'
 import { PersonCard } from '../components/PersonCard'
-import { ScoresCard } from '../components/ScoreRows'
+import { ScoresCard } from '../components/ScoresCard'
 import { ErrorRetry } from '../components/ErrorRetry'
 import { SectionHeading } from '../components/SectionHeading'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'

@@ -7,7 +7,7 @@ import rtVerifiedHot from '../assets/scores/rt-verified-hot.svg'
 import letterboxdDots from '../assets/scores/letterboxd-dots.svg'
 import imdbLogo from '../assets/scores/imdb.svg'
 import metacriticLogo from '../assets/scores/metacritic.svg'
-import { useOmdbScores, useRtScores } from '../hooks/useFilmScores'
+import { useOmdbScores } from '../hooks/useFilmScores'
 import type { RtScoreData } from '../data/scores'
 
 /** A logo as drawn in a row: the official file, scaled to `height` points tall. */
@@ -87,23 +87,5 @@ export function ScoreRows({ tmdbId, rt }: { tmdbId: number; rt: RtScoreData }) {
         </li>
       ))}
     </ul>
-  )
-}
-
-/**
- * The Cast screen's Scores section: every score, under the film's header card.
- * Hidden when the film has no Rotten Tomatoes score, like the sheet.
- * Figma: Proposal: Rotten Tomatoes scores, section D ScoresCard (510:9402).
- */
-export function ScoresCard({ tmdbId }: { tmdbId: number }) {
-  const rt = useRtScores(tmdbId)
-  if (!rt) return null
-  return (
-    <section aria-labelledby="scores-heading">
-      <h2 id="scores-heading">Scores</h2>
-      <div className="scores-card">
-        <ScoreRows tmdbId={tmdbId} rt={rt} />
-      </div>
-    </section>
   )
 }
