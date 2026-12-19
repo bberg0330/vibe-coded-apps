@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-19-score-labels',
+    date: '2026-12-19',
+    title: 'Now showing: critics vs. the crowd',
+    subtitle: 'Every scorecard says who loved it more',
+    rows: [
+      { glyph: '⚖', title: 'Darling, pleaser or divisive', body: 'Open a film’s scores to see whether critics or audiences loved it more, or couldn’t agree, and by how much.' },
+    ],
+  },
+  {
     id: '2026-12-19-scores-sheet',
     date: '2026-12-19',
     title: 'Now showing: every score',

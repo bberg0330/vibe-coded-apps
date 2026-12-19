@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useState } from 'react'
 import type { ReactNode } from 'react'
 import { SectionHeading } from './SectionHeading'
-import { ScoreRows } from './ScoreRows'
+import { ScoreBreakdown } from './ScoreBreakdown'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { useRtScores } from '../hooks/useFilmScores'
 import type { Movie } from '../types'
@@ -10,7 +10,7 @@ import type { Movie } from '../types'
 export type ScoresFilm = Pick<Movie, 'tmdbId' | 'title' | 'year'>
 
 /**
- * The Scores sheet: every public score for one film (ScoreRows), opened from the
+ * The Scores sheet: the label and every public score for one film (ScoreBreakdown), opened from the
  * scores on any card. Done, the scrim or Escape closes it; focus is held inside
  * while open (useDialogFocus). A film with no Rotten Tomatoes score has no sheet.
  * Figma: Proposal: Rotten Tomatoes scores, section B ScoresSheet (504:161).
@@ -27,7 +27,7 @@ export function ScoresSheet({ film, onClose }: { film: ScoresFilm; onClose: () =
           <SectionHeading>{heading}</SectionHeading>
           <button className="link" onClick={onClose}>Done</button>
         </div>
-        {rt && <ScoreRows tmdbId={film.tmdbId} rt={rt} />}
+        {rt && <ScoreBreakdown tmdbId={film.tmdbId} rt={rt} />}
         <p className="scores-note">From each site’s public page, refreshed nightly. Scales are the sites’ own, not converted.</p>
       </div>
     </>
