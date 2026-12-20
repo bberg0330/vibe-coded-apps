@@ -7,7 +7,7 @@ import { REWIND_RANKING_VERSION, type RewindReader, type RewindStore } from './r
 import type { AlertStore } from './alerts'
 import type { PlexAccount, PlexServer, PlexStore } from './plex'
 import type { RtFilm, RtKnown, RtStore } from './rottenTomatoes.js'
-import { REFRESH_EVERY_DAYS, releaseDate, settlingSince } from './scoreFreshness.js'
+import { REFRESH_EVERY_DAYS, parseReleaseDate, settlingSince, settlingSinceYear } from './scoreFreshness.js'
 import type { RtScoreData, ScoreData } from '../../src/data/scores'
 
 const TABLE = 'movie_night_scores'
@@ -48,7 +48,7 @@ export function dueFilter(now: Date): string {
     `and(critic.is.null,audience.is.null,fetched_at.lt.${ago(RETRY_EMPTY_AFTER_DAYS)})`,
     `and(released.gte.${settlingSince(now)},fetched_at.lt.${ago(REFRESH_EVERY_DAYS)})`,
     // Rows saved before release dates were: their year decides until a refresh saves one.
-    `and(released.is.null,year.gte.${now.getUTCFullYear() - 1},fetched_at.lt.${ago(REFRESH_EVERY_DAYS)})`,
+    `and(released.is.null,year.gte.${settlingSinceYear(now)},fetched_at.lt.${ago(REFRESH_EVERY_DAYS)})`,
   ].join(',')
 }
 
@@ -102,7 +102,7 @@ export function supabaseScoreCache(): ScoreCache | undefined {
         .order('year', { ascending: false, nullsFirst: false })
         .limit(limit)
       if (error) throw error
-      return (data ?? []).map((row) => ({ tmdbId: Number(row.tmdb_id), year: row.year, released: releaseDate(row.released) }))
+      return (data ?? []).map((row) => ({ tmdbId: Number(row.tmdb_id), year: row.year, released: parseReleaseDate(row.released) }))
     },
   }
 }
@@ -450,7 +450,7 @@ export function supabaseRtStore(): RtStore | undefined {
         for (const f of Array.isArray(row.films) ? row.films : []) {
           // Saved lists are our own writes, but check the shape anyway: one bad entry shouldn't stop the night.
           if (typeof f?.tmdbId !== 'number' || typeof f?.title !== 'string') continue
-          const released = releaseDate(f.releaseDate)
+          const released = parseReleaseDate(f.releaseDate)
           out.push({ tmdbId: f.tmdbId, title: f.title, year: released ? Number(released.slice(0, 4)) : Number(row.year), released })
         }
       }
@@ -461,7 +461,7 @@ export function supabaseRtStore(): RtStore | undefined {
         .from(TABLE).select('tmdb_id, year, released').not('year', 'is', null)
         .order('year', { ascending: false }).order('tmdb_id').range(offset, offset + limit - 1)
       if (error) throw error
-      return (data ?? []).map((r) => ({ tmdbId: Number(r.tmdb_id), year: Number(r.year), released: releaseDate(r.released) }))
+      return (data ?? []).map((r) => ({ tmdbId: Number(r.tmdb_id), year: Number(r.year), released: parseReleaseDate(r.released) }))
     },
     async known(tmdbIds) {
       const { data, error } = await supabase

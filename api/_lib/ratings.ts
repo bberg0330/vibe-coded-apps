@@ -4,7 +4,7 @@
 import { scoresFromOmdb, omdbFailure, type OmdbResponse } from '../../src/api/omdbParse.js'
 import type { ScoreData } from '../../src/data/scores'
 import { tmdbFetch, UpstreamError } from './upstream.js'
-import { releaseDate } from './scoreFreshness.js'
+import { parseReleaseDate } from './scoreFreshness.js'
 
 export type RatingKeys = { tmdbToken?: string; omdbKey?: string }
 
@@ -73,7 +73,7 @@ async function lookUp(film: FilmRef, keys: RatingKeys & { omdbKey: string }): Pr
       imdbId = d.imdb_id || null
       title = d.title || title
       year = yearOf(d.release_date) ?? year
-      released = releaseDate(d.release_date) ?? released
+      released = parseReleaseDate(d.release_date) ?? released
     } catch (err) {
       // A 404 is a definitive answer: TMDB no longer has this film.
       // Anything else falls back to the title lookup below.

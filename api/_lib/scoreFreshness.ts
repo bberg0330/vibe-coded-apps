@@ -14,16 +14,24 @@ export function settlingSince(now: Date): string {
   return new Date(now.getTime() - SETTLED_AFTER_DAYS * DAY_MS).toISOString().slice(0, 10)
 }
 
+/** The earliest year whose films still count as settling when there's no release date: this year and last. */
+export function settlingSinceYear(now: Date): number {
+  return now.getUTCFullYear() - 1
+}
+
 /**
  * Do a film's scores still move? From its release date when we have one (a film not out yet
  * counts too); without one, from its year: this year's and last year's films.
  */
 export function stillSettling(film: { released?: string | null; year?: number | null }, now: Date): boolean {
   if (film.released) return film.released >= settlingSince(now)
-  return (film.year ?? 0) >= now.getUTCFullYear() - 1
+  return (film.year ?? 0) >= settlingSinceYear(now)
 }
 
-/** A TMDB release date as YYYY-MM-DD, or null when it's missing or malformed. */
-export function releaseDate(value: unknown): string | null {
+/**
+ * A TMDB release date as YYYY-MM-DD, or null when it's missing or malformed. Kept as a string:
+ * YYYY-MM-DD dates compare correctly as text, which is how stillSettling compares them.
+ */
+export function parseReleaseDate(value: unknown): string | null {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null
 }

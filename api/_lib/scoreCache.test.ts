@@ -2,6 +2,7 @@
 // each test checks what the store *sent* (filters, rows, chunking) and how it
 // maps what comes back. The SQL itself is covered by the migrations.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { REFRESH_EVERY_DAYS } from './scoreFreshness'
 
 type Call = { table?: string; method: string; args: unknown[] }
 let calls: Call[]
@@ -94,7 +95,7 @@ describe('dueFilter', () => {
   it('selects never-fetched rows, rows from before the Metascore switch, empty answers past their retry date, and films still settling past their refresh date', () => {
     const day = 24 * 60 * 60 * 1000
     const retry = new Date(NOW.getTime() - RETRY_EMPTY_AFTER_DAYS * day).toISOString()
-    const refresh = new Date(NOW.getTime() - 7 * day).toISOString()
+    const refresh = new Date(NOW.getTime() - REFRESH_EVERY_DAYS * day).toISOString()
     expect(dueFilter(NOW)).toBe([
       'fetched_at.is.null',
       `fetched_at.lt.${METASCORE_SINCE}`,
