@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-20-rewind-rotten-tomatoes',
+    date: '2026-12-20',
+    title: 'Now showing: Rewind, by the tomatoes',
+    subtitle: 'Every list now follows the scores on the rows',
+    rows: [
+      { icon: 'rewind', title: 'Ranked by Rotten Tomatoes', body: 'Rewind years now rank by the Tomatometer and Popcornmeter you see on each row. Films without a Rotten Tomatoes score sit out until they get one.' },
+    ],
+  },
+  {
     id: '2026-12-19-rewind-scores',
     date: '2026-12-19',
     title: 'Now showing: Rewind, re-ranked',

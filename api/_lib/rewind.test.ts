@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
-  criticWeightFor, handleRewind, rankFilms, refreshRewind, rewindScore, yearsToCheck,
-  yearsReadyToSettle, REWIND_CONTENDERS, REWIND_RANKING_VERSION, REWIND_SIZE, YEARS_PER_RUN, type RewindFilm, type RewindStore, type SavedExtras, type SavedYear,
+  criticWeightFor, handleRewind, rankByRottenTomatoes, rankFilms, refreshRewind, rewindScore, rtScore, yearsToCheck,
+  yearsReadyToSettle, REWIND_CONTENDERS, REWIND_RANKING_VERSION, REWIND_SIZE, YEARS_PER_RUN, type RewindFilm, type RewindScore, type RewindStore, type SavedExtras, type SavedYear,
 } from './rewind'
 import { rt } from '../../src/data/rtScores.testutil'
 import type { ScoreData } from '../../src/data/scores'
+import type { RtCounts } from './rottenTomatoes'
 import type { FilmRef } from './ratings'
 
 const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body })
@@ -34,12 +35,12 @@ const years = () => fetchMock.mock.calls.map(([u]) => new URL(String(u)).searchP
 const current = (refreshAfter: Date | null = null): SavedYear => ({ refreshAfter, version: REWIND_RANKING_VERSION })
 
 /**
- * `scoreOf(id)` is OMDb's answer for a film, or undefined while it is still unrated;
- * `rtAnswered(id)` says whether Rotten Tomatoes has answered for it.
+ * `scoreOf(id)` is OMDb's answer for a film (with its Rotten Tomatoes scores, which a film needs to be listed), or
+ * undefined while it is still unrated; `rtAnswered(id)` says whether Rotten Tomatoes has answered for it.
  */
 function memoryStore(
   saved: Map<number, SavedYear> = new Map(),
-  scoreOf: (id: number) => ScoreData | undefined = () => ({ critic: null, audience: null }),
+  scoreOf: (id: number) => RewindScore | undefined = () => ({ critic: null, audience: null, rt: rt(80, 80) }),
   rtAnswered: (id: number) => boolean = () => true,
 ) {
   return {
@@ -159,6 +160,52 @@ describe('criticWeightFor', () => {
   })
 })
 
+describe('rtScore', () => {
+  const counts = (criticReviews: number | null, audienceRatings: number | null): RtCounts => ({ criticReviews, audienceRatings })
+  const scored = (tm: number | null, pm: number | null, c: RtCounts | null = null): RewindScore => ({ critic: null, audience: null, rt: rt(tm, pm), rtCounts: c })
+
+  it('is null for a film with no Rotten Tomatoes score, whatever else it has', () => {
+    expect(rtScore(undefined)).toBeNull()
+    expect(rtScore({ critic: 95, audience: 95 })).toBeNull()
+    expect(rtScore(scored(null, null, counts(500, 5000)))).toBeNull()
+  })
+  it('is close to the average of the two scores when plenty of people stand behind both', () => {
+    const score = rtScore(scored(94, 96, counts(5000, 250000)))!
+    expect(score).toBeGreaterThan(94.5)
+    expect(score).toBeLessThan(95.5)
+  })
+  it('puts 93% from hundreds of reviews above 100% from a handful', () => {
+    expect(rtScore(scored(93, 93, counts(400, 5000)))!).toBeGreaterThan(rtScore(scored(100, 100, counts(8, 50)))!)
+  })
+  it('uses the one score a film has, shrunk by its own count', () => {
+    expect(rtScore(scored(90, null, counts(425, null)))!).toBeCloseTo((425 * 90 + 25 * 84) / 450, 5)
+    expect(rtScore(scored(null, 90, counts(null, 900)))!).toBeCloseTo((900 * 90 + 100 * 81) / 1000, 5)
+  })
+  it('takes a score whose page has not been read for counts at the typical score, so a lone 100% cannot top a year', () => {
+    expect(rtScore(scored(100, null))!).toBeCloseTo(84, 5)
+    expect(rtScore(scored(100, 100))!).toBeCloseTo((84 + 81) / 2, 5)
+    expect(rtScore(scored(100, null))!).toBeLessThan(rtScore(scored(93, 93, counts(400, 5000)))!)
+  })
+})
+
+describe('rankByRottenTomatoes', () => {
+  it('orders by Rotten Tomatoes best first, drops films without a score, and breaks ties by votes then id', () => {
+    const films = [film(1, 8, 100), film(2, 8, 900), film(3, 8, 900), film(4, 9.9, 50000), film(5, 8, 500)]
+    const counts = { criticReviews: 300, audienceRatings: 5000 }
+    const scores = new Map<number, RewindScore>([
+      [1, { critic: null, audience: null, rt: rt(80, 80), rtCounts: counts }], [2, { critic: null, audience: null, rt: rt(80, 80), rtCounts: counts }],
+      [3, { critic: null, audience: null, rt: rt(80, 80), rtCounts: counts }], [4, { critic: 99, audience: 99 }], [5, { critic: null, audience: null, rt: rt(95, 95), rtCounts: counts }],
+    ])
+    expect(rankByRottenTomatoes(films, scores).map((f) => f.tmdbId)).toEqual([5, 2, 3, 1])
+  })
+  it('lists a Rotten Tomatoes page once when two TMDB entries share it, keeping the film with more votes', () => {
+    const films = [film(1, 8, 800), film(2, 8, 6000), film(3, 8, 100)]
+    const same = { critic: null, audience: null, rt: rt(94, 96), rtPath: 'm/the_odyssey_2026' }
+    const scores = new Map<number, RewindScore>([[1, same], [2, same], [3, { ...same, rtPath: 'm/other' }]])
+    expect(rankByRottenTomatoes(films, scores).map((f) => f.tmdbId)).toEqual([2, 3])
+  })
+})
+
 describe('rankFilms', () => {
   it('orders best first by the blended score, using OMDb scores for the films that have them', () => {
     const films = [film(1, 7.5, 2000), film(2, 7.5, 2000), film(3, 7.5, 2000)]
@@ -219,19 +266,46 @@ describe('refreshRewind', () => {
     expect(summary).toEqual({ saved: [2025], notReady: [] })
   })
 
-  it('ranks by the blend of TMDB and OMDb scores, not TMDB rating alone', async () => {
-    // Film 1 has the top TMDB rating but a few hundred votes and a poor critic score.
-    stubDiscover({ 2025: [1, 2, 3] }, {
-      1: { vote_average: 8.6, vote_count: 320 },
-      2: { vote_average: 7.4, vote_count: 3000 },
-      3: { vote_average: 7.4, vote_count: 3000 },
+  it('lists a year by Rotten Tomatoes alone, and keeps films without a score out of the list but in the pool to be looked up', async () => {
+    stubDiscover({ 2025: [1, 2, 3, 4] }, {
+      // Film 3 has the best TMDB rating and OMDb scores but no Rotten Tomatoes score, so it is not listed.
+      3: { vote_average: 9, vote_count: 5000 },
     })
-    const scores: Record<number, ScoreData> = { 1: { critic: 35, audience: 70 }, 2: { critic: 90, audience: 74 }, 3: { critic: null, audience: null } }
+    const scores: Record<number, RewindScore> = {
+      1: { critic: 60, audience: 60, rt: rt(80, 80), rtCounts: { criticReviews: 300, audienceRatings: 5000 } },
+      2: { critic: 90, audience: 90, rt: rt(92, 90), rtCounts: { criticReviews: 300, audienceRatings: 5000 } },
+      3: { critic: 95, audience: 95 },
+      4: { critic: 70, audience: 70, rt: rt(null, null) },
+    }
     const store = memoryStore(new Map([[2026, current()]]), (id) => scores[id])
 
     await refreshRewind('tmdb', store, { cursor: { year: 2024, page: 1 }, now: NOW })
 
-    expect(store.save.mock.calls[0][1].map((f) => f.tmdbId)).toEqual([2, 3, 1])
+    const [, films, , , extras] = store.save.mock.calls[0]
+    expect(films.map((f) => f.tmdbId)).toEqual([2, 1])
+    expect(extras.contenders.map((f) => f.tmdbId).sort()).toEqual([3, 4])
+  })
+
+  it('does not swap a saved list for an empty one while Rotten Tomatoes has no score for any of the year\'s films', async () => {
+    stubDiscover({ 2025: range(1, 5) })
+    const store = memoryStore(new Map([[2026, current()], [2025, { refreshAfter: null, version: REWIND_RANKING_VERSION - 1 }]]), () => ({ critic: 70, audience: 70 }))
+
+    const summary = await refreshRewind('tmdb', store, { cursor: { year: 2024, page: 1 }, now: NOW })
+
+    expect(store.save).not.toHaveBeenCalled()
+    expect(summary.notReady).toEqual([{ year: 2025, unchecked: 0 }])
+  })
+
+  it('saves a year with films but no Rotten Tomatoes scores yet as empty when it has no list, with every film kept as a contender', async () => {
+    stubDiscover({ 2025: range(1, 5) })
+    const store = memoryStore(new Map([[2026, current()]]), () => ({ critic: 70, audience: 70 }), () => false)
+
+    await refreshRewind('tmdb', store, { cursor: { year: 2024, page: 1 }, now: NOW })
+
+    const [, films, , , extras] = store.save.mock.calls[0]
+    expect(films).toEqual([])
+    expect(extras.contenders.map((f) => f.tmdbId)).toEqual(range(1, 5))
+    expect(extras.rtSettled).toBe(false)
   })
 
   it('leaves a year for tomorrow while any of its rankable films is still unrated', async () => {

@@ -6,6 +6,7 @@ import { tmdbFetch } from './upstream.js'
 import { BACKFILL_END_YEAR, BACKFILL_START_YEAR, RANKING_MIN_VOTES, type BackfillCursor, type FilmRef } from './ratings.js'
 import type { RewindFilm } from '../../src/types'
 import type { ScoreData } from '../../src/data/scores'
+import type { RtCounts } from './rottenTomatoes.js'
 import { blend, calibrated, mean, scoreDataScores } from '../../src/data/scoreBlend.js'
 
 /**
@@ -28,7 +29,7 @@ export const REWIND_CONTENDERS = 300
  * Bump when the ranking changes: saved years from an older version are rebuilt
  * by the nightly run, and keep being served until their replacement is saved.
  */
-export const REWIND_RANKING_VERSION = 7
+export const REWIND_RANKING_VERSION = 8
 /** The current year's list is rebuilt this often, since new films keep arriving. */
 export const REFRESH_CURRENT_AFTER_DAYS = 7
 /** Past years checked per night, newest first, so one run stays well inside its time limit. */
@@ -48,6 +49,12 @@ export type SavedYear = { refreshAfter: Date | null; version: number; unsettledI
 /** What a save writes besides the top films: the next ones, and whether Rotten Tomatoes had answered for all of them. */
 export type SavedExtras = { contenders: RewindFilm[]; rtSettled: boolean }
 
+/**
+ * What the store knows about a film's scores: OMDb's answer, Rotten Tomatoes' scores (`rt`), and
+ * the counts behind them (`rtCounts`, server-side only) and the page's path, where Rotten Tomatoes has a page.
+ */
+export type RewindScore = ScoreData & { rtCounts?: RtCounts | null; rtPath?: string | null }
+
 /** Saved lists (Supabase on Vercel) and the "has this film been rated" check. */
 export type RewindStore = {
   /** Years with a saved list. */
@@ -60,7 +67,7 @@ export type RewindStore = {
    * plus `rt` where Rotten Tomatoes scores are on record. Only the OMDb answer
    * makes a film count as rated: Rotten Tomatoes alone never does.
    */
-  scores(tmdbIds: number[]): Promise<Map<number, ScoreData>>
+  scores(tmdbIds: number[]): Promise<Map<number, RewindScore>>
   /**
    * Asks the nightly sync to rate these films (they become due next run).
    * Films already on record are left as they are.
@@ -70,7 +77,8 @@ export type RewindStore = {
   rtAnswered(tmdbIds: number[]): Promise<Set<number>>
 }
 
-// The blend that orders a year: how good people say it is (audience), how good
+// The blend that picks a year's pool (the films whose Rotten Tomatoes scores get looked up, and
+// the only ones that can reach its list): how good people say it is (audience), how good
 // critics say it is, and how many people have seen it (reach). Weights and the
 // shrinkage came from scoring variants against Letterboxd's, IMDb's, Rolling
 // Stone's and Rotten Tomatoes' 2025 lists (spec: 2026-11-25-rewind-ranking-design.md).
@@ -85,6 +93,52 @@ const PRIOR_AUDIENCE = 66
 const PRIOR_VOTES = 200
 /** Votes at which reach is full marks. */
 const REACH_FULL_VOTES = 20000
+
+// A year's list is ordered by Rotten Tomatoes alone: the numbers the rows show. Each score is
+// pulled toward a typical one by how few people stand behind it, so 100% from 8 reviews doesn't
+// outrank 93% from 400. The typical scores are the averages of the films in a year's pool
+// (measured 2026-12-20 over the stored pages); the weights are how many reviews or ratings it
+// takes to count for as much as that typical score.
+const RT_TYPICAL = { tomatometer: 84, popcornmeter: 81 }
+/** Critic reviews of weight carried by the typical Tomatometer. */
+const RT_CRITIC_WEIGHT = 25
+/** Verified audience ratings of weight carried by the typical Popcornmeter. The page only says "50+", "250+"... so counts are floors. */
+const RT_AUDIENCE_WEIGHT = 100
+
+/** A score with no count (its page hasn't been read for counts yet) is taken at the typical score until it is: nothing is known to back it. */
+const shrunk = (score: number | null, count: number | null | undefined, typical: number, weight: number) =>
+  score === null ? null : ((count ?? 0) * score + weight * typical) / ((count ?? 0) + weight)
+
+/**
+ * A film's Rotten Tomatoes score, 0-100: the average of its Tomatometer and Popcornmeter, each
+ * shrunk toward a typical score by its count (the one it has, when only one). Null with neither,
+ * which is what keeps a film out of a year's list.
+ */
+export function rtScore(score: RewindScore | undefined): number | null {
+  const tomatometer = shrunk(score?.rt?.tomatometer ?? null, score?.rtCounts?.criticReviews, RT_TYPICAL.tomatometer, RT_CRITIC_WEIGHT)
+  const popcornmeter = shrunk(score?.rt?.popcornmeter ?? null, score?.rtCounts?.audienceRatings, RT_TYPICAL.popcornmeter, RT_AUDIENCE_WEIGHT)
+  return mean([tomatometer, popcornmeter])
+}
+
+/**
+ * The films of a pool that have a Rotten Tomatoes score, best first (ties go to the film more
+ * people have voted on, then the lower id). Films without one aren't in the list at all, and
+ * two films on the same Rotten Tomatoes page (a duplicate TMDB entry) are one: the better placed stays.
+ */
+export function rankByRottenTomatoes(films: RewindFilm[], scores: Map<number, RewindScore>): RewindFilm[] {
+  const seen = new Set<string>()
+  return films
+    .flatMap((film) => { const score = rtScore(scores.get(film.tmdbId)); return score === null ? [] : [{ film, score }] })
+    .sort((a, b) => b.score - a.score || b.film.voteCount - a.film.voteCount || a.film.tmdbId - b.film.tmdbId)
+    .filter(({ film }) => {
+      const path = scores.get(film.tmdbId)?.rtPath
+      if (!path) return true
+      if (seen.has(path)) return false
+      seen.add(path)
+      return true
+    })
+    .map((r) => r.film)
+}
 
 /** The critics blend: the Tomatometer and Metacritic, averaged over whichever a film has; null with neither. */
 const criticsOf = (score: ScoreData | undefined) => blend(scoreDataScores(score)).critics
@@ -250,16 +304,26 @@ export async function refreshRewind(
     }
     const current = year === now.getUTCFullYear()
     const refreshAfter = current ? new Date(now.getTime() + REFRESH_CURRENT_AFTER_DAYS * DAY) : null
-    const ranked = rankFilms(films, scores).slice(0, REWIND_CONTENDERS)
+    // The blend picks the pool whose Rotten Tomatoes scores get looked up; the list is the pool's films
+    // that have a score, in Rotten Tomatoes order. Films without one wait in the pool (and are still looked up).
+    const pool = rankFilms(films, scores).slice(0, REWIND_CONTENDERS)
+    const listed = rankByRottenTomatoes(pool, scores).slice(0, REWIND_SIZE)
+    const inList = new Set(listed.map((f) => f.tmdbId))
+    const waiting = pool.filter((f) => !inList.has(f.tmdbId))
+    // Don't swap a list we have for an empty one: Rotten Tomatoes may just not have answered yet.
+    if (listed.length === 0 && films.length > 0 && saved.has(year)) {
+      summary.notReady.push({ year, unchecked: 0 })
+      continue
+    }
     // The current year re-ranks weekly anyway. A past year is settled once Rotten Tomatoes has
-    // answered for its whole top REWIND_CONTENDERS, and until then re-ranks when it has: once,
+    // answered (and its counts are read) for its whole pool of REWIND_CONTENDERS, and until then re-ranks when it has: once,
     // even if the new ranking lifts a film it hasn't answered for into the top.
-    const rtSettled = !current && (settling.has(year) || await allAnswered(store, ranked.map((f) => f.tmdbId)).catch((err) => {
+    const rtSettled = !current && (settling.has(year) || await allAnswered(store, pool.map((f) => f.tmdbId)).catch((err) => {
       // Only delays the re-rank: the year is saved as unsettled and checked again tomorrow.
       console.error('rewind: could not check Rotten Tomatoes answers', year, err instanceof Error ? err.message : err)
       return false
     }))
-    await store.save(year, ranked.slice(0, REWIND_SIZE), now, refreshAfter, { contenders: ranked.slice(REWIND_SIZE), rtSettled })
+    await store.save(year, listed, now, refreshAfter, { contenders: waiting, rtSettled })
     summary.saved.push(year)
   }
   return summary

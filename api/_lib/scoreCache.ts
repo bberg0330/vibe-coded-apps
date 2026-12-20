@@ -3,7 +3,7 @@
 // Supabase env vars it returns undefined and lookups just skip the cache.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { BackfillStore, FilmRef, ScoreCache } from './ratings'
-import { REWIND_RANKING_VERSION, type RewindReader, type RewindStore, type SavedYear } from './rewind.js'
+import { REWIND_RANKING_VERSION, type RewindReader, type RewindScore, type RewindStore, type SavedYear } from './rewind.js'
 import type { AlertStore } from './alerts'
 import type { PlexAccount, PlexServer, PlexStore } from './plex'
 import type { RtFilm, RtKnown, RtStore } from './rottenTomatoes.js'
@@ -213,8 +213,8 @@ export function supabaseBackfillStore(): BackfillStore | undefined {
   }
 }
 
-/** A Rotten Tomatoes row that answers for its film: a page found, or a clean miss. */
-const RT_ANSWERED = 'status.eq.found,and(status.eq.not_found,last_error.is.null)'
+/** A Rotten Tomatoes row that answers for its film: a page found and read for its counts, or a clean miss. */
+const RT_ANSWERED = 'and(status.eq.found,counts_read.eq.true),and(status.eq.not_found,last_error.is.null)'
 
 /** Saved Rewind lists in `movie_night_rewind_years`, plus "has OMDb answered" checks on the score table. */
 export function supabaseRewindStore(): RewindStore | undefined {
@@ -256,7 +256,7 @@ export function supabaseRewindStore(): RewindStore | undefined {
       if (error) throw error
     },
     async scores(tmdbIds) {
-      const found = new Map<number, ScoreData>()
+      const found = new Map<number, RewindScore>()
       // Chunked: a year can have a few hundred rankable films, too many for one URL.
       // Deliberately not currentAnswers(): a pre-Metascore score (none were left on
       // 2026-12-20) still ranks a film instead of holding it out of the year's list.
@@ -271,12 +271,12 @@ export function supabaseRewindStore(): RewindStore | undefined {
       const rated = [...found.keys()]
       for (let i = 0; i < rated.length; i += 200) {
         const { data, error } = await supabase
-          .from('movie_night_rt').select('tmdb_id, status, tomatometer, popcornmeter, critics_sentiment, audience_sentiment, certified_fresh, verified_hot')
+          .from('movie_night_rt').select('tmdb_id, status, rt_path, tomatometer, popcornmeter, critics_sentiment, audience_sentiment, certified_fresh, verified_hot, critic_review_count, audience_rating_count')
           .in('tmdb_id', rated.slice(i, i + 200)).eq('status', 'found')
         if (error) throw error
         for (const row of data ?? []) {
           const rt = rtScoresFromRow(row)
-          if (rt) found.set(Number(row.tmdb_id), { ...found.get(Number(row.tmdb_id)), rt })
+          if (rt) found.set(Number(row.tmdb_id), { ...found.get(Number(row.tmdb_id)), rt, rtPath: row.rt_path ?? null, rtCounts: { criticReviews: row.critic_review_count ?? null, audienceRatings: row.audience_rating_count ?? null } })
         }
       }
       return found

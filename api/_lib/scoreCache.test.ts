@@ -299,7 +299,7 @@ describe('Rewind store', () => {
     results = [
       { data: [{ tmdb_id: 1, critic: 80, audience: 70 }, { tmdb_id: 2, critic: null, audience: null }] },
       { data: [
-        { tmdb_id: 1, status: 'found', tomatometer: 92, popcornmeter: 88, critics_sentiment: 'POSITIVE', audience_sentiment: 'POSITIVE', certified_fresh: true, verified_hot: false },
+        { tmdb_id: 1, status: 'found', rt_path: 'm/one', tomatometer: 92, popcornmeter: 88, critics_sentiment: 'POSITIVE', audience_sentiment: 'POSITIVE', certified_fresh: true, verified_hot: false, critic_review_count: 431, audience_rating_count: 25000 },
         // A found page with neither score adds nothing.
         { tmdb_id: 2, status: 'found', tomatometer: null, popcornmeter: null, critics_sentiment: null, audience_sentiment: null, certified_fresh: false, verified_hot: false },
       ] },
@@ -309,7 +309,7 @@ describe('Rewind store', () => {
     // Asked only about films OMDb has answered, so Rotten Tomatoes never makes film 3 count as rated.
     expect(rtQuery.find((c) => c.method === 'in')!.args[1]).toEqual([1, 2])
     expect(rtQuery.find((c) => c.method === 'eq')!.args).toEqual(['status', 'found'])
-    expect(found.get(1)).toMatchObject({ critic: 80, audience: 70, rt: { tomatometer: 92, popcornmeter: 88, certifiedFresh: true } })
+    expect(found.get(1)).toMatchObject({ critic: 80, audience: 70, rt: { tomatometer: 92, popcornmeter: 88, certifiedFresh: true }, rtPath: 'm/one', rtCounts: { criticReviews: 431, audienceRatings: 25000 } })
     expect(found.get(2)).toEqual({ critic: null, audience: null })
     expect(found.has(3)).toBe(false)
   })
@@ -362,7 +362,7 @@ describe('Rewind store', () => {
     results = [{ data: [{ tmdb_id: '1' }] }, { data: [{ tmdb_id: 201 }] }]
     expect([...await supabaseRewindStore()!.rtAnswered(ids)]).toEqual([1, 201])
     expect(callsTo('in', 'movie_night_rt').map((c) => c.args)).toEqual([['tmdb_id', ids.slice(0, 200)], ['tmdb_id', ids.slice(200)]])
-    expect(callsTo('or', 'movie_night_rt')[0].args).toEqual(['status.eq.found,and(status.eq.not_found,last_error.is.null)'])
+    expect(callsTo('or', 'movie_night_rt')[0].args).toEqual(['and(status.eq.found,counts_read.eq.true),and(status.eq.not_found,last_error.is.null)'])
   })
 })
 
