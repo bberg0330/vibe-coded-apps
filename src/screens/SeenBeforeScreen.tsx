@@ -7,6 +7,26 @@ import { SEEN_BEFORE_ROUTE_KEY } from '../router'
 /** Years with more films than this start collapsed. */
 export const COLLAPSE_OVER = 5
 
+/** Session-scoped, like the scroll position, so Back reopens the same years before scrolling back into them. */
+const EXPANDED_KEY = 'mn.seenBefore.expanded'
+
+function loadExpanded(): Set<number | null> {
+  try {
+    const raw: unknown = JSON.parse(sessionStorage.getItem(EXPANDED_KEY) ?? '[]')
+    return new Set(Array.isArray(raw) ? raw.filter((y): y is number | null => y === null || typeof y === 'number') : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function saveExpanded(years: Set<number | null>): void {
+  try {
+    sessionStorage.setItem(EXPANDED_KEY, JSON.stringify([...years]))
+  } catch {
+    // Storage full or blocked: years just start collapsed again.
+  }
+}
+
 type Group = { year: number | null; entries: WatchEntry[] }
 
 /** Newest release year first; films with no year last. Titles A–Z within a year. */
@@ -33,7 +53,8 @@ export function SeenBeforeScreen({ version, onUnmark, onAddDate }: {
   useScrollRestoration(SEEN_BEFORE_ROUTE_KEY, true)
   void version
   const entries = getSeenBefore()
-  const [expanded, setExpanded] = useState<Set<number | null>>(new Set())
+  const [expanded, setExpandedState] = useState<Set<number | null>>(loadExpanded)
+  const setExpanded = (next: Set<number | null>) => { setExpandedState(next); saveExpanded(next) }
   const [menuFor, setMenuFor] = useState<number | null>(null)
   const [datingFor, setDatingFor] = useState<number | null>(null)
   const [date, setDate] = useState('')
@@ -67,7 +88,7 @@ export function SeenBeforeScreen({ version, onUnmark, onAddDate }: {
             <button
               className="seen-year-head"
               aria-expanded={!collapsed}
-              onClick={() => setExpanded((s) => { const n = new Set(s); if (collapsed) n.add(year); else n.delete(year); return n })}
+              onClick={() => { const n = new Set(expanded); if (collapsed) n.add(year); else n.delete(year); setExpanded(n) }}
             >
               <span className="seen-year-label">{label}</span>
               <span className={collapsed ? 'seen-year-count more' : 'seen-year-count'}>
