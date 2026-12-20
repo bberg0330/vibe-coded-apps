@@ -21,11 +21,14 @@ export function settlingSinceYear(now: Date): number {
 
 /**
  * Do a film's scores still move? From its release date when we have one (a film not out yet
- * counts too); without one, from its year: this year's and last year's films.
+ * counts too); without one, from its year: this year's and last year's films. With neither, yes:
+ * TMDB leaves a film undated until it's announced, so it's usually one not out yet, and a
+ * refresh saves its date once TMDB has one.
  */
 export function stillSettling(film: { released?: string | null; year?: number | null }, now: Date): boolean {
   if (film.released) return film.released >= settlingSince(now)
-  return (film.year ?? 0) >= settlingSinceYear(now)
+  if (film.year == null) return true
+  return film.year >= settlingSinceYear(now)
 }
 
 /**

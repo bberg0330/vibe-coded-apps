@@ -133,7 +133,8 @@ no scores on its card, with no fallback to the other two.
   year), then re-checks queued films and films whose scores (or "no rating"
   answer) are over a week old and still settling: released in the last 90 days
   or not out yet (`api/_lib/scoreFreshness.ts`; a row with no `released` date yet
-  goes by its year, this year or last). After that a film's scores are never re-read.
+  goes by its year, this year or last; one with neither, usually a film not out
+  yet, is re-read weekly until TMDB dates it). After that a film's scores are never re-read.
   It spends at most
   `OMDB_SYNC_BUDGET` requests (default 950, leaving 50 for lookups in the app) and stopping at the limit.
   Whatever budget is left goes to a **backfill**: films not yet in the table,

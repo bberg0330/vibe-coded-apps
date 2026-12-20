@@ -47,6 +47,8 @@ export function dueFilter(now: Date): string {
     `and(released.gte.${settlingSince(now)},fetched_at.lt.${ago(REFRESH_EVERY_DAYS)})`,
     // Rows saved before release dates were: their year decides until a refresh saves one.
     `and(released.is.null,year.gte.${settlingSinceYear(now)},fetched_at.lt.${ago(REFRESH_EVERY_DAYS)})`,
+    // Neither: usually a film not out yet (see stillSettling), re-read until TMDB dates it.
+    `and(released.is.null,year.is.null,fetched_at.lt.${ago(REFRESH_EVERY_DAYS)})`,
   ].join(',')
 }
 
