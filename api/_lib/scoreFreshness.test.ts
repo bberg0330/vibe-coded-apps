@@ -35,6 +35,23 @@ describe('settlingFilters', () => {
       'released.is.null,year.is.null',
     ])
   })
+
+  it('agrees with stillSettling on every kind of film', () => {
+    // Just enough PostgREST to read these conditions: comma-joined `col.gte.value` and `col.is.null`.
+    type Row = { released: string | null; year: number | null }
+    const holds = (row: Row, condition: string) => condition.split(',').every((part) => {
+      const [col, op, value] = part.split('.') as [keyof Row, string, string]
+      if (op === 'is') return row[col] === null
+      return row[col] !== null && (col === 'year' ? Number(row[col]) >= Number(value) : String(row[col]) >= value)
+    })
+    const films: Row[] = [
+      { released: '2026-09-20', year: 2026 }, { released: '2026-09-19', year: 2026 }, { released: '2027-05-01', year: null },
+      { released: null, year: 2025 }, { released: null, year: 2024 }, { released: null, year: 0 }, { released: null, year: null },
+    ]
+    for (const film of films) {
+      expect(settlingFilters(NOW).some((condition) => holds(film, condition)), JSON.stringify(film)).toBe(stillSettling(film, NOW))
+    }
+  })
 })
 
 describe('parseReleaseDate', () => {

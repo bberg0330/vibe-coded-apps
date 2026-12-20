@@ -25,25 +25,30 @@ type Dated = { released?: string | null; year?: number | null }
 /**
  * The settling rule, one row per kind of film, written once for both places that apply it:
  * in code (stillSettling, for the Rotten Tomatoes sync) and in the database (settlingFilters,
- * for the OMDb sync's due list). Rows are tried in order; the first that covers a film decides.
+ * for the OMDb sync's due list). The rows don't overlap, so order doesn't matter, and each
+ * row's `covers` says in code what the null checks in its `filter` say in the database: change
+ * one, change the other on the same line. (`released` is never '': parseReleaseDate saves null.)
  */
 function settlingRule(now: Date) {
   const since = settlingSince(now)
   const sinceYear = settlingSinceYear(now)
   return [
     // A release date decides when we have one (a film not out yet counts too).
-    { covers: (f: Dated) => Boolean(f.released), settling: (f: Dated) => f.released! >= since, filter: `released.gte.${since}` },
+    { covers: (f: Dated) => Boolean(f.released), isSettling: (f: Dated) => f.released! >= since,
+      filter: `released.gte.${since}` },
     // Without one, the year: this year's and last year's films (rows saved before release dates were).
-    { covers: (f: Dated) => f.year != null, settling: (f: Dated) => f.year! >= sinceYear, filter: `released.is.null,year.gte.${sinceYear}` },
+    { covers: (f: Dated) => !f.released && f.year != null, isSettling: (f: Dated) => f.year! >= sinceYear,
+      filter: `released.is.null,year.gte.${sinceYear}` },
     // With neither, yes: TMDB leaves a film undated until it's announced, so it's usually one
     // not out yet, and a refresh saves its date once TMDB has one.
-    { covers: () => true, settling: () => true, filter: 'released.is.null,year.is.null' },
+    { covers: (f: Dated) => !f.released && f.year == null, isSettling: () => true,
+      filter: 'released.is.null,year.is.null' },
   ]
 }
 
 /** Do a film's scores still move? See settlingRule. */
 export function stillSettling(film: Dated, now: Date): boolean {
-  return settlingRule(now).find((row) => row.covers(film))!.settling(film)
+  return settlingRule(now).some((row) => row.covers(film) && row.isSettling(film))
 }
 
 /** The settling rule as PostgREST conditions on `released` and `year`, one per kind of film (OR them). */
