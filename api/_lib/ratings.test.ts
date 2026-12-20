@@ -224,6 +224,7 @@ describe('dueFilter', () => {
     expect(f).not.toContain('critic.is.null')
     expect(f).toContain('and(released.gte.2026-08-25,fetched_at.lt.2026-11-16T00:00:00.000Z)')
     expect(f).toContain('and(released.is.null,year.gte.2025,fetched_at.lt.2026-11-16T00:00:00.000Z)')
+    expect(f).toContain('and(released.is.null,year.is.null,fetched_at.lt.2026-11-16T00:00:00.000Z)')
   })
 })
 

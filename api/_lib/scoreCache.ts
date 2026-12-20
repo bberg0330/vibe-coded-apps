@@ -41,12 +41,15 @@ export function currentAnswers<Q extends { gte(column: string, value: string): Q
  * settled one with none won't.
  */
 export function dueFilter(now: Date): string {
-  const ago = (days: number) => new Date(now.getTime() - days * DAY).toISOString()
+  const stale = new Date(now.getTime() - REFRESH_EVERY_DAYS * DAY).toISOString()
+  // The same rule as stillSettling, as a filter: keep the two in step.
   return [
     'fetched_at.is.null',
-    `and(released.gte.${settlingSince(now)},fetched_at.lt.${ago(REFRESH_EVERY_DAYS)})`,
-    // Rows saved before release dates were: their year decides until a refresh saves one.
-    `and(released.is.null,year.gte.${settlingSinceYear(now)},fetched_at.lt.${ago(REFRESH_EVERY_DAYS)})`,
+    `and(released.gte.${settlingSince(now)},fetched_at.lt.${stale})`,
+    // No release date but a year (rows saved before release dates were): the year decides.
+    `and(released.is.null,year.gte.${settlingSinceYear(now)},fetched_at.lt.${stale})`,
+    // Neither: usually a film not out yet, re-read until TMDB dates it.
+    `and(released.is.null,year.is.null,fetched_at.lt.${stale})`,
   ].join(',')
 }
 
