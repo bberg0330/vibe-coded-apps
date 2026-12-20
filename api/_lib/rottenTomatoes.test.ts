@@ -166,6 +166,10 @@ describe('isDue', () => {
     expect(isDue(film({ year: 2025 }), known('found', 8), NOW)).toBe(true)
     expect(isDue(film({ year: 2024 }), known('found', 400), NOW)).toBe(false)
   })
+  it('with neither a date nor a year (usually not out yet), refreshes a found page weekly', () => {
+    expect(isDue(film({ year: null, released: null }), known('found', 6), NOW)).toBe(false)
+    expect(isDue(film({ year: null, released: null }), known('found', 8), NOW)).toBe(true)
+  })
   it('retries a miss monthly and a refusal daily', () => {
     expect(isDue(film(), known('not_found', 29), NOW)).toBe(false)
     expect(isDue(film(), known('not_found', 31), NOW)).toBe(true)

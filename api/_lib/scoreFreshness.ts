@@ -1,6 +1,7 @@
 // When a film's saved scores are worth re-reading. Scores move while a film is new and
 // settle within weeks of release, so both nightly syncs (OMDb and Rotten Tomatoes) re-read a
-// film weekly until 90 days after its release date, then never again.
+// film weekly until 90 days after its release date, then never again. A film with no date or
+// year yet (usually one not out yet) is re-read weekly until TMDB dates it.
 
 const DAY_MS = 86_400_000
 
