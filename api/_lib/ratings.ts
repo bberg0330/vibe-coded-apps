@@ -66,10 +66,12 @@ async function lookUp(film: FilmRef, keys: RatingKeys & { omdbKey: string }): Pr
   let year = film.year ?? null
   let released = film.released ?? null
   let goneFromTmdb = false
+  let tmdbAnswered = false
   let tmdbError = ''
   if (keys.tmdbToken) {
     try {
       const d = await tmdbFetch<TmdbDetails>(keys.tmdbToken, `/movie/${film.tmdbId}`, {})
+      tmdbAnswered = true
       imdbId = d.imdb_id || null
       title = d.title || title
       year = yearOf(d.release_date) ?? year
@@ -85,16 +87,17 @@ async function lookUp(film: FilmRef, keys: RatingKeys & { omdbKey: string }): Pr
   let data: OmdbResponse
   if (imdbId) {
     data = await omdbGet(keys.omdbKey, { i: imdbId })
-  } else if (title) {
+  } else if (title && year !== null) {
     // Title only: OMDb's `y` matches IMDb's year, which drifts from TMDB's;
     // scoresFromOmdb checks the year with a one-year tolerance instead.
     data = await omdbGet(keys.omdbKey, { t: title })
-  } else if (goneFromTmdb) {
-    // Nothing left to look it up by, and never will be: record "no rating"
-    // so it is not retried every night (and never once the film has settled).
+  } else if (goneFromTmdb || tmdbAnswered) {
+    // Nothing safe to look it up by: no IMDb id, and no year to check a title
+    // match against (an undated film would take an older namesake's scores).
+    // TMDB's answer is definitive, so record "no rating" rather than retry nightly.
     return { critic: null, audience: null, imdbId: null, year, released }
   } else {
-    throw new Error(`nothing to look up by (TMDB: ${tmdbError || 'no title or IMDb id'})`)
+    throw new Error(`nothing to look up by (TMDB: ${tmdbError || 'no title or IMDb id'}${title ? '; no year to check the title against' : ''})`)
   }
 
   const failure = omdbFailure(data)
