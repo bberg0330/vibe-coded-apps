@@ -53,6 +53,10 @@ Once no row has `fetched_at` before `METASCORE_SINCE`: bump
 `REWIND_RANKING_VERSION` to 5 and drop the `METASCORE_SINCE` clause from
 `dueFilter`.
 
+Done: the ranking version moved on with later changes, and the clause was
+dropped from `dueFilter` on 2026-12-20, when no row was left from before
+`METASCORE_SINCE`. `currentAnswers` still uses it.
+
 ## Not in this plan
 
 - Renaming `getRottenTomatoesScores` and the `tomatometer` field (28+ call
