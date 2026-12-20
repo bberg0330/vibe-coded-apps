@@ -160,6 +160,15 @@ no scores on its card, with no fallback to the other two.
   `REWIND_RANKING_VERSION` and the nightly run rebuilds older years, five a
   night, serving the old list until the new one is saved. Delete a year's row
   to rebuild it from scratch.
+  Each row also keeps the next 200 films (ranks 101-300, `contenders`), so the
+  Rotten Tomatoes sync looks them up too, and whether Rotten Tomatoes had
+  answered (a page found, or none) for all of the year's top 300 when it was
+  ranked (`rt_settled`). A past year that hadn't re-ranks once it has, up to
+  five a night (`yearsReadyToSettle` in `api/_lib/rewind.ts`), so a film just outside
+  the top 100 can climb in once its scores are known; then it stays as it is.
+  A miss that came with an error isn't an answer, so a film whose look keeps
+  failing holds its year back; it is retried daily, and `manual_path` fixes it
+  (see *Finding the page* below).
 - **`/api/rewind`** serves those lists to the app (`?year=2019` for one
   year; 404 `{ locked: true }` until a year is saved). In local dev, with no
   Supabase, it ranks this year and the five before it live from TMDB.
@@ -186,7 +195,7 @@ Rotten Tomatoes' own POSITIVE/NEGATIVE call for each, and the Certified Fresh
 and Verified Hot flags in `movie_night_rt`. It runs after Rewind, before alerts
 (the last 60 seconds before them), over the household's films first (the
 watchlist's, then history's, with release dates from `movie_night_scores`), then the films in the saved Rewind lists,
-newest year first, then, while the night has room, every other film in
+newest year first, then every year's contenders (ranks 101-300), newest year first, then, while the night has room, every other film in
 `movie_night_scores` that has a year, newest first (read 500 at a time, at most
 20 reads a night; their titles come from TMDB), at most `RT_SYNC_LIMIT` films a run (default 600, three at a
 time with a short pause). Found pages are re-read weekly until 90 days after the
@@ -248,9 +257,14 @@ has no public URL, so it needs no `CRON_SECRET`. Apply
 `supabase/migrations/20261208000000_store_revision.sql` and
 `supabase/migrations/20261218000000_plex.sql` and
 `supabase/migrations/20261219000000_rotten_tomatoes.sql` and
-`supabase/migrations/20261220000000_score_release_date.sql` before deploying.
+`supabase/migrations/20261220000000_score_release_date.sql` and
+`supabase/migrations/20261220010000_rewind_contenders.sql` before deploying.
 `20261220000000_score_release_date.sql` adds `movie_night_scores.released`, which the
 nightly sync reads and writes: without it the sync's score reads fail.
+`20261220010000_rewind_contenders.sql` adds `contenders` and `rt_settled` to
+`movie_night_rewind_years`, which the Rewind step and the Rotten Tomatoes sync read
+and write: without them the Rewind step fails, and the nightly run stops there,
+so Rotten Tomatoes, alerts and Plex are skipped too.
 `20261208000000_store_revision.sql` adds `movie_night_store.revision`, which `/api/store` writes against
 (compare-and-swap, retried a few times, then 503): without it every store
 write fails.

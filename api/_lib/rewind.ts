@@ -1,4 +1,5 @@
-// Rewind: each year's top films (REWIND_SIZE), saved once the year's ratings are in.
+// Rewind: each year's top films (REWIND_SIZE), saved once the year's ratings are in,
+// with the next ones (up to REWIND_CONTENDERS) kept so Rotten Tomatoes can be looked up for them.
 // See docs/superpowers/specs/2026-11-24-rewind-design.md and
 // docs/superpowers/specs/2026-11-25-rewind-ranking-design.md.
 import { tmdbFetch } from './upstream.js'
@@ -18,10 +19,16 @@ export const REWIND_MIN_RUNTIME = 60
 /** Films per year. */
 export const REWIND_SIZE = 100
 /**
+ * How far down a year's ranking Rotten Tomatoes is looked up: a film just outside the top
+ * 100 can climb into it once its scores are known. A past year re-ranks once all of these
+ * have an answer, then stays as it is.
+ */
+export const REWIND_CONTENDERS = 300
+/**
  * Bump when the ranking changes: saved years from an older version are rebuilt
  * by the nightly run, and keep being served until their replacement is saved.
  */
-export const REWIND_RANKING_VERSION = 6
+export const REWIND_RANKING_VERSION = 7
 /** The current year's list is rebuilt this often, since new films keep arriving. */
 export const REFRESH_CURRENT_AFTER_DAYS = 7
 /** Past years checked per night, newest first, so one run stays well inside its time limit. */
@@ -32,15 +39,21 @@ const DAY = 24 * 60 * 60 * 1000
 
 export type { RewindFilm }
 
-/** A saved year: when it should be rebuilt (null: never) and which ranking made it. */
-export type SavedYear = { refreshAfter: Date | null; version: number }
+/**
+ * A saved year: when it should be rebuilt (null: never), which ranking made it, and, until
+ * its top REWIND_CONTENDERS all had a Rotten Tomatoes answer when it was ranked, their ids.
+ */
+export type SavedYear = { refreshAfter: Date | null; version: number; unsettledIds?: number[] }
+
+/** What a save writes besides the top films: the next ones, and whether Rotten Tomatoes had answered for all of them. */
+export type SavedExtras = { contenders: RewindFilm[]; rtSettled: boolean }
 
 /** Saved lists (Supabase on Vercel) and the "has this film been rated" check. */
 export type RewindStore = {
   /** Years with a saved list. */
   saved(): Promise<Map<number, SavedYear>>
   /** Saves a year's list, stamped with REWIND_RANKING_VERSION. */
-  save(year: number, films: RewindFilm[], computedAt: Date, refreshAfter: Date | null): Promise<void>
+  save(year: number, films: RewindFilm[], computedAt: Date, refreshAfter: Date | null, extras: SavedExtras): Promise<void>
   /**
    * The films among these with a definitive OMDb answer (a score, or "no
    * rating", which is an entry with both scores empty), with what it said,
@@ -53,6 +66,8 @@ export type RewindStore = {
    * Films already on record are left as they are.
    */
   queue(films: FilmRef[]): Promise<void>
+  /** The films among these that Rotten Tomatoes has answered for: a page found, or none. */
+  rtAnswered(tmdbIds: number[]): Promise<Set<number>>
 }
 
 // The blend that orders a year: how good people say it is (audience), how good
@@ -211,7 +226,8 @@ export async function refreshRewind(
   const saved = await store.saved()
   const summary = { saved: [] as number[], notReady: [] as { year: number; unchecked: number }[] }
 
-  for (const year of yearsToCheck(saved, opts.cursor, now)) {
+  const settling = new Set(await yearsReadyToSettle(store, saved, now))
+  for (const year of [...yearsToCheck(saved, opts.cursor, now), ...settling]) {
     if (opts.deadline !== undefined && Date.now() > opts.deadline) break
     const films = await yearFilms(token, year)
     const scores = await store.scores(films.map((f) => f.tmdbId))
@@ -232,11 +248,50 @@ export async function refreshRewind(
       summary.notReady.push({ year, unchecked: 0 })
       continue
     }
-    const refreshAfter = year === now.getUTCFullYear() ? new Date(now.getTime() + REFRESH_CURRENT_AFTER_DAYS * DAY) : null
-    await store.save(year, rankFilms(films, scores).slice(0, REWIND_SIZE), now, refreshAfter)
+    const current = year === now.getUTCFullYear()
+    const refreshAfter = current ? new Date(now.getTime() + REFRESH_CURRENT_AFTER_DAYS * DAY) : null
+    const ranked = rankFilms(films, scores).slice(0, REWIND_CONTENDERS)
+    // The current year re-ranks weekly anyway. A past year is settled once Rotten Tomatoes has
+    // answered for its whole top REWIND_CONTENDERS, and until then re-ranks when it has: once,
+    // even if the new ranking lifts a film it hasn't answered for into the top.
+    const rtSettled = !current && (settling.has(year) || await allAnswered(store, ranked.map((f) => f.tmdbId)).catch((err) => {
+      // Only delays the re-rank: the year is saved as unsettled and checked again tomorrow.
+      console.error('rewind: could not check Rotten Tomatoes answers', year, err instanceof Error ? err.message : err)
+      return false
+    }))
+    await store.save(year, ranked.slice(0, REWIND_SIZE), now, refreshAfter, { contenders: ranked.slice(REWIND_SIZE), rtSettled })
     summary.saved.push(year)
   }
   return summary
+}
+
+/** Has Rotten Tomatoes answered for every one of these films? */
+async function allAnswered(store: RewindStore, ids: number[]): Promise<boolean> {
+  const answered = await store.rtAnswered(ids)
+  return ids.every((id) => answered.has(id))
+}
+
+/**
+ * Past years, newest first, whose top REWIND_CONTENDERS were missing Rotten Tomatoes answers
+ * when they were ranked and now have them all: each re-ranks once with the new scores.
+ * Years being rebuilt anyway (an older ranking) wait for that. At most YEARS_PER_RUN a night;
+ * a failed check only delays them, so it is logged and the night goes on.
+ */
+export async function yearsReadyToSettle(store: RewindStore, saved: Map<number, SavedYear>, now: Date): Promise<number[]> {
+  const years: number[] = []
+  const waiting = [...saved]
+    .filter(([year, s]) => year < now.getUTCFullYear() && s.version >= REWIND_RANKING_VERSION && s.unsettledIds?.length)
+    .sort(([a], [b]) => b - a)
+  for (const [year, s] of waiting) {
+    if (years.length >= YEARS_PER_RUN) break
+    try {
+      if (await allAnswered(store, s.unsettledIds!)) years.push(year)
+    } catch (err) {
+      console.error('rewind: could not check Rotten Tomatoes answers', year, err instanceof Error ? err.message : err)
+      break
+    }
+  }
+  return years
 }
 
 /** Read side of the saved lists, for /api/rewind. */
