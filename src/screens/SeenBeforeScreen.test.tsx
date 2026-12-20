@@ -15,7 +15,7 @@ const seen = (tmdbId: number, title: string, year: number | null): WatchEntry =>
 
 const props = { onUnmark: vi.fn(), onAddDate: vi.fn() }
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => { vi.clearAllMocks(); sessionStorage.clear() })
 
 describe('groupByYear', () => {
   it('puts the newest year first, unknown years last, titles A–Z', () => {
@@ -41,6 +41,16 @@ describe('SeenBeforeScreen', () => {
 
     await userEvent.click(within(y1999).getByRole('button', { name: /6 films ›/ }))
     expect(within(y1999).getByText('Film 0')).toBeInTheDocument()
+  })
+
+  it('keeps a year you expanded open when you come back to the screen', async () => {
+    vi.mocked(getSeenBefore).mockReturnValue(Array.from({ length: 6 }, (_, i) => seen(10 + i, `Film ${i}`, 1999)))
+    const { unmount } = render(<SeenBeforeScreen {...props} />)
+    await userEvent.click(screen.getByRole('button', { name: /6 films ›/ }))
+    unmount()
+
+    render(<SeenBeforeScreen {...props} />)
+    expect(within(screen.getByRole('region', { name: '1999' })).getByText('Film 0')).toBeInTheDocument()
   })
 
   it('unmarks from the ⋯ menu', async () => {
