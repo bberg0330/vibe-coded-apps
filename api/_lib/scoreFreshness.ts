@@ -20,16 +20,40 @@ export function settlingSinceYear(now: Date): number {
   return now.getUTCFullYear() - 1
 }
 
+type Dated = { released?: string | null; year?: number | null }
+
 /**
- * Do a film's scores still move? From its release date when we have one (a film not out yet
- * counts too); without one, from its year: this year's and last year's films. With neither, yes:
- * TMDB leaves a film undated until it's announced, so it's usually one not out yet, and a
- * refresh saves its date once TMDB has one.
+ * The settling rule, one row per kind of film, written once for both places that apply it:
+ * in code (stillSettling, for the Rotten Tomatoes sync) and in the database (settlingFilters,
+ * for the OMDb sync's due list). The rows don't overlap, so order doesn't matter, and each
+ * row's `covers` says in code what the null checks in its `filter` say in the database: change
+ * one, change the other on the same line. (`released` is never '': parseReleaseDate saves null.)
  */
-export function stillSettling(film: { released?: string | null; year?: number | null }, now: Date): boolean {
-  if (film.released) return film.released >= settlingSince(now)
-  if (film.year == null) return true
-  return film.year >= settlingSinceYear(now)
+function settlingRule(now: Date) {
+  const since = settlingSince(now)
+  const sinceYear = settlingSinceYear(now)
+  return [
+    // A release date decides when we have one (a film not out yet counts too).
+    { covers: (f: Dated) => Boolean(f.released), isSettling: (f: Dated) => f.released! >= since,
+      filter: `released.gte.${since}` },
+    // Without one, the year: this year's and last year's films (rows saved before release dates were).
+    { covers: (f: Dated) => !f.released && f.year != null, isSettling: (f: Dated) => f.year! >= sinceYear,
+      filter: `released.is.null,year.gte.${sinceYear}` },
+    // With neither, yes: TMDB leaves a film undated until it's announced, so it's usually one
+    // not out yet, and a refresh saves its date once TMDB has one.
+    { covers: (f: Dated) => !f.released && f.year == null, isSettling: () => true,
+      filter: 'released.is.null,year.is.null' },
+  ]
+}
+
+/** Do a film's scores still move? See settlingRule. */
+export function stillSettling(film: Dated, now: Date): boolean {
+  return settlingRule(now).some((row) => row.covers(film) && row.isSettling(film))
+}
+
+/** The settling rule as PostgREST conditions on `released` and `year`, one per kind of film (OR them). */
+export function settlingFilters(now: Date): string[] {
+  return settlingRule(now).map((row) => row.filter)
 }
 
 /**
