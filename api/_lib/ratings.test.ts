@@ -147,6 +147,13 @@ describe('resolveScores', () => {
       expect(cache.put).toHaveBeenCalledWith(new Map([[1812442, { critic: null, audience: null, imdbId: null, year: null, released: null }]]))
     })
 
+    it('falls back to the caller\'s year when TMDB has no release date', async () => {
+      stub(() => hit('81', '7.9', '2019'), () => ({ imdb_id: null, title: 'Parasite', release_date: '' }))
+      const r = await resolveScores([{ tmdbId: 496243, title: 'Parasite', year: 2019 }], KEYS)
+      expect(omdbCalls()[0][0]).toContain('t=Parasite')
+      expect(r.scores.get(496243)).toEqual({ critic: 81, audience: 79 })
+    })
+
     it('keeps a film queued when TMDB is unreachable and there is no year to check a title match against', async () => {
       fetchMock = vi.fn(async (url: string) =>
         url.includes('omdbapi.com') ? ok(hit('67', '6.7', '1985')) : { ok: false, status: 500, json: async () => ({}) })
