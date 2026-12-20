@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { WatchlistScreen } from './WatchlistScreen'
+import { WatchlistScreen, RESTORE_WAIT_MS } from './WatchlistScreen'
+import { setNavigation } from '../hooks/useScrollRestoration'
+import { saveView, DEFAULT_VIEW } from '../data/watchlistView'
+import { getWatchProviders, getMovieGenres } from '../api/tmdb'
 import { resetStoreForTests } from '../data/store'
 import { PROFILES } from '../data/profiles'
 import { emptyStore } from '../types'
@@ -167,5 +170,52 @@ describe('WatchlistScreen where to watch', () => {
     expect(await screen.findByText('Netflix')).toBeInTheDocument()
     expect(screen.queryByText('HBO Max')).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getAllByText('Not on your services')).toHaveLength(2))
+  })
+})
+
+describe('WatchlistScreen scroll restoration', () => {
+  let scrollTo: ReturnType<typeof vi.fn>
+  beforeEach(() => {
+    scrollTo = vi.fn()
+    vi.stubGlobal('scrollTo', scrollTo)
+    sessionStorage.setItem('mn.scroll:watchlist', '500')
+    setNavigation('back')
+  })
+  afterEach(() => { sessionStorage.clear(); vi.mocked(getWatchProviders).mockReset(); vi.mocked(getMovieGenres).mockReset() })
+
+  it('restores at once when the saved view needs nothing that loads', () => {
+    renderScreen()
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 500)
+  })
+
+  it('waits for genres before restoring a genre-filtered list', async () => {
+    saveView({ ...DEFAULT_VIEW, genre: 'Drama' })
+    let answer!: () => void
+    const pending = new Promise<void>((r) => { answer = r })
+    vi.mocked(getWatchProviders).mockImplementation(async () => { await pending; return { streaming: [], rent: [] } })
+    vi.mocked(getMovieGenres).mockImplementation(async () => { await pending; return ['Drama'] })
+    renderScreen()
+    expect(scrollTo).not.toHaveBeenCalledWith(0, 500)
+
+    answer()
+    await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith(0, 500))
+  })
+
+  it('restores anyway once the wait runs out, if a lookup never answers', async () => {
+    saveView({ ...DEFAULT_VIEW, genre: 'Drama' })
+    vi.mocked(getWatchProviders).mockImplementation(() => new Promise(() => {}))
+    vi.mocked(getMovieGenres).mockImplementation(() => new Promise(() => {}))
+    renderScreen()
+    expect(scrollTo).not.toHaveBeenCalledWith(0, 500)
+    await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith(0, 500), { timeout: RESTORE_WAIT_MS + 1000 })
+  })
+
+  it('counts a failed OMDb lookup as done, restoring a Critic-sorted list without waiting out the cap', async () => {
+    saveView({ ...DEFAULT_VIEW, sort: 'critic' })
+    const answers = api()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      new URL(url, 'http://test').pathname === '/api/omdb' ? new Response('down', { status: 500 }) : answers(url)))
+    renderScreen()
+    await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith(0, 500), { timeout: RESTORE_WAIT_MS - 500 })
   })
 })

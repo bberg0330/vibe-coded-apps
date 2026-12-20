@@ -26,47 +26,67 @@ export function lastNavigation(): 'forward' | 'back' {
  * against an empty, still-loading list is the usual way this class of feature
  * ends up flaky).
  *
- * The position is tracked on scroll and saved on cleanup: by unmount time the
- * next screen is already in the DOM and a shorter one has clamped `scrollY`.
- * Saving ONLY on React's unmount cleanup is not enough either: a real page
+ * Restores at most once per visit, and not at all if the user has already
+ * scrolled by hand (wheel, touch or keys) while the screen was still loading,
+ * so a late answer never yanks them back.
+ *
+ * The position is tracked from the first render, ready or not, and saved on
+ * cleanup: by unmount time the next screen is already in the DOM and a shorter
+ * one has clamped `scrollY`. While a restore is still owed, the saved position
+ * is left alone, so leaving before the data loads doesn't overwrite it with the
+ * top. Saving ONLY on React's unmount cleanup is not enough either: a real page
  * reload or iOS Safari evicting a backgrounded tab destroys the JS context
  * before that cleanup ever runs. `pagehide` reliably fires in both cases on
  * iOS; `visibilitychange` is a fallback for WebKit versions where it hasn't.
  */
 export function useScrollRestoration(routeKey: string, ready: boolean): void {
-  const restore = useRef(false)
+  const owed = useRef(false)
+  const movedByHand = useRef(false)
+  const y = useRef(0)
 
   // Before paint, so a tapped screen never flashes at the previous screen's position.
   useLayoutEffect(() => {
-    restore.current = navigation === 'back'
-    if (!restore.current) window.scrollTo(0, 0)
+    owed.current = navigation === 'back' && sessionStorage.getItem(storageKey(routeKey)) !== null
+    movedByHand.current = false
+    if (navigation !== 'back') window.scrollTo(0, 0)
   }, [routeKey])
 
   // A layout effect too, so on a routeKey change its cleanup saves the old key
   // before the effect above scrolls to the top (React runs every layout cleanup first).
   useLayoutEffect(() => {
-    if (!ready) return
-
-    const saved = sessionStorage.getItem(storageKey(routeKey))
-    if (restore.current && saved !== null) window.scrollTo(0, Number(saved))
-
-    // Local to this effect, so a routeKey change can't save the next key's position under this one.
-    let y = window.scrollY
-    const track = () => { y = window.scrollY }
-    const save = () => sessionStorage.setItem(storageKey(routeKey), String(y))
+    y.current = window.scrollY
+    const track = () => { y.current = window.scrollY }
+    const byHand = () => { movedByHand.current = true }
+    // `key` is fixed for this effect, so a routeKey change can't save the next key's position under this one.
+    const key = storageKey(routeKey)
+    const save = () => { if (!owed.current) sessionStorage.setItem(key, String(y.current)) }
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') save()
     }
 
     window.addEventListener('scroll', track, { passive: true })
+    window.addEventListener('wheel', byHand, { passive: true })
+    window.addEventListener('touchmove', byHand, { passive: true })
+    window.addEventListener('keydown', byHand)
     window.addEventListener('pagehide', save)
     document.addEventListener('visibilitychange', onVisibilityChange)
 
     return () => {
       save()
       window.removeEventListener('scroll', track)
+      window.removeEventListener('wheel', byHand)
+      window.removeEventListener('touchmove', byHand)
+      window.removeEventListener('keydown', byHand)
       window.removeEventListener('pagehide', save)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
+  }, [routeKey])
+
+  useLayoutEffect(() => {
+    if (!ready || !owed.current) return
+    owed.current = false
+    if (movedByHand.current) return
+    window.scrollTo(0, Number(sessionStorage.getItem(storageKey(routeKey))))
+    y.current = window.scrollY
   }, [routeKey, ready])
 }

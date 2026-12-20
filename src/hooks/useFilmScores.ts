@@ -40,22 +40,39 @@ export function useRtScores(tmdbId: number): RtScoreData | null {
  */
 function useAskOnceFor<T>(
   tmdbIds: number[], answered: (tmdbId: number) => boolean, ask: (tmdbId: number) => Promise<unknown>, read: (tmdbId: number) => T,
-): (tmdbId: number) => T {
+): ScoresFor<T> {
   const [answers, setAnswers] = useState(0)
+  // Asks finished for this set of ids, answered or not, so a failed lookup still counts as done.
+  const [finished, setFinished] = useState<{ key: string; ids: ReadonlySet<number> }>({ key: '', ids: new Set() })
   const key = tmdbIds.join(',')
   useEffect(() => {
     let live = true
+    setFinished({ key, ids: new Set() })
+    const done = (id: number) => {
+      if (!live) return
+      setAnswers((n) => n + 1)
+      setFinished((f) => ({ key, ids: new Set(f.key === key ? f.ids : []).add(id) }))
+    }
     for (const id of key ? key.split(',').map(Number) : []) {
-      if (!answered(id)) void ask(id).then(() => { if (live) setAnswers((n) => n + 1) })
+      if (!answered(id)) void ask(id).then(() => done(id), () => done(id))
     }
     return () => { live = false }
   }, [key, answered, ask])
   // `answers` is the point: a new function each time an answer lands.
-  return useMemo(() => (tmdbId: number) => read(tmdbId), [answers, key, read])
+  return useMemo(() => {
+    const settled = tmdbIds.every((id) => answered(id) || (finished.key === key && finished.ids.has(id)))
+    return Object.assign((tmdbId: number) => read(tmdbId), { settled })
+  }, [answers, key, read, finished])
 }
 
+/**
+ * A lookup for each film's answer, which is also marked `settled` once every film has
+ * an answer or its lookup has finished without one.
+ */
+export type ScoresFor<T> = ((tmdbId: number) => T) & { settled: boolean }
+
 /** Rotten Tomatoes scores for a list of films, for screens that sort or filter by them. */
-export function useRtScoresFor(tmdbIds: number[]): (tmdbId: number) => RtScoreData | null {
+export function useRtScoresFor(tmdbIds: number[]): ScoresFor<RtScoreData | null> {
   return useAskOnceFor(tmdbIds, hasRtAnswer, ensureRtScores, getRtScores)
 }
 
@@ -66,7 +83,7 @@ const fullOmdbAnswer = (tmdbId: number) => (hasOmdbAnswer(tmdbId) ? getCachedSco
  * OMDb scores for a list of films, for screens that sort or filter by them: each film's
  * full answer, or undefined until it has one (asked for once, batched through /api/omdb).
  */
-export function useOmdbScoresFor(tmdbIds: number[]): (tmdbId: number) => ScoreData | undefined {
+export function useOmdbScoresFor(tmdbIds: number[]): ScoresFor<ScoreData | undefined> {
   return useAskOnceFor(tmdbIds, hasOmdbAnswer, getRottenTomatoesScores, fullOmdbAnswer)
 }
 

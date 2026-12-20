@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { getMovieGenres, getWatchProviders } from '../api/tmdb'
 import { getEnabledServices } from '../data/providers'
 import {
-  SORT_LABELS, SORT_ORDER, applyView, clearFilters, genreCounts, isFiltered, loadView, saveView,
+  SORT_LABELS, SORT_ORDER, applyView, clearFilters, genreCounts, isFiltered, loadView, saveView, viewNeeds,
   type FilmFacts, type WatchlistSort, type WatchlistView,
 } from '../data/watchlistView'
 import { OptionSheet } from '../components/OptionSheet'
@@ -11,6 +11,7 @@ import { WatchlistRow } from '../components/WatchlistRow'
 import { usePlexFilms } from '../hooks/usePlexFilms'
 import { useOmdbScoresFor, useRtScoresFor } from '../hooks/useFilmScores'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
+import { useWaited } from '../hooks/useWaited'
 import { WATCHLIST_ROUTE_KEY } from '../router'
 import type { Profile } from '../data/profiles'
 import type { ServiceKey, WatchEntry, WatchlistEntry } from '../types'
@@ -40,27 +41,37 @@ type Props = {
  * (or a film already looked up elsewhere) costs nothing. A failed lookup
  * leaves that film's facts unknown, which the filters treat as "keep".
  */
-function useFilmFacts(entries: WatchlistEntry[]): ReadonlyMap<number, FilmFacts> {
+/** Each film's facts take this many TMDB lookups: its services and its genres. */
+const LOOKUPS_PER_FILM = 2
+
+function useFilmFacts(entries: WatchlistEntry[]): { facts: ReadonlyMap<number, FilmFacts>; settled: boolean } {
   const [facts, setFacts] = useState<Map<number, FilmFacts>>(new Map())
+  // Lookups answered or failed, for this set of ids: LOOKUPS_PER_FILM per film.
+  const [done, setDone] = useState<{ ids: string; count: number }>({ ids: '', count: 0 })
   const ids = entries.map((e) => e.movie.tmdbId).join(',')
 
   useEffect(() => {
     let cancelled = false
+    setDone({ ids, count: 0 })
     const merge = (id: number, patch: FilmFacts) => {
       if (cancelled) return
       setFacts((prev) => new Map(prev).set(id, { ...prev.get(id), ...patch }))
     }
+    const finish = () => { if (!cancelled) setDone((d) => ({ ids, count: d.ids === ids ? d.count + 1 : 1 })) }
     for (const e of entries) {
       const id = e.movie.tmdbId
-      getWatchProviders(id).then((a) => merge(id, { streaming: a.streaming })).catch(() => {})
-      getMovieGenres(id).then((genres) => merge(id, { genres })).catch(() => {})
+      getWatchProviders(id).then((a) => merge(id, { streaming: a.streaming })).catch(() => {}).finally(finish)
+      getMovieGenres(id).then((genres) => merge(id, { genres })).catch(() => {}).finally(finish)
     }
     return () => { cancelled = true }
     // Keyed on the ids, not the array identity, which changes every render.
   }, [ids])
 
-  return facts
+  return { facts, settled: done.ids === ids && done.count >= entries.length * LOOKUPS_PER_FILM }
 }
+
+/** Longest the Watchlist waits for its data before restoring scroll anyway, so a slow lookup can't strand it. */
+export const RESTORE_WAIT_MS = 2500
 
 /** The film's streaming services that the household has switched on; undefined while unknown. */
 function onOurServices(facts: FilmFacts | undefined): ServiceKey[] | undefined {
@@ -73,13 +84,11 @@ export function WatchlistScreen({
   entries, profiles, profileName, onOpenMovie, onMarkWatched, onRemove, isPending,
   history = [], onRemoveWatched, onKeep, now = () => new Date(),
 }: Props) {
-  useScrollRestoration(WATCHLIST_ROUTE_KEY, true)
-
   const [view, setViewState] = useState<WatchlistView>(() => loadView())
   const setView = (next: WatchlistView) => { setViewState(next); saveView(next) }
   const [sheet, setSheet] = useState<'sort' | 'genre' | 'review' | null>(null)
 
-  const tmdbFacts = useFilmFacts(entries)
+  const { facts: tmdbFacts, settled: factsSettled } = useFilmFacts(entries)
   const plex = usePlexFilms(entries)
   // A film on Plex counts as on our services, like a subscription.
   const facts = useMemo(() => {
@@ -95,6 +104,12 @@ export function WatchlistScreen({
     () => applyView(entries, view, facts, getEnabledServices(), rtFor, omdbFor),
     [entries, view, facts, rtFor, omdbFor],
   )
+  // Restore scroll only once the rows the saved view shows have settled. Plex only ever adds a few
+  // films to the services filter and has no "answered" signal, so the time cap covers it.
+  const needs = viewNeeds(view)
+  const waited = useWaited(RESTORE_WAIT_MS)
+  const settled = (!needs.facts || factsSettled) && (!needs.scores || (rtFor.settled && omdbFor.settled))
+  useScrollRestoration(WATCHLIST_ROUTE_KEY, waited || settled)
   const genres = genreCounts(entries, facts)
   // The prune card counts the whole shared list, whatever the filters show.
   const watched = watchedOnWatchlist(entries, history)
