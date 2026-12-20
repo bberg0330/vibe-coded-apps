@@ -8,6 +8,7 @@ import { YourYearCard } from '../components/YourYearCard'
 import { recapYears, yearSummary } from '../data/yourYear'
 import type { WatchEntry } from '../types'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
+import { REWIND_ROUTE_KEY } from '../router'
 
 /** Rewind home: a grid of every year that's ready, newest first, with household progress. */
 export function RewindScreen({ onOpenYear, history = [], onOpenYourYear }: {
@@ -19,8 +20,7 @@ export function RewindScreen({ onOpenYear, history = [], onOpenYourYear }: {
   const [years, setYears] = useState<RewindYearSummary[] | null>(null)
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  // Back lands where you left this screen.
-  useScrollRestoration('rewind', years !== null || error)
+  useScrollRestoration(REWIND_ROUTE_KEY, years !== null || error)
 
   useEffect(() => {
     let live = true

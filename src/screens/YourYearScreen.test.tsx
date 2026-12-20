@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { YourYearScreen } from './YourYearScreen'
+import { setNavigation } from '../hooks/useScrollRestoration'
 import type { Rating, WatchEntry } from '../types'
 
 const profiles = [{ id: 'laura', name: 'Laura' }, { id: 'brian', name: 'Brian' }] as never
@@ -50,5 +51,18 @@ describe('YourYearScreen', () => {
   it('hides Top-rated film when nothing was rated', () => {
     render(<YourYearScreen year={2025} history={history} profiles={profiles} onChangeYear={vi.fn()} />)
     expect(screen.queryByRole('region', { name: /Top-rated film/ })).toBeNull()
+  })
+})
+
+describe('YourYearScreen scroll restoration', () => {
+  afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear() })
+
+  it('going back restores where the screen was scrolled', () => {
+    const scrollTo = vi.fn()
+    vi.stubGlobal('scrollTo', scrollTo)
+    sessionStorage.setItem('mn.scroll:rewind/your/2026', '310')
+    setNavigation('back')
+    render(<YourYearScreen year={2026} history={[night('2026-03-01')]} profiles={profiles} onChangeYear={vi.fn()} />)
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 310)
   })
 })

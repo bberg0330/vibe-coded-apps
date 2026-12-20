@@ -37,7 +37,7 @@ beforeEach(() => {
     id === 1 ? { streaming: ['netflix'], rent: [] } : id === 2 ? { streaming: [], rent: ['youtube'] } : { streaming: ['hbomax'], rent: [] })
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear() })
 
 const titles = () => screen.getAllByText(/^Film \d$/).map((e) => e.textContent)
 
@@ -111,12 +111,11 @@ describe('RewindYearScreen', () => {
     vi.mocked(getRewindYear).mockResolvedValue({ films: [film(1), film(2), film(3)], formerIds: [] })
     const scrollTo = vi.fn()
     vi.stubGlobal('scrollTo', scrollTo)
-    sessionStorage.setItem('mn.scroll:rewind-year:2019', '640')
+    sessionStorage.setItem('mn.scroll:rewind/2019', '640')
     setNavigation('back')
     render(<RewindYearScreen {...props} />)
 
     await screen.findByText('Film 1')
     expect(scrollTo).toHaveBeenLastCalledWith(0, 640)
-    sessionStorage.clear()
   })
 })

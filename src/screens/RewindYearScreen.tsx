@@ -4,6 +4,7 @@ import { getWatchProviders } from '../api/tmdb'
 import { getCachedScores, type RtScoreData } from '../data/scores'
 import { useRtScoresFor } from '../hooks/useFilmScores'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
+import { rewindYearRouteKey } from '../router'
 import { movieBlend } from '../data/scoreBlend'
 import { getEnabledServices } from '../data/providers'
 import { whereToWatch } from '../data/providerIds'
@@ -61,8 +62,7 @@ export function RewindYearScreen({
   const [sort, setSort] = useState<Sort>('rating')
   const [sortOpen, setSortOpen] = useState(false)
 
-  // Back from a film lands where you left the list, once its rows have rendered.
-  useScrollRestoration(`rewind-year:${year}`, films !== null || error)
+  useScrollRestoration(rewindYearRouteKey(year), films !== null || error)
 
   useEffect(() => {
     let live = true
