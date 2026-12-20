@@ -265,13 +265,17 @@ has no public URL, so it needs no `CRON_SECRET`. Apply
 `supabase/migrations/20261218000000_plex.sql` and
 `supabase/migrations/20261219000000_rotten_tomatoes.sql` and
 `supabase/migrations/20261220000000_score_release_date.sql` and
-`supabase/migrations/20261220010000_rewind_contenders.sql` before deploying.
+`supabase/migrations/20261220010000_rewind_contenders.sql` and
+`supabase/migrations/20261220020000_rt_review_counts.sql` before deploying.
 `20261220000000_score_release_date.sql` adds `movie_night_scores.released`, which the
 nightly sync reads and writes: without it the sync's score reads fail.
 `20261220010000_rewind_contenders.sql` adds `contenders` and `rt_settled` to
 `movie_night_rewind_years`, which the Rewind step and the Rotten Tomatoes sync read
 and write: without them the Rewind step fails, and the nightly run stops there,
 so Rotten Tomatoes, alerts and Plex are skipped too.
+`20261220020000_rt_review_counts.sql` adds `critic_review_count`, `audience_rating_count` and
+`counts_read` to `movie_night_rt`, which `/api/rt` and the Rotten Tomatoes sync read and write:
+without them every Rotten Tomatoes lookup fails.
 `20261208000000_store_revision.sql` adds `movie_night_store.revision`, which `/api/store` writes against
 (compare-and-swap, retried a few times, then 503): without it every store
 write fails.
