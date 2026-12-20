@@ -20,7 +20,10 @@ describe('stillSettling', () => {
   it('goes by the year without one: this year and last', () => {
     expect(stillSettling({ year: 2025 }, NOW)).toBe(true)
     expect(stillSettling({ year: 2024 }, NOW)).toBe(false)
-    expect(stillSettling({ released: null, year: null }, NOW)).toBe(false)
+  })
+  it('counts a film with neither as settling: usually one not out yet, which TMDB will date', () => {
+    expect(stillSettling({ released: null, year: null }, NOW)).toBe(true)
+    expect(stillSettling({}, NOW)).toBe(true)
   })
 })
 

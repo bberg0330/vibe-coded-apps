@@ -107,7 +107,7 @@ describe('without Supabase credentials', () => {
 })
 
 describe('dueFilter', () => {
-  it('selects never-fetched rows and films still settling past their refresh date', () => {
+  it('selects never-fetched rows and films still settling past their refresh date, undated ones included', () => {
     const day = 24 * 60 * 60 * 1000
     const refresh = new Date(NOW.getTime() - REFRESH_EVERY_DAYS * day).toISOString()
     expect(dueFilter(NOW)).toBe([
@@ -116,6 +116,8 @@ describe('dueFilter', () => {
       `and(released.gte.2026-03-17,fetched_at.lt.${refresh})`,
       // No release date on record yet: this year's and last year's films, until a refresh saves one.
       `and(released.is.null,year.gte.2025,fetched_at.lt.${refresh})`,
+      // Neither: usually a film not out yet. Re-read weekly until TMDB dates it.
+      `and(released.is.null,year.is.null,fetched_at.lt.${refresh})`,
     ].join(','))
   })
 })
