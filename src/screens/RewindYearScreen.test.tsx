@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RewindYearScreen } from './RewindYearScreen'
+import { setNavigation } from '../hooks/useScrollRestoration'
 import { whereToWatch } from '../data/providerIds'
 import { getRewindYear } from '../api/rewind'
 import { getWatchProviders } from '../api/tmdb'
@@ -104,5 +105,18 @@ describe('RewindYearScreen', () => {
     expect(screen.getByTitle('Tomatometer')).toHaveTextContent('🍅 88%')
     expect(screen.getByTitle('Popcornmeter')).toHaveTextContent('🍿 94%')
     expect(screen.queryByText('⭐')).not.toBeInTheDocument()
+  })
+
+  it('going back restores where the list was scrolled, once its films load', async () => {
+    vi.mocked(getRewindYear).mockResolvedValue({ films: [film(1), film(2), film(3)], formerIds: [] })
+    const scrollTo = vi.fn()
+    vi.stubGlobal('scrollTo', scrollTo)
+    sessionStorage.setItem('mn.scroll:rewind-year:2019', '640')
+    setNavigation('back')
+    render(<RewindYearScreen {...props} />)
+
+    await screen.findByText('Film 1')
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 640)
+    sessionStorage.clear()
   })
 })
