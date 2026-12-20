@@ -34,7 +34,7 @@ const {
 const { REWIND_RANKING_VERSION } = await import('./rewind')
 
 const NOW = new Date('2026-06-15T12:00:00.000Z')
-const callsTo = (method: string) => calls.filter((c) => c.method === method)
+const callsTo = (method: string, table?: string) => calls.filter((c) => c.method === method && (table === undefined || c.table === table))
 
 beforeEach(() => {
   calls = []
@@ -155,7 +155,17 @@ describe('score cache', () => {
     results = [{ data: [] }, { data: Array.from({ length: 1000 }, (_, i) => row(i + 1)) }, { data: [row(1001)] }]
     const all = await supabaseScoreReader()!.all()
     expect(Object.keys(all)).toHaveLength(1001)
-    expect(callsTo('range').map((c) => c.args)).toEqual([[0, 999], [1000, 1999]])
+    expect(callsTo('range', 'movie_night_rt').map((c) => c.args)).toEqual([[0, 999], [1000, 1999]])
+  })
+
+  it('reader.all: reads OMDb scores in pages of 1000, in tmdb id order, until a short page', async () => {
+    const row = (id: number) => ({ tmdb_id: id, critic: 60, audience: 70 })
+    results = [{ data: Array.from({ length: 1000 }, (_, i) => row(i + 1)) }, { data: [row(1001)] }, { data: [] }]
+    const all = await supabaseScoreReader()!.all()
+    expect(Object.keys(all)).toHaveLength(1001)
+    expect(callsTo('range', 'movie_night_scores').map((c) => c.args)).toEqual([[0, 999], [1000, 1999]])
+    // A stable order, so pages neither skip nor repeat rows.
+    expect(callsTo('order', 'movie_night_scores')[0].args).toEqual(['tmdb_id'])
   })
 
   it('reader.all: still serves the OMDb scores when the Rotten Tomatoes read fails', async () => {
