@@ -114,10 +114,10 @@ export function supabaseScoreReader(): { all(): Promise<Record<string, ScoreData
   const supabase = createClient(url, key)
   return {
     async all() {
-      const { data, error } = await currentAnswers(supabase.from(TABLE).select('tmdb_id, critic, audience'))
-      if (error) throw error
       const scores: Record<string, ScoreData> = {}
-      for (const row of data ?? []) scores[String(row.tmdb_id)] = { critic: row.critic, audience: row.audience }
+      const rows = await readAllPages<{ tmdb_id: number; critic: number | null; audience: number | null }>((from, to) =>
+        currentAnswers(supabase.from(TABLE).select('tmdb_id, critic, audience')).order('tmdb_id').range(from, to))
+      for (const row of rows) scores[String(row.tmdb_id)] = { critic: row.critic, audience: row.audience }
       // Rotten Tomatoes pages we've read. A failure here costs the RT scores, not the OMDb ones.
       try {
         for (const [id, rt] of await readRtScores(supabase)) scores[id] = { ...scores[id], rt }
@@ -129,7 +129,19 @@ export function supabaseScoreReader(): { all(): Promise<Record<string, ScoreData
   }
 }
 
-const RT_PAGE = 1000
+/** The most rows one Supabase read returns (the API's max rows): bigger reads go in pages. */
+const PAGE = 1000
+
+/** Every row of a read, one page at a time until a short page. `page` must order its rows, so pages neither skip nor repeat. */
+async function readAllPages<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const rows: T[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1)
+    if (error) throw error
+    rows.push(...(data ?? []))
+    if ((data?.length ?? 0) < PAGE) return rows
+  }
+}
 
 /** The score columns of a `movie_night_rt` row. */
 type RtScoreRow = {
@@ -156,22 +168,19 @@ function rtScoresFromRow(r: RtScoreRow): RtScoreData | null {
  */
 async function readRtScores(supabase: SupabaseClient): Promise<Map<string, RtScoreData | null>> {
   const out = new Map<string, RtScoreData | null>()
-  for (let from = 0; ; from += RT_PAGE) {
-    const { data, error } = await supabase
-      .from('movie_night_rt')
-      .select('tmdb_id, status, last_error, tomatometer, popcornmeter, critics_sentiment, audience_sentiment, certified_fresh, verified_hot')
-      .in('status', ['found', 'not_found']).order('tmdb_id').range(from, from + RT_PAGE - 1)
-    if (error) throw error
-    for (const r of data ?? []) {
-      const id = String(r.tmdb_id)
-      if (r.status === 'not_found') {
-        if (!r.last_error) out.set(id, null)
-        continue
-      }
-      out.set(id, rtScoresFromRow(r))
+  const rows = await readAllPages<RtScoreRow & { tmdb_id: number; status: string; last_error: string | null }>((from, to) => supabase
+    .from('movie_night_rt')
+    .select('tmdb_id, status, last_error, tomatometer, popcornmeter, critics_sentiment, audience_sentiment, certified_fresh, verified_hot')
+    .in('status', ['found', 'not_found']).order('tmdb_id').range(from, to))
+  for (const r of rows) {
+    const id = String(r.tmdb_id)
+    if (r.status === 'not_found') {
+      if (!r.last_error) out.set(id, null)
+      continue
     }
-    if ((data?.length ?? 0) < RT_PAGE) return out
+    out.set(id, rtScoresFromRow(r))
   }
+  return out
 }
 
 /** Backfill progress in `movie_night_backfill` (one row), plus "is it stored yet" checks. */
