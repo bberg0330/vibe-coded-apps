@@ -7,7 +7,7 @@ import { REWIND_RANKING_VERSION, type RewindReader, type RewindStore, type Saved
 import type { AlertStore } from './alerts'
 import type { PlexAccount, PlexServer, PlexStore } from './plex'
 import type { RtFilm, RtKnown, RtStore } from './rottenTomatoes.js'
-import { REFRESH_EVERY_DAYS, parseReleaseDate, settlingSince, settlingSinceYear } from './scoreFreshness.js'
+import { REFRESH_EVERY_DAYS, parseReleaseDate, settlingFilters } from './scoreFreshness.js'
 import type { RtScoreData, ScoreData } from '../../src/data/scores'
 
 const TABLE = 'movie_night_scores'
@@ -42,15 +42,7 @@ export function currentAnswers<Q extends { gte(column: string, value: string): Q
  */
 export function dueFilter(now: Date): string {
   const stale = new Date(now.getTime() - REFRESH_EVERY_DAYS * DAY).toISOString()
-  // The same rule as stillSettling, as a filter: keep the two in step.
-  return [
-    'fetched_at.is.null',
-    `and(released.gte.${settlingSince(now)},fetched_at.lt.${stale})`,
-    // No release date but a year (rows saved before release dates were): the year decides.
-    `and(released.is.null,year.gte.${settlingSinceYear(now)},fetched_at.lt.${stale})`,
-    // Neither: usually a film not out yet, re-read until TMDB dates it.
-    `and(released.is.null,year.is.null,fetched_at.lt.${stale})`,
-  ].join(',')
+  return ['fetched_at.is.null', ...settlingFilters(now).map((f) => `and(${f},fetched_at.lt.${stale})`)].join(',')
 }
 
 /**

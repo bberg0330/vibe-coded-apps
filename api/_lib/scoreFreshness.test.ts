@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseReleaseDate, settlingSince, settlingSinceYear, stillSettling } from './scoreFreshness'
+import { parseReleaseDate, settlingFilters, settlingSince, settlingSinceYear, stillSettling } from './scoreFreshness'
 
 const NOW = new Date('2026-12-19T23:30:00Z')
 
@@ -24,6 +24,16 @@ describe('stillSettling', () => {
   it('counts a film with neither as settling: usually one not out yet, which TMDB will date', () => {
     expect(stillSettling({ released: null, year: null }, NOW)).toBe(true)
     expect(stillSettling({}, NOW)).toBe(true)
+  })
+})
+
+describe('settlingFilters', () => {
+  it('states the same rule as stillSettling, one PostgREST condition per kind of film', () => {
+    expect(settlingFilters(NOW)).toEqual([
+      'released.gte.2026-09-20',
+      'released.is.null,year.gte.2025',
+      'released.is.null,year.is.null',
+    ])
   })
 })
 
