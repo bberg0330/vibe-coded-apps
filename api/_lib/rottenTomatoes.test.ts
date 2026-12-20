@@ -199,6 +199,9 @@ describe('isDue', () => {
     expect(isDue(settled, old(false), NOW)).toBe(true)
     expect(isDue(settled, old(true), NOW)).toBe(false)
     expect(isDue(settled, old(undefined), NOW)).toBe(false)
+    // A page checked an hour ago (say the look missed) waits a day before another try.
+    expect(isDue(settled, { ...known('found', 1 / 24), countsRead: false }, NOW)).toBe(false)
+    expect(isDue(settled, { ...known('found', 1.1), countsRead: false }, NOW)).toBe(true)
   })
   it('tries a freshly supplied manual path at once, unless the film is already found', () => {
     expect(isDue(film(), known('not_found', 1, 'm/x'), NOW)).toBe(true)

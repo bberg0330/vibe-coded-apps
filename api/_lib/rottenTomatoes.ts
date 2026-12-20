@@ -290,8 +290,8 @@ export function isDue(film: RtFilm, known: RtKnown | undefined, now: Date): bool
   const age = now.getTime() - known.checkedAt.getTime()
   if (known.status === 'blocked') return age >= RETRY_BLOCKED_HOURS * HOUR_MS
   if (known.status === 'not_found') return age >= (known.lastError ? RETRY_ERROR_HOURS * HOUR_MS : RETRY_NOT_FOUND_DAYS * DAY_MS)
-  // A page saved before counts were read: once more, whatever its age, to get them.
-  if (known.status === 'found' && known.countsRead === false) return true
+  // A page saved before counts were read: once more, whatever its age, to get them. A look that missed (the page moved) is tried again after a day, not every run.
+  if (known.status === 'found' && known.countsRead === false && age >= RETRY_ERROR_HOURS * HOUR_MS) return true
   // A found page: re-read weekly while its scores still move, then never.
   return stillSettling(film, now) && age >= REFRESH_EVERY_DAYS * DAY_MS
 }
