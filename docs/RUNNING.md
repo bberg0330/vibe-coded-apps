@@ -130,8 +130,11 @@ no scores on its card, with no fallback to the other two.
   jitter). Run it now from the project's **Schedules** page (Run Schedule)
   or with `vercel schedules invoke ratings-sync`. It first rates this year's
   films with 150+ TMDB votes that aren't in the table yet (Rewind's current
-  year), then re-checks queued films, "no rating" answers older than 30 days, and films
-  from this year or last whose scores are over a week old, spending at most
+  year), then re-checks queued films and films whose scores (or "no rating"
+  answer) are over a week old and still settling: released in the last 90 days
+  or not out yet (`api/_lib/scoreFreshness.ts`; a row with no `released` date yet
+  goes by its year, this year or last). After that a film's scores are never re-read.
+  It spends at most
   `OMDB_SYNC_BUDGET` requests (default 950, leaving 50 for lookups in the app) and stopping at the limit.
   Whatever budget is left goes to a **backfill**: films not yet in the table,
   from TMDB's discover list (most popular first, at least 50 TMDB votes), starting
@@ -185,8 +188,8 @@ and Verified Hot flags in `movie_night_rt`. It runs after Rewind, before alerts
 newest year first, then, while the night has room, every other film in
 `movie_night_scores` that has a year, newest first (read 500 at a time, at most
 20 reads a night; their titles come from TMDB), at most `RT_SYNC_LIMIT` films a run (default 600, three at a
-time with a short pause). Found pages are re-read weekly for this year's and
-last year's films and every two months for older ones.
+time with a short pause). Found pages are re-read weekly until 90 days after the
+film's release, then never (the same rule as OMDb's, `api/_lib/scoreFreshness.ts`).
 
 - **Finding the page**: `m/<title>` first, then `m/<title>_<year>`, accepting
   a page only if its release year is within one of TMDB's. If neither works,
@@ -237,7 +240,10 @@ has no public URL, so it needs no `CRON_SECRET`. Apply
 `supabase/migrations/20261125000000_rewind_ranking_version.sql` and
 `supabase/migrations/20261208000000_store_revision.sql` and
 `supabase/migrations/20261218000000_plex.sql` and
-`supabase/migrations/20261219000000_rotten_tomatoes.sql` before deploying.
+`supabase/migrations/20261219000000_rotten_tomatoes.sql` and
+`supabase/migrations/20261220000000_score_release_date.sql` before deploying.
+`20261220000000_score_release_date.sql` adds `movie_night_scores.released`, which the
+nightly sync reads and writes: without it the sync's score reads fail.
 `20261208000000_store_revision.sql` adds `movie_night_store.revision`, which `/api/store` writes against
 (compare-and-swap, retried a few times, then 503): without it every store
 write fails.

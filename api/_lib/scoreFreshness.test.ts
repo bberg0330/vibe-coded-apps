@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest'
+import { parseReleaseDate, settlingSince, settlingSinceYear, stillSettling } from './scoreFreshness'
+
+const NOW = new Date('2026-12-19T23:30:00Z')
+
+describe('settlingSince', () => {
+  it('is the date 90 days back, in UTC', () => expect(settlingSince(NOW)).toBe('2026-09-20'))
+})
+
+describe('settlingSinceYear', () => {
+  it('is last year', () => expect(settlingSinceYear(NOW)).toBe(2025))
+})
+
+describe('stillSettling', () => {
+  it('goes by the release date when there is one, counting day 90 and films not out yet', () => {
+    expect(stillSettling({ released: '2026-09-20', year: 2026 }, NOW)).toBe(true)
+    expect(stillSettling({ released: '2026-09-19', year: 2026 }, NOW)).toBe(false)
+    expect(stillSettling({ released: '2027-05-01', year: 2027 }, NOW)).toBe(true)
+  })
+  it('goes by the year without one: this year and last', () => {
+    expect(stillSettling({ year: 2025 }, NOW)).toBe(true)
+    expect(stillSettling({ year: 2024 }, NOW)).toBe(false)
+    expect(stillSettling({ released: null, year: null }, NOW)).toBe(false)
+  })
+})
+
+describe('parseReleaseDate', () => {
+  it('keeps a YYYY-MM-DD date', () => expect(parseReleaseDate('1972-03-24')).toBe('1972-03-24'))
+  it('drops anything else', () => {
+    for (const v of ['', '2026', '24 Mar 1972', null, undefined, 19720324]) expect(parseReleaseDate(v)).toBeNull()
+  })
+})

@@ -2,6 +2,7 @@
 // each test checks what the store *sent* (filters, rows, chunking) and how it
 // maps what comes back. The SQL itself is covered by the migrations.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { REFRESH_EVERY_DAYS } from './scoreFreshness'
 
 type Call = { table?: string; method: string; args: unknown[] }
 let calls: Call[]
@@ -28,7 +29,6 @@ vi.mock('@supabase/supabase-js', () => ({
 
 const {
   dueFilter, METASCORE_SINCE, supabaseScoreCache, supabaseScoreReader, supabaseBackfillStore, supabaseRewindStore, supabaseRewindReader, supabaseAlertStore, supabaseRtStore,
-  RETRY_EMPTY_AFTER_DAYS, REFRESH_RECENT_AFTER_DAYS,
 } = await import('./scoreCache')
 
 const { REWIND_RANKING_VERSION } = await import('./rewind')
@@ -64,13 +64,14 @@ describe('Rotten Tomatoes store', () => {
     for (const column of ['rt_path', 'tomatometer', 'popcornmeter', 'found_by', 'certified_fresh']) expect(row).not.toHaveProperty(column)
   })
 
-  it('films: lists the saved Rewind lists newest year first, taking the year from the release date', async () => {
+  it('films: lists the saved Rewind lists newest year first, taking the year and release date from the release date', async () => {
     results = [{ data: [
       { year: 2026, films: [{ tmdbId: 1, title: 'A', releaseDate: '2026-03-01' }, { tmdbId: 2, title: 'B' }, { title: 'no id' }] },
       { year: 2025, films: [{ tmdbId: 3, title: 'C', releaseDate: '2024-12-31' }] },
     ] }]
     expect(await supabaseRtStore()!.films()).toEqual([
-      { tmdbId: 1, title: 'A', year: 2026 }, { tmdbId: 2, title: 'B', year: 2026 }, { tmdbId: 3, title: 'C', year: 2024 },
+      { tmdbId: 1, title: 'A', year: 2026, released: '2026-03-01' }, { tmdbId: 2, title: 'B', year: 2026, released: null },
+      { tmdbId: 3, title: 'C', year: 2024, released: '2024-12-31' },
     ])
   })
 
@@ -90,15 +91,16 @@ describe('without Supabase credentials', () => {
 })
 
 describe('dueFilter', () => {
-  it('selects never-fetched rows, rows from before the Metascore switch, empty answers past their retry date, and recent films past their refresh date', () => {
+  it('selects never-fetched rows, rows from before the Metascore switch, and films still settling past their refresh date', () => {
     const day = 24 * 60 * 60 * 1000
-    const retry = new Date(NOW.getTime() - RETRY_EMPTY_AFTER_DAYS * day).toISOString()
-    const refresh = new Date(NOW.getTime() - REFRESH_RECENT_AFTER_DAYS * day).toISOString()
+    const refresh = new Date(NOW.getTime() - REFRESH_EVERY_DAYS * day).toISOString()
     expect(dueFilter(NOW)).toBe([
       'fetched_at.is.null',
       `fetched_at.lt.${METASCORE_SINCE}`,
-      `and(critic.is.null,audience.is.null,fetched_at.lt.${retry})`,
-      `and(year.gte.2025,fetched_at.lt.${refresh})`,
+      // Released in the last 90 days (or not out yet): re-read weekly, "no rating" answers included. After that, never.
+      `and(released.gte.2026-03-17,fetched_at.lt.${refresh})`,
+      // No release date on record yet: this year's and last year's films, until a refresh saves one.
+      `and(released.is.null,year.gte.2025,fetched_at.lt.${refresh})`,
     ].join(','))
   })
 })
@@ -177,10 +179,11 @@ describe('score cache', () => {
   })
 
   it('put: upserts by tmdb_id, stamping fetched_at and defaulting missing scores to null', async () => {
-    await supabaseScoreCache()!.put(new Map([[7, { imdbId: 'tt7', year: 2020 }]]) as never)
+    await supabaseScoreCache()!.put(new Map([[7, { imdbId: 'tt7', year: 2020, released: '2020-02-14' }], [8, { imdbId: null, year: null }]]) as never)
     const [rows, options] = callsTo('upsert')[0].args as [Array<Record<string, unknown>>, unknown]
     expect(options).toEqual({ onConflict: 'tmdb_id' })
-    expect(rows[0]).toMatchObject({ tmdb_id: 7, critic: null, audience: null, imdb_id: 'tt7', year: 2020 })
+    expect(rows[0]).toMatchObject({ tmdb_id: 7, critic: null, audience: null, imdb_id: 'tt7', year: 2020, released: '2020-02-14' })
+    expect(rows[1]).toMatchObject({ tmdb_id: 8, released: null })
     expect(typeof rows[0].fetched_at).toBe('string')
   })
 
@@ -192,9 +195,9 @@ describe('score cache', () => {
   })
 
   it('due: oldest first (never-fetched first, newest year breaking ties), capped at the limit', async () => {
-    results = [{ data: [{ tmdb_id: '9', year: 2024 }] }]
+    results = [{ data: [{ tmdb_id: '9', year: 2024, released: '2024-05-03' }] }]
     const due = await supabaseScoreCache()!.due(25, NOW)
-    expect(due).toEqual([{ tmdbId: 9, year: 2024 }])
+    expect(due).toEqual([{ tmdbId: 9, year: 2024, released: '2024-05-03' }])
     expect(callsTo('or')[0].args).toEqual([dueFilter(NOW)])
     expect(callsTo('order').map((c) => c.args)).toEqual([
       ['fetched_at', { ascending: true, nullsFirst: true }],
@@ -361,8 +364,8 @@ describe('alert store', () => {
 
 describe('Rotten Tomatoes store', () => {
   it('scored: reads films with a year from the score table, newest first, one page at a time', async () => {
-    results = [{ data: [{ tmdb_id: 7, year: 2026 }, { tmdb_id: '8', year: 1999 }] }]
-    expect(await supabaseRtStore()!.scored!(500, 500)).toEqual([{ tmdbId: 7, year: 2026 }, { tmdbId: 8, year: 1999 }])
+    results = [{ data: [{ tmdb_id: 7, year: 2026, released: '2026-11-20' }, { tmdb_id: '8', year: 1999, released: null }] }]
+    expect(await supabaseRtStore()!.scored!(500, 500)).toEqual([{ tmdbId: 7, year: 2026, released: '2026-11-20' }, { tmdbId: 8, year: 1999, released: null }])
     expect(calls[0].table).toBe('movie_night_scores')
     expect(callsTo('not')[0].args).toEqual(['year', 'is', null])
     expect(callsTo('order').map((c) => c.args)).toEqual([['year', { ascending: false }], ['tmdb_id']])
