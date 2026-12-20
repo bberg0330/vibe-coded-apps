@@ -226,7 +226,7 @@ export async function refreshRewind(
   const saved = await store.saved()
   const summary = { saved: [] as number[], notReady: [] as { year: number; unchecked: number }[] }
 
-  const settling = new Set(await settledYears(store, saved, now))
+  const settling = new Set(await yearsReadyToSettle(store, saved, now))
   for (const year of [...yearsToCheck(saved, opts.cursor, now), ...settling]) {
     if (opts.deadline !== undefined && Date.now() > opts.deadline) break
     const films = await yearFilms(token, year)
@@ -254,7 +254,11 @@ export async function refreshRewind(
     // The current year re-ranks weekly anyway. A past year is settled once Rotten Tomatoes has
     // answered for its whole top REWIND_CONTENDERS, and until then re-ranks when it has: once,
     // even if the new ranking lifts a film it hasn't answered for into the top.
-    const rtSettled = !current && (settling.has(year) || await allAnswered(store, ranked.map((f) => f.tmdbId)))
+    const rtSettled = !current && (settling.has(year) || await allAnswered(store, ranked.map((f) => f.tmdbId)).catch((err) => {
+      // Only delays the re-rank: the year is saved as unsettled and checked again tomorrow.
+      console.error('rewind: could not check Rotten Tomatoes answers', year, err instanceof Error ? err.message : err)
+      return false
+    }))
     await store.save(year, ranked.slice(0, REWIND_SIZE), now, refreshAfter, { contenders: ranked.slice(REWIND_SIZE), rtSettled })
     summary.saved.push(year)
   }
@@ -273,7 +277,7 @@ async function allAnswered(store: RewindStore, ids: number[]): Promise<boolean> 
  * Years being rebuilt anyway (an older ranking) wait for that. At most YEARS_PER_RUN a night;
  * a failed check only delays them, so it is logged and the night goes on.
  */
-export async function settledYears(store: RewindStore, saved: Map<number, SavedYear>, now: Date): Promise<number[]> {
+export async function yearsReadyToSettle(store: RewindStore, saved: Map<number, SavedYear>, now: Date): Promise<number[]> {
   const years: number[] = []
   const waiting = [...saved]
     .filter(([year, s]) => year < now.getUTCFullYear() && s.version >= REWIND_RANKING_VERSION && s.unsettledIds?.length)

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   criticWeightFor, handleRewind, rankFilms, refreshRewind, rewindScore, yearsToCheck,
-  settledYears, REWIND_CONTENDERS, REWIND_RANKING_VERSION, REWIND_SIZE, YEARS_PER_RUN, type RewindFilm, type RewindStore, type SavedExtras, type SavedYear,
+  yearsReadyToSettle, REWIND_CONTENDERS, REWIND_RANKING_VERSION, REWIND_SIZE, YEARS_PER_RUN, type RewindFilm, type RewindStore, type SavedExtras, type SavedYear,
 } from './rewind'
 import { rt } from '../../src/data/rtScores.testutil'
 import type { ScoreData } from '../../src/data/scores'
@@ -377,6 +377,20 @@ describe('refreshRewind', () => {
     expect(store.save.mock.calls[0][4].rtSettled).toBe(true)
   })
 
+  it('still saves a past year, as unsettled, when the Rotten Tomatoes check fails, and logs it', async () => {
+    stubDiscover({ 2025: range(1, 5) })
+    const store = memoryStore(new Map([[2026, current()]]))
+    store.rtAnswered.mockRejectedValueOnce(new Error('table down'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const summary = await refreshRewind('tmdb', store, { cursor: { year: 2024, page: 1 }, now: NOW })
+
+    expect(summary.saved).toEqual([2025])
+    expect(store.save.mock.calls[0][4].rtSettled).toBe(false)
+    expect(log).toHaveBeenCalledWith('rewind: could not check Rotten Tomatoes answers', 2025, 'table down')
+    log.mockRestore()
+  })
+
   it('stops starting years after the deadline', async () => {
     stubDiscover({ 2026: [1] })
     const store = memoryStore()
@@ -387,7 +401,7 @@ describe('refreshRewind', () => {
   })
 })
 
-describe('settledYears', () => {
+describe('yearsReadyToSettle', () => {
   const unsettled = (ids: number[]): SavedYear => ({ ...current(), unsettledIds: ids })
 
   it('skips the current year, settled years and years waiting for a rebuild', async () => {
@@ -395,20 +409,20 @@ describe('settledYears', () => {
     const saved = new Map<number, SavedYear>([
       [2026, unsettled([1])], [2025, current()], [2024, { ...unsettled([2]), version: REWIND_RANKING_VERSION - 1 }], [2023, unsettled([3])],
     ])
-    expect(await settledYears(store, saved, NOW)).toEqual([2023])
+    expect(await yearsReadyToSettle(store, saved, NOW)).toEqual([2023])
   })
 
   it(`takes at most ${YEARS_PER_RUN} a night, newest first`, async () => {
     const store = memoryStore(new Map(), undefined, () => true)
     const saved = new Map(range(2010, 10).map((y) => [y, unsettled([y])] as const))
-    expect(await settledYears(store, saved, NOW)).toEqual(range(2015, YEARS_PER_RUN).reverse())
+    expect(await yearsReadyToSettle(store, saved, NOW)).toEqual(range(2015, YEARS_PER_RUN).reverse())
   })
 
   it('logs a failed check and lets the night go on', async () => {
     const store = memoryStore()
     store.rtAnswered.mockRejectedValueOnce(new Error('table down'))
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    expect(await settledYears(store, new Map([[2020, unsettled([1])]]), NOW)).toEqual([])
+    expect(await yearsReadyToSettle(store, new Map([[2020, unsettled([1])]]), NOW)).toEqual([])
     expect(log).toHaveBeenCalledWith('rewind: could not check Rotten Tomatoes answers', 2020, 'table down')
     log.mockRestore()
   })

@@ -164,8 +164,11 @@ no scores on its card, with no fallback to the other two.
   Rotten Tomatoes sync looks them up too, and whether Rotten Tomatoes had
   answered (a page found, or none) for all of the year's top 300 when it was
   ranked (`rt_settled`). A past year that hadn't re-ranks once it has, up to
-  five a night (`settledYears` in `api/_lib/rewind.ts`), so a film just outside
+  five a night (`yearsReadyToSettle` in `api/_lib/rewind.ts`), so a film just outside
   the top 100 can climb in once its scores are known; then it stays as it is.
+  A miss that came with an error isn't an answer, so a film whose look keeps
+  failing holds its year back; it is retried daily, and `manual_path` fixes it
+  (see *Finding the page* below).
 - **`/api/rewind`** serves those lists to the app (`?year=2019` for one
   year; 404 `{ locked: true }` until a year is saved). In local dev, with no
   Supabase, it ranks this year and the five before it live from TMDB.
@@ -260,7 +263,8 @@ has no public URL, so it needs no `CRON_SECRET`. Apply
 nightly sync reads and writes: without it the sync's score reads fail.
 `20261220010000_rewind_contenders.sql` adds `contenders` and `rt_settled` to
 `movie_night_rewind_years`, which the Rewind step and the Rotten Tomatoes sync read
-and write: without them both fail.
+and write: without them the Rewind step fails, and the nightly run stops there,
+so Rotten Tomatoes, alerts and Plex are skipped too.
 `20261208000000_store_revision.sql` adds `movie_night_store.revision`, which `/api/store` writes against
 (compare-and-swap, retried a few times, then 503): without it every store
 write fails.
