@@ -20,6 +20,17 @@ export const SEARCH_ROUTE_KEY = 'search'
 export const HISTORY_ROUTE_KEY = 'history'
 export const WATCHLIST_ROUTE_KEY = 'watchlist'
 export const LOG_ROUTE_KEY = 'history/log'
+export const REWIND_ROUTE_KEY = 'rewind'
+export const SEEN_BEFORE_ROUTE_KEY = 'seen-before'
+export const RATE_PAST_ROUTE_KEY = 'rate-past'
+
+export function rewindYearRouteKey(year: number): string {
+  return `rewind/${year}`
+}
+
+export function yourYearRouteKey(year: number): string {
+  return `rewind/your/${year}`
+}
 
 export function castRouteKey(movieId: number): string {
   return `movie/${movieId}`

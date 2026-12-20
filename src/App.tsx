@@ -152,8 +152,8 @@ export default function App() {
 
   const goBack = () => history.back()
 
-  // Screens without their own scroll restoration (Rewind, a Rewind year, Seen
-  // before) would otherwise open wherever the previous screen was scrolled.
+  // Screens without their own scroll restoration would otherwise open wherever
+  // the previous screen was scrolled.
   useLayoutEffect(() => {
     if (lastNavigation() === 'forward') window.scrollTo(0, 0)
   }, [pointer, entries])
