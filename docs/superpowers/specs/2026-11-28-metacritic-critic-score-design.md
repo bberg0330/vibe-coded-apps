@@ -34,6 +34,9 @@ little coverage and will now get none.
 
 ## After deploy (SQL, run once)
 
+> Historical: do not re-run. Since 2026-12-20 `dueFilter` no longer picks up
+> rows fetched before `METASCORE_SINCE`, so reset rows would be left behind.
+
 Every row fetched before the deploy (including any fetched earlier today with
 the old parser) loses its Rotten Tomatoes score and gets a placeholder
 `fetched_at` before `METASCORE_SINCE`, earlier for newer years, so `due()`'s

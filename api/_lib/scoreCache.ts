@@ -36,8 +36,9 @@ export function currentAnswers<Q extends { gte(column: string, value: string): Q
 /**
  * PostgREST filter for rows the nightly sync should look at: never fetched
  * (pending, or legacy rows from before `fetched_at`), and films whose scores
- * still move (see scoreFreshness) past their refresh date. A "no rating" answer is re-read on the same terms: a new film
- * gains scores while it settles; a settled one with none won't.
+ * still move (see scoreFreshness) past their refresh date. A "no rating" answer
+ * is re-read on the same terms: a new film gains scores while it settles; a
+ * settled one with none won't.
  */
 export function dueFilter(now: Date): string {
   const ago = (days: number) => new Date(now.getTime() - days * DAY).toISOString()
@@ -262,8 +263,8 @@ export function supabaseRewindStore(): RewindStore | undefined {
     async scores(tmdbIds) {
       const found = new Map<number, ScoreData>()
       // Chunked: a year can have a few hundred rankable films, too many for one URL.
-      // Deliberately not currentAnswers(): a pre-Metascore score still ranks a film
-      // until the sync replaces it, instead of holding it out of the year's list.
+      // Deliberately not currentAnswers(): a pre-Metascore score (none were left on
+      // 2026-12-20) still ranks a film instead of holding it out of the year's list.
       for (let i = 0; i < tmdbIds.length; i += 200) {
         const { data, error } = await supabase
           .from(TABLE).select('tmdb_id, critic, audience').in('tmdb_id', tmdbIds.slice(i, i + 200)).not('fetched_at', 'is', null)
