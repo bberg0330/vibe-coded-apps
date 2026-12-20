@@ -126,12 +126,16 @@ export function rtScore(score: RewindScore | undefined): number | null {
  * two films on the same Rotten Tomatoes page (a duplicate TMDB entry) are one: the better placed stays.
  */
 export function rankByRottenTomatoes(films: RewindFilm[], scores: Map<number, RewindScore>): RewindFilm[] {
+  const seen = new Set<string>()
   return films
     .flatMap((film) => { const score = rtScore(scores.get(film.tmdbId)); return score === null ? [] : [{ film, score }] })
     .sort((a, b) => b.score - a.score || b.film.voteCount - a.film.voteCount || a.film.tmdbId - b.film.tmdbId)
-    .filter(({ film }, i, ranked) => {
+    .filter(({ film }) => {
       const path = scores.get(film.tmdbId)?.rtPath
-      return !path || ranked.findIndex((r) => scores.get(r.film.tmdbId)?.rtPath === path) === i
+      if (!path) return true
+      if (seen.has(path)) return false
+      seen.add(path)
+      return true
     })
     .map((r) => r.film)
 }
@@ -312,7 +316,7 @@ export async function refreshRewind(
       continue
     }
     // The current year re-ranks weekly anyway. A past year is settled once Rotten Tomatoes has
-    // answered for its whole top REWIND_CONTENDERS, and until then re-ranks when it has: once,
+    // answered (and its counts are read) for its whole pool of REWIND_CONTENDERS, and until then re-ranks when it has: once,
     // even if the new ranking lifts a film it hasn't answered for into the top.
     const rtSettled = !current && (settling.has(year) || await allAnswered(store, pool.map((f) => f.tmdbId)).catch((err) => {
       // Only delays the re-rank: the year is saved as unsettled and checked again tomorrow.
