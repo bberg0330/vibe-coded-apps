@@ -106,6 +106,9 @@ export function supabaseScoreCache(): ScoreCache | undefined {
   }
 }
 
+/** A score-table row as the startup load reads it. */
+type ScoreRow = { tmdb_id: number; critic: number | null; audience: number | null }
+
 /** Every current answer in the score table, for the browser's startup load (/api/scores). */
 export function supabaseScoreReader(): { all(): Promise<Record<string, ScoreData>> } | undefined {
   const url = process.env.SUPABASE_URL
@@ -115,7 +118,7 @@ export function supabaseScoreReader(): { all(): Promise<Record<string, ScoreData
   return {
     async all() {
       const scores: Record<string, ScoreData> = {}
-      const rows = await readAllPages<{ tmdb_id: number; critic: number | null; audience: number | null }>((from, to) =>
+      const rows = await readAllPages<ScoreRow>((from, to) =>
         currentAnswers(supabase.from(TABLE).select('tmdb_id, critic, audience')).order('tmdb_id').range(from, to))
       for (const row of rows) scores[String(row.tmdb_id)] = { critic: row.critic, audience: row.audience }
       // Rotten Tomatoes pages we've read. A failure here costs the RT scores, not the OMDb ones.
@@ -130,16 +133,16 @@ export function supabaseScoreReader(): { all(): Promise<Record<string, ScoreData
 }
 
 /** The most rows one Supabase read returns (the API's max rows): bigger reads go in pages. */
-const PAGE = 1000
+const READ_PAGE_SIZE = 1000
 
 /** Every row of a read, one page at a time until a short page. `page` must order its rows, so pages neither skip nor repeat. */
 async function readAllPages<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
   const rows: T[] = []
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1)
+  for (let from = 0; ; from += READ_PAGE_SIZE) {
+    const { data, error } = await page(from, from + READ_PAGE_SIZE - 1)
     if (error) throw error
     rows.push(...(data ?? []))
-    if ((data?.length ?? 0) < PAGE) return rows
+    if ((data?.length ?? 0) < READ_PAGE_SIZE) return rows
   }
 }
 
