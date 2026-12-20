@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { RewindScreen } from './RewindScreen'
+import { setNavigation } from '../hooks/useScrollRestoration'
 import { getRewindYears } from '../api/rewind'
 import { watchCount } from '../data/history'
 
@@ -8,6 +9,7 @@ vi.mock('../api/rewind', () => ({ getRewindYears: vi.fn() }))
 vi.mock('../data/history', () => ({ watchCount: vi.fn() }))
 
 beforeEach(() => vi.clearAllMocks())
+afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear() })
 
 describe('RewindScreen', () => {
   it('counts a watched film that dropped out of the list, never past the list size', async () => {
@@ -26,5 +28,17 @@ describe('RewindScreen', () => {
     vi.mocked(getRewindYears).mockResolvedValue([])
     render(<RewindScreen onOpenYear={() => {}} />)
     expect(await screen.findByText(/No years are ready yet/)).toBeInTheDocument()
+  })
+
+  it('going back restores where the years were scrolled, once they load', async () => {
+    vi.mocked(watchCount).mockReturnValue(0)
+    vi.mocked(getRewindYears).mockResolvedValue([{ year: 2026, ids: [1], formerIds: [] }])
+    const scrollTo = vi.fn()
+    vi.stubGlobal('scrollTo', scrollTo)
+    sessionStorage.setItem('mn.scroll:rewind', '420')
+    setNavigation('back')
+    render(<RewindScreen onOpenYear={() => {}} />)
+    await screen.findByText('0 of 1 watched')
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 420)
   })
 })

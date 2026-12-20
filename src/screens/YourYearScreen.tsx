@@ -3,6 +3,7 @@ import { Poster } from '../components/Poster'
 import type { Profile } from '../data/profiles'
 import { hours, monthName, plural, recapYears, shortDate, yearRecap } from '../data/yourYear'
 import type { WatchEntry } from '../types'
+import { useScrollRestoration } from '../hooks/useScrollRestoration'
 
 /**
  * Your year: the household's own movie nights for one year (dated nights only,
@@ -17,6 +18,8 @@ export function YourYearScreen({ year, history, profiles, onChangeYear, onOpenFi
   onChangeYear: (year: number) => void
   onOpenFilm?: (movie: WatchEntry['movie']) => void
 }) {
+  // Back lands where you left this screen.
+  useScrollRestoration(`your-year:${year}`, true)
   const years = recapYears(history) // newest first
   const index = years.indexOf(year)
   const older = index >= 0 ? years[index + 1] : years.find((y) => y < year)

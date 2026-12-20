@@ -5,6 +5,7 @@ import { RatingPicker } from '../components/RatingPicker'
 import { nightLabel, othersLine, pickLabel, ratingOf } from '../data/ratings'
 import type { Profile } from '../data/profiles'
 import type { Rating, WatchEntry } from '../types'
+import { useScrollRestoration } from '../hooks/useScrollRestoration'
 
 /**
  * "Rate past films": one film at a time, 👎 👍 ❤️ or Skip. A rating saves and
@@ -25,6 +26,8 @@ export function RatePastScreen({
   onDone: () => void
   isPending: (watch: WatchEntry) => boolean
 }) {
+  // Back lands where you left this screen.
+  useScrollRestoration('rate-past', true)
   const [index, setIndex] = useState(0)
   const [rated, setRated] = useState<Set<string>>(new Set())
   const total = films.length
