@@ -507,13 +507,15 @@ export function supabaseRtStore(): RtStore | undefined {
     async known(tmdbIds) {
       const { data, error } = await supabase
         .from(TABLE_RT)
-        .select('tmdb_id, status, rt_path, manual_path, attempts, checked_at, last_error, tomatometer, popcornmeter, critics_sentiment, audience_sentiment, certified_fresh, verified_hot')
+        .select('tmdb_id, status, rt_path, manual_path, attempts, checked_at, last_error, tomatometer, popcornmeter, critics_sentiment, audience_sentiment, certified_fresh, verified_hot, critic_review_count, audience_rating_count, counts_read')
         .in('tmdb_id', tmdbIds)
       if (error) throw error
       return new Map((data ?? []).map((r) => [Number(r.tmdb_id), {
         status: r.status as RtKnown['status'], checkedAt: new Date(r.checked_at), rtPath: r.rt_path ?? null,
         manualPath: r.manual_path ?? null, attempts: Number(r.attempts ?? 0), lastError: r.last_error ?? null,
         scores: rtScoresFromRow(r),
+        counts: { criticReviews: r.critic_review_count ?? null, audienceRatings: r.audience_rating_count ?? null },
+        countsRead: r.counts_read === true,
       }]))
     },
     async save(r) {
@@ -526,6 +528,7 @@ export function supabaseRtStore(): RtStore | undefined {
           tomatometer: r.scores.tomatometer, popcornmeter: r.scores.popcornmeter,
           critics_sentiment: r.scores.criticsSentiment, audience_sentiment: r.scores.audienceSentiment,
           certified_fresh: r.scores.certifiedFresh, verified_hot: r.scores.verifiedHot,
+          critic_review_count: r.counts?.criticReviews ?? null, audience_rating_count: r.counts?.audienceRatings ?? null, counts_read: true,
         }),
       })
       if (error) throw error

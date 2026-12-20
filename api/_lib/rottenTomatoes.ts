@@ -19,6 +19,14 @@ export type RtFoundBy = 'direct' | 'wikidata' | 'search' | 'manual'
 export type RtScores = RtScoreData
 
 /**
+ * How many people stand behind each score, as the page states them: critic reviews counted in the
+ * Tomatometer, and verified audience ratings behind the Popcornmeter (the page gives only a floor,
+ * "25,000+ Verified Ratings", so it is that floor). Null when the page gives none, or the score
+ * itself is missing. Server-side only: Rewind weighs each score by its count.
+ */
+export type RtCounts = { criticReviews: number | null; audienceRatings: number | null }
+
+/**
  * A film to look up. Title and year find the page. Rewind's saved lists carry both; films from
  * the score table carry only a year, and the sync fetches the title from TMDB (`FilmInfoLookup`).
  */
@@ -54,6 +62,10 @@ export type RtKnown = {
   lastError?: string | null
   /** The scores on record, for answering a lookup without opening the page again. */
   scores?: RtScores | null
+  /** The counts behind them. */
+  counts?: RtCounts | null
+  /** False for a page saved before counts were read: it is read once more for them. Absent means unknown, not due. */
+  countsRead?: boolean
 }
 
 /** What gets stored after a lookup. */
@@ -62,6 +74,8 @@ export type RtRecord = {
   status: RtStatus
   rtPath: string | null
   scores: RtScores | null
+  /** Saved with the scores; null when the lookup found no page. */
+  counts: RtCounts | null
   foundBy: RtFoundBy | null
   attempts: number
   lastError: string | null
@@ -102,6 +116,11 @@ const percent = (v: unknown): number | null => {
   const n = typeof v === 'string' ? Number.parseInt(v, 10) : NaN
   return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null
 }
+/** A count from a page: a number, or text that starts with one ("25,000+ Verified Ratings"). Null when it isn't. */
+const count = (v: unknown): number | null => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number.parseInt(v.replace(/,/g, ''), 10) : NaN
+  return Number.isSafeInteger(n) && n >= 0 ? n : null
+}
 const sentiment = (v: unknown): RtSentiment | null => (v === 'POSITIVE' || v === 'NEGATIVE' ? v : null)
 
 /** The `{...}` right after `"key":`, parsed. The score objects on the page have no nested braces. */
@@ -117,7 +136,7 @@ function scoreObject(html: string, key: string): Record<string, unknown> | null 
 }
 
 /** Reads the Tomatometer and Popcornmeter out of a film page, or null if it has neither block. */
-export function parseRtPage(html: string): (RtScores & { year: number | null }) | null {
+export function parseRtPage(html: string): (RtScores & { year: number | null; counts: RtCounts }) | null {
   const critics = scoreObject(html, 'criticsScore')
   const audience = scoreObject(html, 'audienceScore')
   if (!critics && !audience) return null
@@ -132,6 +151,10 @@ export function parseRtPage(html: string): (RtScores & { year: number | null }) 
     certifiedFresh: tomatometer !== null && critics?.certified === true,
     verifiedHot: popcornmeter !== null && audience?.certified === true,
     year: date ? Number(date[1]) : null,
+    counts: {
+      criticReviews: tomatometer === null ? null : count(critics?.reviewCount ?? critics?.ratingCount),
+      audienceRatings: popcornmeter === null ? null : count(audience?.ratingCount ?? audience?.bandedRatingCount),
+    },
   }
 }
 
@@ -206,7 +229,7 @@ export type RtOutcome = Omit<RtRecord, 'tmdbId' | 'attempts' | 'checkedAt'>
 export async function lookUpRt(film: RtFilm, known: RtKnown | undefined, deps: RtDeps = {}): Promise<RtOutcome> {
   const f = deps.fetch ?? fetch
   const year = film.year ?? null
-  const failed = (status: RtStatus, lastError: string | null): RtOutcome => ({ status, rtPath: null, scores: null, foundBy: null, lastError })
+  const failed = (status: RtStatus, lastError: string | null): RtOutcome => ({ status, rtPath: null, scores: null, counts: null, foundBy: null, lastError })
   let transientError: string | null = null
 
   const tryPath = async (path: string, foundBy: RtFoundBy, verify: boolean): Promise<RtOutcome | null> => {
@@ -222,7 +245,7 @@ export async function lookUpRt(film: RtFilm, known: RtKnown | undefined, deps: R
       criticsSentiment: parsed.criticsSentiment, audienceSentiment: parsed.audienceSentiment,
       certifiedFresh: parsed.certifiedFresh, verifiedHot: parsed.verifiedHot,
     }
-    return { status: 'found', rtPath: path, scores, foundBy, lastError: null }
+    return { status: 'found', rtPath: path, scores, counts: parsed.counts, foundBy, lastError: null }
   }
 
   const manual = known?.manualPath ? normalizeRtPath(known.manualPath) : null
@@ -267,6 +290,8 @@ export function isDue(film: RtFilm, known: RtKnown | undefined, now: Date): bool
   const age = now.getTime() - known.checkedAt.getTime()
   if (known.status === 'blocked') return age >= RETRY_BLOCKED_HOURS * HOUR_MS
   if (known.status === 'not_found') return age >= (known.lastError ? RETRY_ERROR_HOURS * HOUR_MS : RETRY_NOT_FOUND_DAYS * DAY_MS)
+  // A page saved before counts were read: once more, whatever its age, to get them. A look that missed (the page moved) is tried again after a day, not every run.
+  if (known.status === 'found' && known.countsRead === false && age >= RETRY_ERROR_HOURS * HOUR_MS) return true
   // A found page: re-read weekly while its scores still move, then never.
   return stillSettling(film, now) && age >= REFRESH_EVERY_DAYS * DAY_MS
 }

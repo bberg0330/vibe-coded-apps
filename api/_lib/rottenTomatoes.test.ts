@@ -8,11 +8,11 @@ const NOW = new Date('2026-12-19T09:00:00Z')
 const DAY = 86_400_000
 
 /** The parts of a real film page that matter, in the shape Rotten Tomatoes serves them. */
-function page(opts: { critics?: [string, string, boolean]; audience?: [string, string, boolean]; created?: string } = {}) {
-  const block = (key: string, title: string, v?: [string, string, boolean]) =>
-    v ? `"${key}":{"averageRating":"9.80","certified":${v[2]},"likedCount":151,"scorePercent":"${v[0]}","sentiment":"${v[1]}","title":"${title}"},` : ''
+function page(opts: { critics?: [string, string, boolean]; audience?: [string, string, boolean]; created?: string; reviews?: string; ratings?: string } = {}) {
+  const block = (key: string, title: string, v?: [string, string, boolean], extra = '') =>
+    v ? `"${key}":{"averageRating":"9.80","certified":${v[2]},${extra}"likedCount":151,"scorePercent":"${v[0]}","sentiment":"${v[1]}","title":"${title}"},` : ''
   return `<html><script type="application/ld+json">{"name":"x","dateCreated":"${opts.created ?? '1972-03-15'}"}</script>` +
-    `<script>{${block('criticsScore', 'Tomatometer', opts.critics)}${block('audienceScore', 'Popcornmeter', opts.audience)}"x":1}</script></html>`
+    `<script>{${block('criticsScore', 'Tomatometer', opts.critics, opts.reviews ?? '"reviewCount":431,')}${block('audienceScore', 'Popcornmeter', opts.audience, opts.ratings ?? '"bandedRatingCount":"25,000+ Verified Ratings",')}"x":1}</script></html>`
 }
 const godfather = page({ critics: ['97%', 'POSITIVE', true], audience: ['98%', 'POSITIVE', false] })
 
@@ -37,7 +37,7 @@ describe('parseRtPage', () => {
   it('reads both scores, sentiment, certification and the release year', () => {
     expect(parseRtPage(godfather)).toEqual({
       tomatometer: 97, popcornmeter: 98, criticsSentiment: 'POSITIVE', audienceSentiment: 'POSITIVE',
-      certifiedFresh: true, verifiedHot: false, year: 1972,
+      certifiedFresh: true, verifiedHot: false, year: 1972, counts: { criticReviews: 431, audienceRatings: 25000 },
     })
   })
   it('keeps Rotten Tomatoes\' own negative call (Cats: 19% and 53%)', () => {
@@ -50,6 +50,18 @@ describe('parseRtPage', () => {
   it('gives null for a score that is missing or unreadable, and no sentiment with it', () => {
     expect(parseRtPage(page({ critics: ['', 'POSITIVE', true], audience: ['61%', 'POSITIVE', false] })))
       .toMatchObject({ tomatometer: null, criticsSentiment: null, certifiedFresh: false, popcornmeter: 61 })
+  })
+  it('reads the count behind each score: critic reviews, and the floor of the verified audience ratings', () => {
+    expect(parseRtPage(page({ critics: ['80%', 'POSITIVE', false], audience: ['90%', 'POSITIVE', false], reviews: '"reviewCount":12,', ratings: '"bandedRatingCount":"500+ Verified Ratings",' })))
+      .toMatchObject({ counts: { criticReviews: 12, audienceRatings: 500 } })
+    expect(parseRtPage(page({ critics: ['80%', 'POSITIVE', false], audience: ['90%', 'POSITIVE', false], reviews: '"ratingCount":"1,204",', ratings: '"ratingCount":87,' })))
+      .toMatchObject({ counts: { criticReviews: 1204, audienceRatings: 87 } })
+  })
+  it('gives null for a count the page does not state or states unreadably, and for the count of a missing score', () => {
+    expect(parseRtPage(page({ critics: ['80%', 'POSITIVE', false], audience: ['90%', 'POSITIVE', false], reviews: '', ratings: '"bandedRatingCount":"Verified Ratings",' })))
+      .toMatchObject({ counts: { criticReviews: null, audienceRatings: null } })
+    expect(parseRtPage(page({ critics: ['', 'POSITIVE', false], audience: ['90%', 'POSITIVE', false] })))
+      .toMatchObject({ counts: { criticReviews: null, audienceRatings: 25000 } })
   })
   it('returns null for a page with neither score block', () => {
     expect(parseRtPage('<html>nothing here</html>')).toBeNull()
@@ -81,7 +93,7 @@ describe('page names', () => {
 describe('lookUpRt', () => {
   it('finds the page by title', async () => {
     const f = fakeSite({ 'm/the_godfather': godfather })
-    expect(await lookUpRt(film(), undefined, { fetch: f })).toMatchObject({ status: 'found', rtPath: 'm/the_godfather', foundBy: 'direct', scores: { tomatometer: 97 } })
+    expect(await lookUpRt(film(), undefined, { fetch: f })).toMatchObject({ status: 'found', rtPath: 'm/the_godfather', foundBy: 'direct', scores: { tomatometer: 97 }, counts: { criticReviews: 431, audienceRatings: 25000 } })
   })
   it('skips a same-titled page from another year and retries with the year', async () => {
     const f = fakeSite({ 'm/cats': page({ critics: ['90%', 'POSITIVE', false], created: '1981-01-01' }), 'm/cats_2019': page({ critics: ['19%', 'NEGATIVE', false], audience: ['53%', 'NEGATIVE', false], created: '2019-12-20' }) })
@@ -104,7 +116,7 @@ describe('lookUpRt', () => {
   })
   it('records not_found when nothing matches, with no error if every miss was a clean 404', async () => {
     const r = await lookUpRt(film({ title: 'Nope' }), undefined, { fetch: fakeSite({}) })
-    expect(r).toEqual({ status: 'not_found', rtPath: null, scores: null, foundBy: null, lastError: null })
+    expect(r).toEqual({ status: 'not_found', rtPath: null, scores: null, counts: null, foundBy: null, lastError: null })
   })
   it('says why when Wikidata is down, so the miss is not mistaken for a clean one', async () => {
     const r = await lookUpRt(film({ title: 'Nope' }), undefined, { fetch: fakeSite({}, 500) })
@@ -181,6 +193,16 @@ describe('isDue', () => {
     expect(isDue(film(), blip(0.5), NOW)).toBe(false)
     expect(isDue(film(), blip(1.1), NOW)).toBe(true)
   })
+  it('reads a found page once more for its counts, however old, and not again once read', () => {
+    const old = (countsRead?: boolean): RtKnown => ({ ...known('found', 400), countsRead })
+    const settled = film({ year: 1972, released: '1972-03-24' })
+    expect(isDue(settled, old(false), NOW)).toBe(true)
+    expect(isDue(settled, old(true), NOW)).toBe(false)
+    expect(isDue(settled, old(undefined), NOW)).toBe(false)
+    // A page checked an hour ago (say the look missed) waits a day before another try.
+    expect(isDue(settled, { ...known('found', 1 / 24), countsRead: false }, NOW)).toBe(false)
+    expect(isDue(settled, { ...known('found', 1.1), countsRead: false }, NOW)).toBe(true)
+  })
   it('tries a freshly supplied manual path at once, unless the film is already found', () => {
     expect(isDue(film(), known('not_found', 1, 'm/x'), NOW)).toBe(true)
     expect(isDue(film(), known('found', 1, 'm/x'), NOW)).toBe(false)
@@ -208,6 +230,12 @@ describe('syncRottenTomatoes', () => {
     const summary = await syncRottenTomatoes(store, { ...opts, fetch: fakeSite({ 'm/the_godfather': godfather }) })
     expect(summary).toEqual({ checked: 2, found: 1, notFound: 1, blocked: 0, due: 2, stoppedBy: 'done' })
     expect(saved.map((r) => [r.tmdbId, r.status, r.attempts])).toEqual([[1, 'found', 0], [2, 'not_found', 1]])
+  })
+  it('re-reads an old found page for its counts, once, and saves them', async () => {
+    const { store, saved } = memoryStore([film({ tmdbId: 1, year: 1972, released: '1972-03-24' })], { 1: { status: 'found', checkedAt: new Date(NOW.getTime() - 400 * DAY), rtPath: 'm/the_godfather', manualPath: null, attempts: 0, countsRead: false } })
+    await syncRottenTomatoes(store, { ...opts, fetch: fakeSite({ 'm/the_godfather': godfather }) })
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({ status: 'found', counts: { criticReviews: 431, audienceRatings: 25000 } })
   })
   it('looks up the household\'s films first: watchlist, then history, then Rewind', async () => {
     const { store, saved } = memoryStore([film({ tmdbId: 3, title: 'Rewind pick' }), film({ tmdbId: 1, title: 'Listed' })])
