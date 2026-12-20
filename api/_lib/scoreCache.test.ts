@@ -47,6 +47,7 @@ afterEach(() => { vi.unstubAllEnvs() })
 describe('Rotten Tomatoes store', () => {
   const found = {
     tmdbId: 7, status: 'found' as const, rtPath: 'm/x', foundBy: 'direct' as const, attempts: 0, lastError: null, checkedAt: NOW,
+    counts: { criticReviews: 431, audienceRatings: 25000 },
     scores: { tomatometer: 90, popcornmeter: 80, criticsSentiment: 'POSITIVE' as const, audienceSentiment: 'POSITIVE' as const, certifiedFresh: true, verifiedHot: false },
   }
 
@@ -57,11 +58,17 @@ describe('Rotten Tomatoes store', () => {
     expect(row).not.toHaveProperty('manual_path')
   })
 
+  it('save: writes the counts and marks them read, so the page is not read again for them', async () => {
+    await supabaseRtStore()!.save(found)
+    const [row] = callsTo('upsert')[0].args as [Record<string, unknown>]
+    expect(row).toMatchObject({ critic_review_count: 431, audience_rating_count: 25000, counts_read: true })
+  })
+
   it('save: a miss or refusal leaves the earlier page and scores alone', async () => {
-    await supabaseRtStore()!.save({ ...found, status: 'blocked', scores: null, rtPath: null, foundBy: null, attempts: 2, lastError: 'HTTP 429' })
+    await supabaseRtStore()!.save({ ...found, status: 'blocked', scores: null, counts: null, rtPath: null, foundBy: null, attempts: 2, lastError: 'HTTP 429' })
     const [row] = callsTo('upsert')[0].args as [Record<string, unknown>]
     expect(row).toMatchObject({ tmdb_id: 7, status: 'blocked', attempts: 2, last_error: 'HTTP 429' })
-    for (const column of ['rt_path', 'tomatometer', 'popcornmeter', 'found_by', 'certified_fresh']) expect(row).not.toHaveProperty(column)
+    for (const column of ['rt_path', 'tomatometer', 'popcornmeter', 'found_by', 'certified_fresh', 'critic_review_count', 'counts_read']) expect(row).not.toHaveProperty(column)
   })
 
   it('films: every saved year\'s top films, newest year first, then every year\'s contenders, taking the year and release date from the release date', async () => {
@@ -93,7 +100,12 @@ describe('Rotten Tomatoes store', () => {
 
   it('known: maps rows by tmdb id', async () => {
     results = [{ data: [{ tmdb_id: '7', status: 'not_found', rt_path: null, manual_path: 'm/y', attempts: 3, checked_at: NOW.toISOString(), tomatometer: null, popcornmeter: null }] }]
-    expect((await supabaseRtStore()!.known([7])).get(7)).toEqual({ status: 'not_found', checkedAt: NOW, rtPath: null, manualPath: 'm/y', attempts: 3, lastError: null, scores: null })
+    expect((await supabaseRtStore()!.known([7])).get(7)).toEqual({ status: 'not_found', checkedAt: NOW, rtPath: null, manualPath: 'm/y', attempts: 3, lastError: null, scores: null, counts: { criticReviews: null, audienceRatings: null }, countsRead: false })
+  })
+
+  it('known: reads the counts and whether they have been read', async () => {
+    results = [{ data: [{ tmdb_id: '7', status: 'found', rt_path: 'm/x', manual_path: null, attempts: 0, checked_at: NOW.toISOString(), tomatometer: 90, popcornmeter: 80, critic_review_count: 431, audience_rating_count: 25000, counts_read: true }] }]
+    expect((await supabaseRtStore()!.known([7])).get(7)).toMatchObject({ counts: { criticReviews: 431, audienceRatings: 25000 }, countsRead: true })
   })
 })
 

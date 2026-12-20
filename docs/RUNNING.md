@@ -216,6 +216,12 @@ film's release, then never (the same rule as OMDb's, `api/_lib/scoreFreshness.ts
 - **If Rotten Tomatoes refuses us** (403, 429 or 503), the run stops for the
   night, the film is marked `blocked`, and it is retried the next day.
 - A film already found keeps its scores when a later look misses or is refused.
+- **Counts**: each found page also gives how many critic reviews stand behind the
+  Tomatometer (`critic_review_count`) and how many verified audience ratings behind the
+  Popcornmeter (`audience_rating_count`; the page says "25,000+", so it is that floor).
+  Rewind's ranking weighs each score by its count. Pages saved before counts were read
+  have `counts_read = false`; the nightly run re-reads each of those once, however old.
+  The browser never sees the counts.
 - **On demand**: `/api/rt?ids=…` (up to 25 films) answers from the table and
   looks up, right then, films it has never seen and misses that are due again:
   at most 8 a request, for up to 4 seconds, four at a time, with their titles
