@@ -136,6 +136,33 @@ describe('resolveScores', () => {
       expect(r.scores.get(999)).toEqual({ critic: null, audience: null })
     })
 
+    it('records "no rating" without asking OMDb when TMDB has neither an IMDb id nor a release date', async () => {
+      // An unannounced film shares its title with an older one; with no year to check, a title hit can't be trusted.
+      stub(() => hit('67', '6.7', '1985'), () => ({ imdb_id: null, title: 'Untitled', release_date: '' }))
+      const cache = memoryCache()
+      const r = await resolveScores([{ tmdbId: 1812442 }], KEYS, cache)
+      expect(r.scores.get(1812442)).toEqual({ critic: null, audience: null })
+      expect(r.pending).toEqual([])
+      expect(omdbCalls()).toHaveLength(0)
+      expect(cache.put).toHaveBeenCalledWith(new Map([[1812442, { critic: null, audience: null, imdbId: null, year: null, released: null }]]))
+    })
+
+    it('falls back to the caller\'s year when TMDB has no release date', async () => {
+      stub(() => hit('81', '7.9', '2019'), () => ({ imdb_id: null, title: 'Parasite', release_date: '' }))
+      const r = await resolveScores([{ tmdbId: 496243, title: 'Parasite', year: 2019 }], KEYS)
+      expect(omdbCalls()[0][0]).toContain('t=Parasite')
+      expect(r.scores.get(496243)).toEqual({ critic: 81, audience: 79 })
+    })
+
+    it('keeps a film queued when TMDB is unreachable and there is no year to check a title match against', async () => {
+      fetchMock = vi.fn(async (url: string) =>
+        url.includes('omdbapi.com') ? ok(hit('67', '6.7', '1985')) : { ok: false, status: 500, json: async () => ({}) })
+      vi.stubGlobal('fetch', fetchMock)
+      const r = await resolveScores([{ tmdbId: 7, title: 'Untitled', year: null }], KEYS)
+      expect(r.pending).toEqual([7])
+      expect(omdbCalls()).toHaveLength(0)
+    })
+
     it('still works when TMDB is unreachable', async () => {
       fetchMock = vi.fn(async (url: string) =>
         url.includes('omdbapi.com') ? ok(hit('73%', '7.2', '1980')) : { ok: false, status: 500, json: async () => ({}) })

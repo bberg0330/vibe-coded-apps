@@ -45,6 +45,7 @@ export function omdbFailure(data: OmdbResponse): OmdbFailure | null {
  * cached as a complete answer. Left as `{}` it would read as "never looked
  * up" on the next call and re-fetch forever.
  */
+/** `year` null skips the year check: only for an exact IMDb-id lookup, never a title search. */
 export function scoresFromOmdb(data: OmdbResponse, year: number | null): ScoreData {
   if (data.Response !== 'True' || !yearMatches(data.Year, year)) return { critic: null, audience: null }
   return {

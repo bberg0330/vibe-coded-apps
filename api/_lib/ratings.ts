@@ -65,11 +65,13 @@ async function lookUp(film: FilmRef, keys: RatingKeys & { omdbKey: string }): Pr
   let title = film.title
   let year = film.year ?? null
   let released = film.released ?? null
-  let goneFromTmdb = false
+  // TMDB gave a definitive answer: its details, or a 404 (the film is gone).
+  let tmdbDefinitive = false
   let tmdbError = ''
   if (keys.tmdbToken) {
     try {
       const d = await tmdbFetch<TmdbDetails>(keys.tmdbToken, `/movie/${film.tmdbId}`, {})
+      tmdbDefinitive = true
       imdbId = d.imdb_id || null
       title = d.title || title
       year = yearOf(d.release_date) ?? year
@@ -77,7 +79,7 @@ async function lookUp(film: FilmRef, keys: RatingKeys & { omdbKey: string }): Pr
     } catch (err) {
       // A 404 is a definitive answer: TMDB no longer has this film.
       // Anything else falls back to the title lookup below.
-      goneFromTmdb = err instanceof UpstreamError && err.status === 404
+      tmdbDefinitive = err instanceof UpstreamError && err.status === 404
       tmdbError = err instanceof Error ? err.message : String(err)
     }
   }
@@ -85,16 +87,19 @@ async function lookUp(film: FilmRef, keys: RatingKeys & { omdbKey: string }): Pr
   let data: OmdbResponse
   if (imdbId) {
     data = await omdbGet(keys.omdbKey, { i: imdbId })
-  } else if (title) {
+  } else if (title && year !== null) {
     // Title only: OMDb's `y` matches IMDb's year, which drifts from TMDB's;
     // scoresFromOmdb checks the year with a one-year tolerance instead.
     data = await omdbGet(keys.omdbKey, { t: title })
-  } else if (goneFromTmdb) {
-    // Nothing left to look it up by, and never will be: record "no rating"
-    // so it is not retried every night (and never once the film has settled).
+  } else if (tmdbDefinitive) {
+    // Nothing safe to look it up by: no IMDb id, and no year to check a title
+    // match against (an undated film would take an older namesake's scores).
+    // TMDB answered, so record "no rating" rather than retry nightly; the row is
+    // read again on the usual terms once it comes due (see dueFilter).
     return { critic: null, audience: null, imdbId: null, year, released }
   } else {
-    throw new Error(`nothing to look up by (TMDB: ${tmdbError || 'no title or IMDb id'})`)
+    const missing = title ? 'no IMDb id or year to check the title against' : 'no title or IMDb id'
+    throw new Error(`nothing to look up by (${missing}${tmdbError ? `; TMDB: ${tmdbError}` : ''})`)
   }
 
   const failure = omdbFailure(data)

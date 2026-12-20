@@ -110,7 +110,7 @@ adds only 6 more IMDb films. Not worth changing the list and its progress UI.
 - A larger list, or a "show more" for the Watchable-now filter.
 - Title-based identity: the app already keys everything on TMDB id. The one
   title fallback is the OMDb lookup in `api/_lib/ratings.ts` when TMDB has no
-  IMDb id.
+  IMDb id (and only with a year to check the match against, since 2026-12-20).
 - Curated lists (awards, critics' picks) as a ranking input.
 
 ## How it was measured
