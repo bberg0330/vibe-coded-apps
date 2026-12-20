@@ -64,14 +64,15 @@ describe('Rotten Tomatoes store', () => {
     for (const column of ['rt_path', 'tomatometer', 'popcornmeter', 'found_by', 'certified_fresh']) expect(row).not.toHaveProperty(column)
   })
 
-  it('films: lists the saved Rewind lists newest year first, taking the year and release date from the release date', async () => {
+  it('films: every saved year\'s top films, newest year first, then every year\'s contenders, taking the year and release date from the release date', async () => {
     results = [{ data: [
-      { year: 2026, films: [{ tmdbId: 1, title: 'A', releaseDate: '2026-03-01' }, { tmdbId: 2, title: 'B' }, { title: 'no id' }] },
-      { year: 2025, films: [{ tmdbId: 3, title: 'C', releaseDate: '2024-12-31' }] },
+      { year: 2026, films: [{ tmdbId: 1, title: 'A', releaseDate: '2026-03-01' }, { tmdbId: 2, title: 'B' }, { title: 'no id' }], contenders: [{ tmdbId: 4, title: 'D' }] },
+      { year: 2025, films: [{ tmdbId: 3, title: 'C', releaseDate: '2024-12-31' }], contenders: null },
     ] }]
     expect(await supabaseRtStore()!.films()).toEqual([
       { tmdbId: 1, title: 'A', year: 2026, released: '2026-03-01' }, { tmdbId: 2, title: 'B', year: 2026, released: null },
       { tmdbId: 3, title: 'C', year: 2024, released: '2024-12-31' },
+      { tmdbId: 4, title: 'D', year: 2026, released: null },
     ])
   })
 
@@ -250,17 +251,20 @@ describe('Rewind store', () => {
 
   it('save: carries forward films that dropped out of the list, without repeating ones that are back', async () => {
     results = [{ data: { films: [film(1), film(2)], former_ids: [9, 2] } }, { error: null }]
-    await supabaseRewindStore()!.save(2020, [film(2), film(3)] as never, NOW, null)
+    await supabaseRewindStore()!.save(2020, [film(2), film(3)] as never, NOW, null, { contenders: [film(4)] as never, rtSettled: false })
     const row = callsTo('upsert')[0].args[0] as Record<string, unknown>
     // 1 dropped out now; 9 was already former; 2 is in the list again so it is not "former".
+    // A contender was never in the list, so it is not "former" either.
     expect(row.former_ids).toEqual([1, 9])
     // Stamped with the ranking that built it, so an older list can be rebuilt later.
-    expect(row).toMatchObject({ year: 2020, refresh_after: null, computed_at: NOW.toISOString(), ranking_version: REWIND_RANKING_VERSION })
+    expect(row).toMatchObject({
+      year: 2020, refresh_after: null, computed_at: NOW.toISOString(), ranking_version: REWIND_RANKING_VERSION, contenders: [film(4)], rt_settled: false,
+    })
   })
 
   it('save: a first save has nothing to carry forward', async () => {
     results = [{ data: null }, { error: null }]
-    await supabaseRewindStore()!.save(2021, [film(1)] as never, NOW, new Date('2026-07-01T00:00:00.000Z'))
+    await supabaseRewindStore()!.save(2021, [film(1)] as never, NOW, new Date('2026-07-01T00:00:00.000Z'), { contenders: [], rtSettled: false })
     const row = callsTo('upsert')[0].args[0] as Record<string, unknown>
     expect(row.former_ids).toEqual([])
     expect(row.refresh_after).toBe('2026-07-01T00:00:00.000Z')
@@ -328,6 +332,24 @@ describe('Rewind store', () => {
     expect(saved.get(2019)).toEqual({ refreshAfter: null, version: 1 })
     expect(saved.get(2018)).toEqual({ refreshAfter: null, version: 1 })
     expect(saved.get(2017)).toEqual({ refreshAfter: null, version: 1 })
+  })
+
+  it('saved: lists the top films and contenders of a year Rotten Tomatoes had not fully answered for', async () => {
+    results = [{ data: [
+      { year: 2020, refresh_after: null, ranking_version: 7, rt_settled: false, films: [film(1), { title: 'no id' }], contenders: [film(2)] },
+      { year: 2019, refresh_after: null, ranking_version: 7, rt_settled: true, films: [film(3)], contenders: [film(4)] },
+    ] }]
+    const saved = await supabaseRewindStore()!.saved()
+    expect(saved.get(2020)).toEqual({ refreshAfter: null, version: 7, unsettledIds: [1, 2] })
+    expect(saved.get(2019)).toEqual({ refreshAfter: null, version: 7 })
+  })
+
+  it('rtAnswered: films with a page found or a clean miss (not one that came with an error), asked in chunks of 200', async () => {
+    const ids = Array.from({ length: 250 }, (_, i) => i + 1)
+    results = [{ data: [{ tmdb_id: '1' }] }, { data: [{ tmdb_id: 201 }] }]
+    expect([...await supabaseRewindStore()!.rtAnswered(ids)]).toEqual([1, 201])
+    expect(callsTo('in', 'movie_night_rt').map((c) => c.args)).toEqual([['tmdb_id', ids.slice(0, 200)], ['tmdb_id', ids.slice(200)]])
+    expect(callsTo('or', 'movie_night_rt')[0].args).toEqual(['status.eq.found,and(status.eq.not_found,last_error.is.null)'])
   })
 })
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   criticWeightFor, handleRewind, rankFilms, refreshRewind, rewindScore, yearsToCheck,
-  REWIND_RANKING_VERSION, REWIND_SIZE, YEARS_PER_RUN, type RewindFilm, type RewindStore, type SavedYear,
+  settledYears, REWIND_CONTENDERS, REWIND_RANKING_VERSION, REWIND_SIZE, YEARS_PER_RUN, type RewindFilm, type RewindStore, type SavedExtras, type SavedYear,
 } from './rewind'
 import { rt } from '../../src/data/rtScores.testutil'
 import type { ScoreData } from '../../src/data/scores'
@@ -33,14 +33,19 @@ const years = () => fetchMock.mock.calls.map(([u]) => new URL(String(u)).searchP
 
 const current = (refreshAfter: Date | null = null): SavedYear => ({ refreshAfter, version: REWIND_RANKING_VERSION })
 
-/** `scoreOf(id)` is OMDb's answer for a film, or undefined while it is still unrated. */
+/**
+ * `scoreOf(id)` is OMDb's answer for a film, or undefined while it is still unrated;
+ * `rtAnswered(id)` says whether Rotten Tomatoes has answered for it.
+ */
 function memoryStore(
   saved: Map<number, SavedYear> = new Map(),
   scoreOf: (id: number) => ScoreData | undefined = () => ({ critic: null, audience: null }),
+  rtAnswered: (id: number) => boolean = () => true,
 ) {
   return {
     saved: vi.fn(async () => saved),
-    save: vi.fn(async (_year: number, _films: RewindFilm[], _at: Date, _refresh: Date | null) => undefined),
+    save: vi.fn(async (_year: number, _films: RewindFilm[], _at: Date, _refresh: Date | null, _extras: SavedExtras) => undefined),
+    rtAnswered: vi.fn(async (ids: number[]) => new Set(ids.filter(rtAnswered))),
     scores: vi.fn(async (ids: number[]) => new Map(ids.flatMap((id) => { const s = scoreOf(id); return s ? [[id, s] as const] : [] }))),
     queue: vi.fn(async (_films: FilmRef[]) => undefined),
   } satisfies RewindStore
@@ -300,7 +305,7 @@ describe('refreshRewind', () => {
 
     const summary = await refreshRewind('tmdb', store, { cursor: { year: 2024, page: 1 }, now: NOW })
 
-    expect(store.save).not.toHaveBeenCalledWith(2025, expect.anything(), expect.anything(), expect.anything())
+    expect(store.save).not.toHaveBeenCalledWith(2025, expect.anything(), expect.anything(), expect.anything(), expect.anything())
     expect(summary.notReady).toEqual([{ year: 2025, unchecked: 0 }])
   })
 
@@ -310,7 +315,7 @@ describe('refreshRewind', () => {
 
     await refreshRewind('tmdb', store, { cursor: { year: 2024, page: 1 }, now: NOW })
 
-    expect(store.save).toHaveBeenCalledWith(2026, expect.any(Array), NOW, new Date('2026-12-01T09:17:00Z'))
+    expect(store.save).toHaveBeenCalledWith(2026, expect.any(Array), NOW, new Date('2026-12-01T09:17:00Z'), { contenders: [], rtSettled: false })
   })
 
   it('saves a year with no rankable films as empty, so it stops taking a slot', async () => {
@@ -319,7 +324,57 @@ describe('refreshRewind', () => {
 
     await refreshRewind('tmdb', store, { cursor: { year: 2024, page: 1 }, now: NOW })
 
-    expect(store.save).toHaveBeenCalledWith(2025, [], NOW, null)
+    expect(store.save).toHaveBeenCalledWith(2025, [], NOW, null, { contenders: [], rtSettled: true })
+  })
+
+  it(`keeps the next films down to rank ${REWIND_CONTENDERS} as contenders, and marks a past year settled once Rotten Tomatoes has answered for all of them`, async () => {
+    stubDiscover({ 2025: range(1, 320) })
+    const store = memoryStore(new Map([[2026, current()]]))
+
+    await refreshRewind('tmdb', store, { cursor: { year: 2024, page: 1 }, now: NOW })
+
+    const [, films, , , extras] = store.save.mock.calls[0]
+    expect(films.map((f) => f.tmdbId)).toEqual(range(1, REWIND_SIZE))
+    expect(extras.contenders.map((f) => f.tmdbId)).toEqual(range(REWIND_SIZE + 1, REWIND_CONTENDERS - REWIND_SIZE))
+    expect(extras.rtSettled).toBe(true)
+    // Only the top 300 need answers; film 320 isn't asked about.
+    expect(store.rtAnswered).toHaveBeenCalledWith(range(1, REWIND_CONTENDERS))
+  })
+
+  it('leaves a past year unsettled while any of its top films lacks a Rotten Tomatoes answer', async () => {
+    stubDiscover({ 2025: range(1, 150) })
+    const store = memoryStore(new Map([[2026, current()]]), undefined, (id) => id !== 140)
+
+    await refreshRewind('tmdb', store, { cursor: { year: 2024, page: 1 }, now: NOW })
+
+    expect(store.save.mock.calls[0][4].rtSettled).toBe(false)
+  })
+
+  it('re-ranks a past year once Rotten Tomatoes has answered for all its top films, and leaves the others', async () => {
+    stubDiscover({ 2024: range(1, 5), 2023: range(6, 5) })
+    const store = memoryStore(new Map([
+      [2026, current()], [2025, current()],
+      [2024, { ...current(), unsettledIds: range(1, 5) }],
+      // Film 6 is still waiting for an answer.
+      [2023, { ...current(), unsettledIds: range(6, 5) }],
+    ]), undefined, (id) => id !== 6)
+
+    // The backfill has only reached 2023, so no older year is built tonight.
+    const summary = await refreshRewind('tmdb', store, { cursor: { year: 2022, page: 1 }, now: NOW })
+
+    expect(summary.saved).toEqual([2024])
+    expect(store.save.mock.calls[0][4].rtSettled).toBe(true)
+  })
+
+  it('settles a re-ranked year even if the new ranking lifts a film Rotten Tomatoes has not answered for into its top', async () => {
+    // Film 9 wasn't in the saved top; it has no answer yet.
+    stubDiscover({ 2024: range(1, 9) })
+    const store = memoryStore(new Map([[2026, current()], [2025, current()], [2023, current()], [2024, { ...current(), unsettledIds: range(1, 8) }]]), undefined, (id) => id !== 9)
+
+    await refreshRewind('tmdb', store, { cursor: { year: 2022, page: 1 }, now: NOW })
+
+    expect(store.save.mock.calls[0][0]).toBe(2024)
+    expect(store.save.mock.calls[0][4].rtSettled).toBe(true)
   })
 
   it('stops starting years after the deadline', async () => {
@@ -329,6 +384,33 @@ describe('refreshRewind', () => {
     await refreshRewind('tmdb', store, { cursor: null, now: NOW, deadline: Date.now() - 1 })
 
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('settledYears', () => {
+  const unsettled = (ids: number[]): SavedYear => ({ ...current(), unsettledIds: ids })
+
+  it('skips the current year, settled years and years waiting for a rebuild', async () => {
+    const store = memoryStore(new Map(), undefined, () => true)
+    const saved = new Map<number, SavedYear>([
+      [2026, unsettled([1])], [2025, current()], [2024, { ...unsettled([2]), version: REWIND_RANKING_VERSION - 1 }], [2023, unsettled([3])],
+    ])
+    expect(await settledYears(store, saved, NOW)).toEqual([2023])
+  })
+
+  it(`takes at most ${YEARS_PER_RUN} a night, newest first`, async () => {
+    const store = memoryStore(new Map(), undefined, () => true)
+    const saved = new Map(range(2010, 10).map((y) => [y, unsettled([y])] as const))
+    expect(await settledYears(store, saved, NOW)).toEqual(range(2015, YEARS_PER_RUN).reverse())
+  })
+
+  it('logs a failed check and lets the night go on', async () => {
+    const store = memoryStore()
+    store.rtAnswered.mockRejectedValueOnce(new Error('table down'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(await settledYears(store, new Map([[2020, unsettled([1])]]), NOW)).toEqual([])
+    expect(log).toHaveBeenCalledWith('rewind: could not check Rotten Tomatoes answers', 2020, 'table down')
+    log.mockRestore()
   })
 })
 

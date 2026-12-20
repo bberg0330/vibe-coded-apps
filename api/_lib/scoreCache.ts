@@ -3,7 +3,7 @@
 // Supabase env vars it returns undefined and lookups just skip the cache.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { BackfillStore, FilmRef, ScoreCache } from './ratings'
-import { REWIND_RANKING_VERSION, type RewindReader, type RewindStore } from './rewind.js'
+import { REWIND_RANKING_VERSION, type RewindReader, type RewindStore, type SavedYear } from './rewind.js'
 import type { AlertStore } from './alerts'
 import type { PlexAccount, PlexServer, PlexStore } from './plex'
 import type { RtFilm, RtKnown, RtStore } from './rottenTomatoes.js'
@@ -218,6 +218,9 @@ export function supabaseBackfillStore(): BackfillStore | undefined {
   }
 }
 
+/** A Rotten Tomatoes row that answers for its film: a page found, or a clean miss. */
+const RT_ANSWERED = 'status.eq.found,and(status.eq.not_found,last_error.is.null)'
+
 /** Saved Rewind lists in `movie_night_rewind_years`, plus "has OMDb answered" checks on the score table. */
 export function supabaseRewindStore(): RewindStore | undefined {
   const url = process.env.SUPABASE_URL
@@ -227,18 +230,21 @@ export function supabaseRewindStore(): RewindStore | undefined {
 
   return {
     async saved() {
-      const { data, error } = await supabase.from('movie_night_rewind_years').select('year, refresh_after, ranking_version')
+      const { data, error } = await supabase
+        .from('movie_night_rewind_years').select('year, refresh_after, ranking_version, rt_settled, films, contenders')
       if (error) throw error
+      const ids = (films: unknown) => (Array.isArray(films) ? films : []).map((f) => f?.tmdbId).filter((id): id is number => typeof id === 'number')
       return new Map((data ?? []).map((row) => {
         // A row from before the column existed, or an unreadable value, counts as the original ranking.
         const version = Number(row.ranking_version ?? 1)
-        return [
-          Number(row.year),
-          { refreshAfter: row.refresh_after ? new Date(row.refresh_after) : null, version: Number.isFinite(version) ? version : 1 },
-        ]
+        const saved: SavedYear = { refreshAfter: row.refresh_after ? new Date(row.refresh_after) : null, version: Number.isFinite(version) ? version : 1 }
+        // Until Rotten Tomatoes had answered for the whole top of the year, its ids, so the year can re-rank once it has.
+        const unsettled = row.rt_settled ? [] : [...ids(row.films), ...ids(row.contenders)]
+        if (unsettled.length > 0) saved.unsettledIds = unsettled
+        return [Number(row.year), saved]
       }))
     },
-    async save(year, films, computedAt, refreshAfter) {
+    async save(year, films, computedAt, refreshAfter, { contenders, rtSettled }) {
       // Carry forward every film that was ever in this year's list but isn't now,
       // so progress keeps counting a watched film that drops out on a rebuild.
       // Only the nightly job writes here, so read-then-write is safe.
@@ -250,7 +256,7 @@ export function supabaseRewindStore(): RewindStore | undefined {
       const former = [...new Set(before)].filter((id) => !now.has(id))
       const { error } = await supabase.from('movie_night_rewind_years').upsert({
         year, films, former_ids: former, computed_at: computedAt.toISOString(), refresh_after: refreshAfter?.toISOString() ?? null,
-        ranking_version: REWIND_RANKING_VERSION,
+        ranking_version: REWIND_RANKING_VERSION, contenders, rt_settled: rtSettled,
       })
       if (error) throw error
     },
@@ -279,6 +285,17 @@ export function supabaseRewindStore(): RewindStore | undefined {
         }
       }
       return found
+    },
+    async rtAnswered(tmdbIds) {
+      const answered = new Set<number>()
+      for (let i = 0; i < tmdbIds.length; i += 200) {
+        const { data, error } = await supabase
+          // A miss that came with an error (Wikidata down, a page that timed out) isn't an answer yet.
+          .from('movie_night_rt').select('tmdb_id').in('tmdb_id', tmdbIds.slice(i, i + 200)).or(RT_ANSWERED)
+        if (error) throw error
+        for (const row of data ?? []) answered.add(Number(row.tmdb_id))
+      }
+      return answered
     },
     async queue(films) {
       await insertPending(supabase, films)
@@ -469,18 +486,21 @@ export function supabaseRtStore(): RtStore | undefined {
       return out.map((f) => ({ ...f, released: released.get(f.tmdbId) ?? null }))
     },
     async films() {
-      const { data, error } = await supabase.from('movie_night_rewind_years').select('year, films').order('year', { ascending: false })
+      const { data, error } = await supabase.from('movie_night_rewind_years').select('year, films, contenders').order('year', { ascending: false })
       if (error) throw error
-      const out: RtFilm[] = []
-      for (const row of data ?? []) {
-        for (const f of Array.isArray(row.films) ? row.films : []) {
+      const toFilms = (row: { year: number }, films: unknown): RtFilm[] => {
+        const out: RtFilm[] = []
+        for (const f of Array.isArray(films) ? films : []) {
           // Saved lists are our own writes, but check the shape anyway: one bad entry shouldn't stop the night.
           if (typeof f?.tmdbId !== 'number' || typeof f?.title !== 'string') continue
           const released = parseReleaseDate(f.releaseDate)
           out.push({ tmdbId: f.tmdbId, title: f.title, year: released ? Number(released.slice(0, 4)) : Number(row.year), released })
         }
+        return out
       }
-      return out
+      // Every year's top films first, then every year's contenders, newest year first in each.
+      const rows = data ?? []
+      return [...rows.flatMap((row) => toFilms(row, row.films)), ...rows.flatMap((row) => toFilms(row, row.contenders))]
     },
     async scored(offset, limit) {
       const { data, error } = await supabase
