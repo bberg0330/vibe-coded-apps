@@ -91,7 +91,7 @@ async function lookUp(film: FilmRef, keys: RatingKeys & { omdbKey: string }): Pr
     data = await omdbGet(keys.omdbKey, { t: title })
   } else if (goneFromTmdb) {
     // Nothing left to look it up by, and never will be: record "no rating"
-    // so it's rechecked on the slow cycle instead of retried every night.
+    // so it is not retried every night (and never once the film has settled).
     return { critic: null, audience: null, imdbId: null, year, released }
   } else {
     throw new Error(`nothing to look up by (TMDB: ${tmdbError || 'no title or IMDb id'})`)
@@ -261,7 +261,7 @@ async function collectUnknown(
  * 0. Rate this year's films with RANKING_MIN_VOTES+ votes that we've
  *    never stored, so Rewind's current year is ready first.
  * 1. Re-check films that are pending, were fetched before the Metascore
- *    switch, have no rating, or are recent enough that their scores still move.
+ *    switch, or are recent enough that their scores (or lack of them) still move.
  * 2. With whatever budget is left, backfill films we've never stored, from
  *    TMDB's discover list (2025 first, then a year further back each time a
  *    year is exhausted).

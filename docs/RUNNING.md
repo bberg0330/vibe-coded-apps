@@ -130,8 +130,8 @@ no scores on its card, with no fallback to the other two.
   jitter). Run it now from the project's **Schedules** page (Run Schedule)
   or with `vercel schedules invoke ratings-sync`. It first rates this year's
   films with 150+ TMDB votes that aren't in the table yet (Rewind's current
-  year), then re-checks queued films, "no rating" answers older than 30 days, and films
-  whose scores are over a week old and still settling: released in the last 90 days
+  year), then re-checks queued films and films whose scores (or "no rating"
+  answer) are over a week old and still settling: released in the last 90 days
   or not out yet (`api/_lib/scoreFreshness.ts`; a row with no `released` date yet
   goes by its year, this year or last). After that a film's scores are never re-read.
   It spends at most

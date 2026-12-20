@@ -191,10 +191,10 @@ describe('syncRatings', () => {
 })
 
 describe('dueFilter', () => {
-  it('selects pending rows, stale empty answers and stale films still settling', () => {
+  it('selects pending rows and stale films still settling, not old empty answers', () => {
     const f = dueFilter(new Date('2026-11-23T00:00:00Z'))
     expect(f).toContain('fetched_at.is.null')
-    expect(f).toContain('and(critic.is.null,audience.is.null,fetched_at.lt.2026-10-24T00:00:00.000Z)')
+    expect(f).not.toContain('critic.is.null')
     expect(f).toContain('and(released.gte.2026-08-25,fetched_at.lt.2026-11-16T00:00:00.000Z)')
     expect(f).toContain('and(released.is.null,year.gte.2025,fetched_at.lt.2026-11-16T00:00:00.000Z)')
   })

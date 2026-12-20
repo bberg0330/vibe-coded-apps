@@ -13,8 +13,6 @@ import type { RtScoreData, ScoreData } from '../../src/data/scores'
 const TABLE = 'movie_night_scores'
 const DAY = 24 * 60 * 60 * 1000
 
-/** "No rating" answers are re-asked after this long: new releases gain scores. */
-export const RETRY_EMPTY_AFTER_DAYS = 30
 
 /**
  * When the critic score switched from Rotten Tomatoes to Metacritic. Every row
@@ -37,15 +35,15 @@ export function currentAnswers<Q extends { gte(column: string, value: string): Q
 /**
  * PostgREST filter for rows the nightly sync should look at: never fetched
  * (pending, or legacy rows from before `fetched_at`), rows from before the
- * Metascore switch, empty answers past their retry date, and films whose scores
- * still move (see scoreFreshness) past their refresh date.
+ * Metascore switch, and films whose scores still move (see scoreFreshness) past
+ * their refresh date. A "no rating" answer is re-read on the same terms: a new film
+ * gains scores while it settles; a settled one with none won't.
  */
 export function dueFilter(now: Date): string {
   const ago = (days: number) => new Date(now.getTime() - days * DAY).toISOString()
   return [
     'fetched_at.is.null',
     `fetched_at.lt.${METASCORE_SINCE}`,
-    `and(critic.is.null,audience.is.null,fetched_at.lt.${ago(RETRY_EMPTY_AFTER_DAYS)})`,
     `and(released.gte.${settlingSince(now)},fetched_at.lt.${ago(REFRESH_EVERY_DAYS)})`,
     // Rows saved before release dates were: their year decides until a refresh saves one.
     `and(released.is.null,year.gte.${settlingSinceYear(now)},fetched_at.lt.${ago(REFRESH_EVERY_DAYS)})`,
