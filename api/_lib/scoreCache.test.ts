@@ -75,15 +75,19 @@ describe('Rotten Tomatoes store', () => {
     ])
   })
 
-  it('household: the watchlist\'s films, then history\'s, from the household\'s store row', async () => {
-    results = [{ data: {
-      watchlist: [{ movie: { tmdbId: 1, title: 'Listed', year: 2026 } }, { movie: { title: 'no id' } }],
-      history: [{ movie: { tmdbId: 2, title: 'Watched', year: null } }],
-    } }]
+  it('household: the watchlist\'s films, then history\'s, with their release dates from the score table', async () => {
+    results = [
+      { data: {
+        watchlist: [{ movie: { tmdbId: 1, title: 'Listed', year: 2026 } }, { movie: { title: 'no id' } }],
+        history: [{ movie: { tmdbId: 2, title: 'Watched', year: null } }],
+      } },
+      { data: [{ tmdb_id: '1', released: '2026-03-01' }] },
+    ]
     expect(await supabaseRtStore()!.household!()).toEqual([
-      { tmdbId: 1, title: 'Listed', year: 2026 }, { tmdbId: 2, title: 'Watched', year: null },
+      { tmdbId: 1, title: 'Listed', year: 2026, released: '2026-03-01' }, { tmdbId: 2, title: 'Watched', year: null, released: null },
     ])
     expect(calls[0].table).toBe('movie_night_store')
+    expect(callsTo('in', 'movie_night_scores')[0].args).toEqual(['tmdb_id', [1, 2]])
   })
 
   it('known: maps rows by tmdb id', async () => {

@@ -185,7 +185,7 @@ Rotten Tomatoes has no API, so the nightly run reads each film's public page
 Rotten Tomatoes' own POSITIVE/NEGATIVE call for each, and the Certified Fresh
 and Verified Hot flags in `movie_night_rt`. It runs after Rewind, before alerts
 (the last 60 seconds before them), over the household's films first (the
-watchlist's, then history's), then the films in the saved Rewind lists,
+watchlist's, then history's, with release dates from `movie_night_scores`), then the films in the saved Rewind lists,
 newest year first, then, while the night has room, every other film in
 `movie_night_scores` that has a year, newest first (read 500 at a time, at most
 20 reads a night; their titles come from TMDB), at most `RT_SYNC_LIMIT` films a run (default 600, three at a
@@ -215,8 +215,11 @@ film's release, then never (the same rule as OMDb's, `api/_lib/scoreFreshness.ts
   table answers. A refusal there isn't saved; the
   nightly run decides when to go back.
 - **Recommendations**: `/api/recommendations` does the same for its candidates,
-  looking up at most 5 films a list on the spot, best first by the scores
-  already known (`RECOMMENDATION_RT_LOOKUPS` in `api/_lib/lookups.ts`).
+  looking up at most 5 films a list on the spot (one budget and one 4-second
+  deadline across all its batches; a refusal stops the rest), best first by the
+  scores already known (`RECOMMENDATION_RT_LOOKUPS` in `api/_lib/lookups.ts`).
+  A list still missing some films' Rotten Tomatoes answers is cached at the CDN
+  for an hour (`PARTIAL_LIST_CACHE`) instead of a day.
 
 ## Plex
 

@@ -396,9 +396,14 @@ export type RtOnDemandOptions = RtDeps & {
   maxNew?: number
   /** Stop starting new lookups after this time (ms since epoch). */
   deadline?: number
+  /** Shared across several calls (one request's batches): how many lookups are left, and whether the site has refused. */
+  budget?: RtLookupBudget
   concurrency?: number
   now?: Date
 }
+
+/** Site lookups several `rtOnDemand` calls share; a refusal stops them all. */
+export type RtLookupBudget = { left: number; halted: boolean }
 
 /** Does a page have a score at all? A page with neither answers as "no score", the same as no page. */
 const hasScore = (scores: RtScores | null): scores is RtScores => scores !== null && (scores.tomatometer !== null || scores.popcornmeter !== null)
@@ -437,17 +442,19 @@ export async function rtOnDemand(store: Pick<RtStore, 'known' | 'save'>, ids: nu
   }
 
   const filmInfo = opts.filmInfo
-  const queue = filmInfo ? toLook.slice(0, opts.maxNew ?? ON_DEMAND_MAX) : []
-  let halted = false
+  const budget = opts.budget ?? { left: Infinity, halted: false }
+  const queue = filmInfo && !budget.halted ? toLook.slice(0, Math.min(opts.maxNew ?? ON_DEMAND_MAX, budget.left)) : []
   const worker = async () => {
-    for (let id = queue.shift(); id !== undefined && !halted; id = queue.shift()) {
+    for (let id = queue.shift(); id !== undefined && !budget.halted; id = queue.shift()) {
       if (opts.deadline !== undefined && Date.now() > opts.deadline) return
+      if (budget.left <= 0) return
+      budget.left--
       const prior = known.get(id)
       try {
         const info = await filmInfo!(id)
         const outcome = await lookUpRt({ tmdbId: id, title: info?.title, year: info?.year ?? null }, prior, opts)
         if (outcome.status === 'blocked') {
-          halted = true
+          budget.halted = true
           console.error('rotten tomatoes: refused during an on-demand lookup', outcome.lastError)
           return
         }

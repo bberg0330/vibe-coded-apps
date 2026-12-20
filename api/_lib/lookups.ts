@@ -101,6 +101,19 @@ export async function handleOmdb(query: Query, keys: LookupKeys, scoreCache?: Sc
   return { status: 200, body, cacheControl: pending.length === 0 ? SHARED_CACHE : undefined }
 }
 
+/** What the on-the-spot Rotten Tomatoes lookups need from outside; tests stand in for both. */
+export type OnDemandDeps = { filmInfo?: FilmInfoLookup; fetch?: RtDeps['fetch'] }
+
+/** The settings `/api/rt` and recommendations share for on-the-spot lookups, with one deadline from now. */
+function onDemandOptions(keys: LookupKeys, deps: OnDemandDeps) {
+  return {
+    // Without TMDB there are no titles to search with, so only the table answers.
+    filmInfo: deps.filmInfo ?? (keys.tmdbToken ? tmdbFilmInfo(keys.tmdbToken) : undefined),
+    deadline: Date.now() + ON_DEMAND_MS,
+    fetch: deps.fetch ?? fetchWithin(ON_DEMAND_FETCH_MS),
+  }
+}
+
 /**
  * `GET /api/rt?ids=1585,949` → `{ "1585": { tomatometer, popcornmeter, ... }, "949": null }`.
  *
@@ -109,16 +122,14 @@ export async function handleOmdb(query: Query, keys: LookupKeys, scoreCache?: Sc
  * means "no Rotten Tomatoes score"; a film left out has no answer yet, so ask again later.
  * Without the table (local dev) every film is left out.
  */
-export async function handleRt(query: Query, keys: LookupKeys, store?: RtStore, filmInfo?: FilmInfoLookup): Promise<LookupResult> {
+export async function handleRt(query: Query, keys: LookupKeys, store?: RtStore, deps: OnDemandDeps = {}): Promise<LookupResult> {
   const ids = [...new Set((one(query.ids) ?? '').split(',').map(Number))]
     .filter((n) => Number.isInteger(n) && n > 0)
   if (ids.length === 0) return { status: 400, body: { error: 'missing_ids' } }
   if (ids.length > MAX_SCORE_BATCH) return { status: 400, body: { error: 'too_many_ids' } }
   if (!store) return { status: 200, body: {} }
-  // Without TMDB there are no titles to search with, so only the table answers.
-  const info = filmInfo ?? (keys.tmdbToken ? tmdbFilmInfo(keys.tmdbToken) : undefined)
   try {
-    const answers = await rtOnDemand(store, ids, { filmInfo: info, deadline: Date.now() + ON_DEMAND_MS, fetch: fetchWithin(ON_DEMAND_FETCH_MS) })
+    const answers = await rtOnDemand(store, ids, onDemandOptions(keys, deps))
     const body: Record<string, unknown> = {}
     for (const [id, scores] of answers) body[String(id)] = scores
     // Only a complete answer may sit at the CDN, as for /api/omdb.
@@ -131,6 +142,12 @@ export async function handleRt(query: Query, keys: LookupKeys, store?: RtStore, 
 
 /** Most films one recommendation list looks up on Rotten Tomatoes's site; the rest wait for the nightly run. */
 export const RECOMMENDATION_RT_LOOKUPS = 5
+
+/**
+ * A list missing some films' Rotten Tomatoes scores is cached for an hour, not a day, so
+ * the scores looked up since (on the spot or overnight) reach it soon.
+ */
+export const PARTIAL_LIST_CACHE = 'public, s-maxage=3600, stale-while-revalidate=86400'
 
 /** How many floor-passing films the shared list carries, so household exclusions still leave a full row. */
 export const SHARED_LIST_SIZE = 30
@@ -148,7 +165,7 @@ export async function handleRecommendations(
   keys: LookupKeys,
   scoreCache?: ScoreCache,
   rtStore?: Pick<RtStore, 'known' | 'save'>,
-  rtDeps: { filmInfo?: FilmInfoLookup; fetch?: RtDeps['fetch'] } = {},
+  rtDeps: OnDemandDeps = {},
 ): Promise<LookupResult> {
   const source = Number(one(query.source))
   if (!Number.isInteger(source) || source <= 0) return { status: 400, body: { error: 'bad_source' } }
@@ -156,22 +173,23 @@ export async function handleRecommendations(
 
   const token = keys.tmdbToken
   // OMDb's scores plus Rotten Tomatoes': the table's, and a few films it has never seen looked up
-  // on the spot (best first by what we know, so they go to films likely to make the list).
+  // on the spot. One budget and one deadline cover the whole list, however many batches it takes;
+  // within a batch the best films by what we know go first, as they're likeliest to make the list.
   // Without the table, or if it fails, films go without Rotten Tomatoes.
+  const rtOptions = { ...onDemandOptions(keys, rtDeps), budget: { left: RECOMMENDATION_RT_LOOKUPS, halted: false } }
+  let rtComplete = true
   const getScores: ScoreLookup = async (movies) => {
     const { scores } = await resolveScores(movies, keys, scoreCache)
     if (!rtStore) return scores
-    const overall = (id: number) => blend(scoreDataScores(scores.get(id))).overall ?? -1
+    // A film with no Overall yet sorts last.
+    const overall = (id: number) => blend(scoreDataScores(scores.get(id))).overall ?? -Infinity
     const ids = movies.map((m) => m.tmdbId).sort((a, b) => overall(b) - overall(a))
     try {
-      const rt = await rtOnDemand(rtStore, ids, {
-        filmInfo: rtDeps.filmInfo ?? tmdbFilmInfo(token),
-        maxNew: RECOMMENDATION_RT_LOOKUPS,
-        deadline: Date.now() + ON_DEMAND_MS,
-        fetch: rtDeps.fetch ?? fetchWithin(ON_DEMAND_FETCH_MS),
-      })
+      const rt = await rtOnDemand(rtStore, ids, rtOptions)
+      if (rt.size < ids.length) rtComplete = false
       for (const [id, rtScores] of rt) if (rtScores) scores.set(id, { ...scores.get(id), rt: rtScores })
     } catch (err) {
+      rtComplete = false
       console.error('rotten tomatoes: recommendations could not read scores', err instanceof Error ? err.message : err)
     }
     return scores
@@ -190,7 +208,7 @@ export async function handleRecommendations(
       },
       getScores,
     }, { limit: SHARED_LIST_SIZE })
-    return { status: 200, body: { items, actorFilms }, cacheControl: SHARED_CACHE }
+    return { status: 200, body: { items, actorFilms }, cacheControl: rtComplete ? SHARED_CACHE : PARTIAL_LIST_CACHE }
   } catch (err) {
     return { status: err instanceof UpstreamError ? err.status : 502, body: { error: 'recommendations_failed' } }
   }
