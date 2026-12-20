@@ -75,6 +75,17 @@ describe('Rotten Tomatoes store', () => {
     ])
   })
 
+  it('household: the watchlist\'s films, then history\'s, from the household\'s store row', async () => {
+    results = [{ data: {
+      watchlist: [{ movie: { tmdbId: 1, title: 'Listed', year: 2026 } }, { movie: { title: 'no id' } }],
+      history: [{ movie: { tmdbId: 2, title: 'Watched', year: null } }],
+    } }]
+    expect(await supabaseRtStore()!.household!()).toEqual([
+      { tmdbId: 1, title: 'Listed', year: 2026 }, { tmdbId: 2, title: 'Watched', year: null },
+    ])
+    expect(calls[0].table).toBe('movie_night_store')
+  })
+
   it('known: maps rows by tmdb id', async () => {
     results = [{ data: [{ tmdb_id: '7', status: 'not_found', rt_path: null, manual_path: 'm/y', attempts: 3, checked_at: NOW.toISOString(), tomatometer: null, popcornmeter: null }] }]
     expect((await supabaseRtStore()!.known([7])).get(7)).toEqual({ status: 'not_found', checkedAt: NOW, rtPath: null, manualPath: 'm/y', attempts: 3, lastError: null, scores: null })

@@ -440,6 +440,19 @@ export function supabaseRtStore(): RtStore | undefined {
   const TABLE_RT = 'movie_night_rt'
 
   return {
+    async household() {
+      const { data, error } = await supabase
+        .from('movie_night_store').select('watchlist, history').order('id', { ascending: true }).limit(1).maybeSingle()
+      if (error) throw error
+      const out: RtFilm[] = []
+      for (const entry of [...(data?.watchlist ?? []), ...(data?.history ?? [])]) {
+        const m = entry?.movie
+        // The household's own writes, but check the shape anyway: one bad entry shouldn't stop the night.
+        if (typeof m?.tmdbId !== 'number' || typeof m?.title !== 'string') continue
+        out.push({ tmdbId: m.tmdbId, title: m.title, year: typeof m.year === 'number' ? m.year : null })
+      }
+      return out
+    },
     async films() {
       const { data, error } = await supabase.from('movie_night_rewind_years').select('year, films').order('year', { ascending: false })
       if (error) throw error

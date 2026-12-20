@@ -12,7 +12,8 @@ import { buildRecommendations, type ScoreLookup } from '../../src/data/recommend
 import type { ActorFilms } from '../../src/types.js'
 import { tmdbFetch, UpstreamError } from './upstream.js'
 import { resolveScores, type ScoreCache } from './ratings.js'
-import { fetchWithin, rtOnDemand, tmdbFilmInfo, ON_DEMAND_FETCH_MS, ON_DEMAND_MS, type FilmInfoLookup, type RtKnown, type RtStore } from './rottenTomatoes.js'
+import { blend, scoreDataScores } from '../../src/data/scoreBlend.js'
+import { fetchWithin, rtOnDemand, tmdbFilmInfo, ON_DEMAND_FETCH_MS, ON_DEMAND_MS, type FilmInfoLookup, type RtDeps, type RtStore } from './rottenTomatoes.js'
 
 export type { ScoreCache } from './ratings.js'
 
@@ -128,6 +129,9 @@ export async function handleRt(query: Query, keys: LookupKeys, store?: RtStore, 
   }
 }
 
+/** Most films one recommendation list looks up on Rotten Tomatoes's site; the rest wait for the nightly run. */
+export const RECOMMENDATION_RT_LOOKUPS = 5
+
 /** How many floor-passing films the shared list carries, so household exclusions still leave a full row. */
 export const SHARED_LIST_SIZE = 30
 
@@ -143,25 +147,32 @@ export async function handleRecommendations(
   query: Query,
   keys: LookupKeys,
   scoreCache?: ScoreCache,
-  rtStore?: Pick<RtStore, 'known'>,
+  rtStore?: Pick<RtStore, 'known' | 'save'>,
+  rtDeps: { filmInfo?: FilmInfoLookup; fetch?: RtDeps['fetch'] } = {},
 ): Promise<LookupResult> {
   const source = Number(one(query.source))
   if (!Number.isInteger(source) || source <= 0) return { status: 400, body: { error: 'bad_source' } }
   if (!keys.tmdbToken) return missingKey('TMDB')
 
   const token = keys.tmdbToken
-  // OMDb's scores plus the Rotten Tomatoes scores on record (no page reads here: too slow
-  // for a whole pool). Without the table, or if it fails, films go without Rotten Tomatoes.
+  // OMDb's scores plus Rotten Tomatoes': the table's, and a few films it has never seen looked up
+  // on the spot (best first by what we know, so they go to films likely to make the list).
+  // Without the table, or if it fails, films go without Rotten Tomatoes.
   const getScores: ScoreLookup = async (movies) => {
-    const [{ scores }, rt] = await Promise.all([
-      resolveScores(movies, keys, scoreCache),
-      (rtStore?.known(movies.map((m) => m.tmdbId)) ?? Promise.resolve(new Map<number, RtKnown>())).catch((err) => {
-        console.error('rotten tomatoes: recommendations could not read scores', err instanceof Error ? err.message : err)
-        return new Map<number, RtKnown>()
-      }),
-    ])
-    for (const [id, known] of rt) {
-      if (known.status === 'found' && known.scores) scores.set(id, { ...scores.get(id), rt: known.scores })
+    const { scores } = await resolveScores(movies, keys, scoreCache)
+    if (!rtStore) return scores
+    const overall = (id: number) => blend(scoreDataScores(scores.get(id))).overall ?? -1
+    const ids = movies.map((m) => m.tmdbId).sort((a, b) => overall(b) - overall(a))
+    try {
+      const rt = await rtOnDemand(rtStore, ids, {
+        filmInfo: rtDeps.filmInfo ?? tmdbFilmInfo(token),
+        maxNew: RECOMMENDATION_RT_LOOKUPS,
+        deadline: Date.now() + ON_DEMAND_MS,
+        fetch: rtDeps.fetch ?? fetchWithin(ON_DEMAND_FETCH_MS),
+      })
+      for (const [id, rtScores] of rt) if (rtScores) scores.set(id, { ...scores.get(id), rt: rtScores })
+    } catch (err) {
+      console.error('rotten tomatoes: recommendations could not read scores', err instanceof Error ? err.message : err)
     }
     return scores
   }

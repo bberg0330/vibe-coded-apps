@@ -170,7 +170,7 @@ describe('handleRecommendations', () => {
     })
     const known = (s: ReturnType<typeof scores>) => ({ status: 'found' as const, checkedAt: new Date(), rtPath: null, manualPath: null, attempts: 1, scores: s })
     // OMDb gives 80/80 to both; 201's 20% and 30% pull its Overall to 52.5.
-    const rtStore = { known: vi.fn(async () => new Map([[200, known(scores(96, 90))], [201, known(scores(20, 30))]])) }
+    const rtStore = { known: vi.fn(async () => new Map([[200, known(scores(96, 90))], [201, known(scores(20, 30))]])), save: vi.fn() }
 
     const result = await handleRecommendations({ source: '100' }, KEYS, undefined, rtStore)
 
@@ -181,13 +181,27 @@ describe('handleRecommendations', () => {
 
   it('still answers without Rotten Tomatoes when its table is down', async () => {
     stubUpstream([film(100), film(200)])
-    const rtStore = { known: vi.fn(async () => { throw new Error('table down') }) }
+    const rtStore = { known: vi.fn(async () => { throw new Error('table down') }), save: vi.fn() }
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const result = await handleRecommendations({ source: '100' }, KEYS, undefined, rtStore)
 
     expect(result.status).toBe(200)
     expect((result.body as { items: { tmdbId: number }[] }).items.map((m) => m.tmdbId)).toEqual([200])
+  })
+
+  it('looks up Rotten Tomatoes on the spot for at most 5 films the table has never seen', async () => {
+    stubUpstream([film(100), ...Array.from({ length: 7 }, (_, i) => film(200 + i))])
+    const rtStore = { known: vi.fn(async () => new Map()), save: vi.fn(async (_r: { tmdbId: number }) => {}) }
+    const filmInfo = vi.fn(async (id: number) => ({ title: `Film ${id}`, year: 2000 }))
+    // The site has no page for any of them.
+    const site = vi.fn(async () => ({ ok: false, status: 404, text: async () => '', json: async () => ({ results: { bindings: [] } }) })) as unknown as typeof fetch
+
+    const result = await handleRecommendations({ source: '100' }, KEYS, undefined, rtStore, { filmInfo, fetch: site })
+
+    expect(result.status).toBe(200)
+    expect(rtStore.save).toHaveBeenCalledTimes(5)
+    expect(new Set(rtStore.save.mock.calls.map(([r]) => r.tmdbId)).size).toBe(5)
   })
 
   it('rejects a bad source id and a missing token', async () => {

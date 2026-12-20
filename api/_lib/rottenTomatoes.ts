@@ -69,7 +69,12 @@ export type RtRecord = {
 }
 
 export type RtStore = {
-  /** Films to look up, most urgent first (newest Rewind years). */
+  /**
+   * The household's films, looked up before anything else: the watchlist's, then history's.
+   * Optional: a store without it starts with Rewind's.
+   */
+  household?(): Promise<RtFilm[]>
+  /** Films to look up after the household's (newest Rewind years first). */
   films(): Promise<RtFilm[]>
   /**
    * More films, after Rewind's: every film in the score table that has a year, newest first,
@@ -302,7 +307,14 @@ export async function syncRottenTomatoes(store: RtStore, opts: RtSyncOptions): P
     for (const f of fresh) if (isDue(f, known.get(f.tmdbId), now)) due.push(f)
   }
 
-  // Rewind's films first, then the rest of the score table, newest year first, until the night is full.
+  // The household's films first, then Rewind's, then the rest of the score table, newest year first,
+  // until the night is full. A failed household read costs its head start, not the night.
+  if (store.household) {
+    await take(await store.household().catch((err) => {
+      console.error('rotten tomatoes: could not read the household\'s films', err instanceof Error ? err.message : err)
+      return []
+    }))
+  }
   await take(await store.films())
   // Score-table films come without titles; with no way to fetch them, a lookup could only miss.
   if (store.scored && !opts.filmInfo) console.error('rotten tomatoes: no title lookup (TMDB token), so only Rewind films tonight')
@@ -409,7 +421,7 @@ export const fetchWithin = (ms: number): typeof fetch => (input, init) => fetch(
  * with an error included): ask again later.
  * A refusal isn't saved: the nightly run decides when to go back.
  */
-export async function rtOnDemand(store: RtStore, ids: number[], opts: RtOnDemandOptions): Promise<Map<number, RtScores | null>> {
+export async function rtOnDemand(store: Pick<RtStore, 'known' | 'save'>, ids: number[], opts: RtOnDemandOptions): Promise<Map<number, RtScores | null>> {
   const now = opts.now ?? new Date()
   const known = await store.known(ids)
   const answers = new Map<number, RtScores | null>()
