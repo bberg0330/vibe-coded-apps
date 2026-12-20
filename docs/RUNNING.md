@@ -148,25 +148,32 @@ no scores on its card, with no fallback to the other two.
   `movie_night_rewind_years`. A year that isn't ready queues its unrated films
   (pending rows in `movie_night_scores`), so the next sync rates them; the
   backfill can miss a few, since popularity shifts while it pages a year.
-  The order is a blend of audience score (TMDB and
+  A year's **pool** is its 300 best films by a blend of audience score (TMDB and
   IMDb, shrunk towards a typical score when votes are few), critic score and
-  how many people voted (`rewindScore` in `api/_lib/rewind.ts`). The critic
-  score's weight fades with how many of that year's films have one (full at a
-  quarter or more, none at zero), because many films have no critic score
-  (local dev, with no OMDb scores, ranks on audience and
-  reach only). A year is the one in TMDB's
+  how many people voted (`rewindScore` in `api/_lib/rewind.ts`; its critic
+  weight fades with how many of the year's films have a critic score). The
+  pool decides whose Rotten Tomatoes scores get looked up. The **list** is the
+  pool's films that have a Rotten Tomatoes score, best first by `rtScore`: the
+  average of the raw Tomatometer and Popcornmeter, each pulled toward a typical
+  score (84 and 81) by how few people stand behind it (a Tomatometer counts as
+  much as 25 reviews of the typical score, a Popcornmeter as 100 ratings; a score whose
+  page hasn't been read for counts is taken at the typical score). Ties go
+  to the film with more TMDB votes. A film with no Rotten Tomatoes score isn't
+  listed; it stays in the pool and is listed once it has one. A rebuild that
+  would save an empty list over an existing one waits for tomorrow instead.
+  (Local dev, with no Rotten Tomatoes scores, ranks live by the blend.) A year is the one in TMDB's
   primary release date. Past years are saved once; this year is rebuilt weekly
   (`refresh_after`). Each row records the ranking that built it
   (`ranking_version`): after changing the ranking, bump
   `REWIND_RANKING_VERSION` and the nightly run rebuilds older years, five a
   night, serving the old list until the new one is saved. Delete a year's row
   to rebuild it from scratch.
-  Each row also keeps the next 200 films (ranks 101-300, `contenders`), so the
-  Rotten Tomatoes sync looks them up too, and whether Rotten Tomatoes had
-  answered (a page found, or none) for all of the year's top 300 when it was
+  Each row also keeps the rest of the year's pool (`contenders`: films with no score
+  yet, and any below the top 100), so the Rotten Tomatoes sync looks them up too, and whether Rotten Tomatoes had
+  answered (a page found and read for its counts, or none) for all of the year's pool of 300 when it was
   ranked (`rt_settled`). A past year that hadn't re-ranks once it has, up to
   five a night (`yearsReadyToSettle` in `api/_lib/rewind.ts`), so a film just outside
-  the top 100 can climb in once its scores are known; then it stays as it is.
+  the list can climb in once its scores are known; then it stays as it is.
   A miss that came with an error isn't an answer, so a film whose look keeps
   failing holds its year back; it is retried daily, and `manual_path` fixes it
   (see *Finding the page* below).
