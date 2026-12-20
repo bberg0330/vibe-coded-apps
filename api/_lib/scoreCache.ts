@@ -55,6 +55,11 @@ export function dueFilter(now: Date): string {
  * due list. ignoreDuplicates: a film already on record keeps its row and its
  * scores; the sync refreshes it when it comes due anyway.
  */
+/** The household's row in `movie_night_store`: the first, as the app keeps one. */
+function householdRow(supabase: SupabaseClient, columns: string) {
+  return supabase.from('movie_night_store').select(columns).order('id', { ascending: true }).limit(1).maybeSingle()
+}
+
 async function insertPending(supabase: SupabaseClient, films: FilmRef[]) {
   if (films.length === 0) return
   const rows = films.map((f) => ({ tmdb_id: f.tmdbId, year: f.year ?? null }))
@@ -319,10 +324,11 @@ export function supabaseAlertStore(): AlertStore | undefined {
 
   return {
     async household() {
-      const { data, error } = await supabase
-        .from('movie_night_store').select('watchlist, enabled_services, history').order('id', { ascending: true }).limit(1).maybeSingle()
+      const { data, error } = await householdRow(supabase, 'watchlist, enabled_services, history')
       if (error) throw error
-      return { watchlist: data?.watchlist ?? [], enabledServices: data?.enabled_services ?? [], history: data?.history ?? [] }
+      type Household = Awaited<ReturnType<AlertStore['household']>>
+      const row = data as { watchlist?: Household['watchlist']; enabled_services?: Household['enabledServices']; history?: Household['history'] } | null
+      return { watchlist: row?.watchlist ?? [], enabledServices: row?.enabled_services ?? [], history: row?.history ?? [] }
     },
     async availability(tmdbIds) {
       const found = new Map<number, boolean>()
@@ -440,6 +446,28 @@ export function supabaseRtStore(): RtStore | undefined {
   const TABLE_RT = 'movie_night_rt'
 
   return {
+    async household() {
+      const { data, error } = await householdRow(supabase, 'watchlist, history')
+      if (error) throw error
+      const row = data as { watchlist?: { movie?: { tmdbId?: unknown; title?: unknown; year?: unknown } }[]; history?: { movie?: { tmdbId?: unknown; title?: unknown; year?: unknown } }[] } | null
+      const out: RtFilm[] = []
+      for (const entry of [...(row?.watchlist ?? []), ...(row?.history ?? [])]) {
+        const m = entry?.movie
+        // The household's own writes, but check the shape anyway: one bad entry shouldn't stop the night.
+        if (typeof m?.tmdbId !== 'number' || typeof m?.title !== 'string') continue
+        out.push({ tmdbId: m.tmdbId, title: m.title, year: typeof m.year === 'number' ? m.year : null })
+      }
+      // The household's films carry no release date, and they come first, so take it from the
+      // score table: without it a found film would be re-read weekly for a year, not 90 days.
+      const released = new Map<number, string | null>()
+      for (let i = 0; i < out.length; i += 200) {
+        const { data: dated, error: datedError } = await supabase
+          .from(TABLE).select('tmdb_id, released').in('tmdb_id', out.slice(i, i + 200).map((f) => f.tmdbId))
+        if (datedError) throw datedError
+        for (const r of dated ?? []) released.set(Number(r.tmdb_id), parseReleaseDate(r.released))
+      }
+      return out.map((f) => ({ ...f, released: released.get(f.tmdbId) ?? null }))
+    },
     async films() {
       const { data, error } = await supabase.from('movie_night_rewind_years').select('year, films').order('year', { ascending: false })
       if (error) throw error

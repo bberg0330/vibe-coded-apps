@@ -205,6 +205,20 @@ describe('syncRottenTomatoes', () => {
     expect(summary).toEqual({ checked: 2, found: 1, notFound: 1, blocked: 0, due: 2, stoppedBy: 'done' })
     expect(saved.map((r) => [r.tmdbId, r.status, r.attempts])).toEqual([[1, 'found', 0], [2, 'not_found', 1]])
   })
+  it('looks up the household\'s films first: watchlist, then history, then Rewind', async () => {
+    const { store, saved } = memoryStore([film({ tmdbId: 3, title: 'Rewind pick' }), film({ tmdbId: 1, title: 'Listed' })])
+    store.household = async () => [film({ tmdbId: 1, title: 'Listed' }), film({ tmdbId: 2, title: 'Watched' })]
+    await syncRottenTomatoes(store, { ...opts, fetch: fakeSite({}) })
+    // Listed is on the watchlist and in Rewind: asked once, at its household place.
+    expect(saved.map((r) => r.tmdbId)).toEqual([1, 2, 3])
+  })
+  it('carries on with Rewind when the household can\'t be read', async () => {
+    const { store, saved } = memoryStore([film({ tmdbId: 3, title: 'Rewind pick' })])
+    store.household = async () => { throw new Error('store down') }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await syncRottenTomatoes(store, { ...opts, fetch: fakeSite({}) })
+    expect(saved.map((r) => r.tmdbId)).toEqual([3])
+  })
   it('counts attempts up for a repeat miss and back to zero when found', async () => {
     const old = { checkedAt: new Date(NOW.getTime() - 40 * DAY), rtPath: null, manualPath: null }
     const { store, saved } = memoryStore([film({ tmdbId: 1, title: 'Nope' }), film({ tmdbId: 2 })], {
@@ -375,6 +389,22 @@ describe('rtOnDemand', () => {
     const answers = await rtOnDemand(store, [238], { now: NOW, filmInfo: info, fetch: fakeSite({ 'm/the_godfather': 403 }) })
     expect(answers.size).toBe(0)
     expect(saved).toEqual([])
+    spy.mockRestore()
+  })
+  it('shares one budget across calls: lookups spend it, and a refusal stops every later call', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const budget = { left: 3, halted: false }
+    const first = await rtOnDemand(memoryStore([]).store, [1, 2], { now: NOW, filmInfo: info, fetch: fakeSite({}), budget })
+    const second = await rtOnDemand(memoryStore([]).store, [3, 4], { now: NOW, filmInfo: info, fetch: fakeSite({}), budget })
+    expect([first.size, second.size, budget.left]).toEqual([2, 1, 0])
+
+    const refused = { left: 5, halted: false }
+    await rtOnDemand(memoryStore([]).store, [238], { now: NOW, filmInfo: info, fetch: fakeSite({ 'm/the_godfather': 403 }), budget: refused, concurrency: 1 })
+    const site = fakeSite({})
+    const after = await rtOnDemand(memoryStore([]).store, [5], { now: NOW, filmInfo: info, fetch: site, budget: refused })
+    expect(refused.halted).toBe(true)
+    expect(after.size).toBe(0)
+    expect(site).not.toHaveBeenCalled()
     spy.mockRestore()
   })
   it('leaves a film out when its title lookup fails', async () => {

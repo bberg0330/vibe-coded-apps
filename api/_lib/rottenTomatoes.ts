@@ -69,7 +69,12 @@ export type RtRecord = {
 }
 
 export type RtStore = {
-  /** Films to look up, most urgent first (newest Rewind years). */
+  /**
+   * The household's films, looked up before anything else: the watchlist's, then history's.
+   * Optional: a store without it starts with Rewind's.
+   */
+  household?(): Promise<RtFilm[]>
+  /** Films to look up after the household's (newest Rewind years first). */
   films(): Promise<RtFilm[]>
   /**
    * More films, after Rewind's: every film in the score table that has a year, newest first,
@@ -302,7 +307,14 @@ export async function syncRottenTomatoes(store: RtStore, opts: RtSyncOptions): P
     for (const f of fresh) if (isDue(f, known.get(f.tmdbId), now)) due.push(f)
   }
 
-  // Rewind's films first, then the rest of the score table, newest year first, until the night is full.
+  // The household's films first, then Rewind's, then the rest of the score table, newest year first,
+  // until the night is full. A failed household read costs its head start, not the night.
+  if (store.household) {
+    await take(await store.household().catch((err) => {
+      console.error('rotten tomatoes: could not read the household\'s films', err instanceof Error ? err.message : err)
+      return []
+    }))
+  }
   await take(await store.films())
   // Score-table films come without titles; with no way to fetch them, a lookup could only miss.
   if (store.scored && !opts.filmInfo) console.error('rotten tomatoes: no title lookup (TMDB token), so only Rewind films tonight')
@@ -384,9 +396,14 @@ export type RtOnDemandOptions = RtDeps & {
   maxNew?: number
   /** Stop starting new lookups after this time (ms since epoch). */
   deadline?: number
+  /** Shared across several calls (one request's batches): how many lookups are left, and whether the site has refused. */
+  budget?: RtLookupBudget
   concurrency?: number
   now?: Date
 }
+
+/** Site lookups several `rtOnDemand` calls share; a refusal stops them all. */
+export type RtLookupBudget = { left: number; halted: boolean }
 
 /** Does a page have a score at all? A page with neither answers as "no score", the same as no page. */
 const hasScore = (scores: RtScores | null): scores is RtScores => scores !== null && (scores.tomatometer !== null || scores.popcornmeter !== null)
@@ -409,7 +426,7 @@ export const fetchWithin = (ms: number): typeof fetch => (input, init) => fetch(
  * with an error included): ask again later.
  * A refusal isn't saved: the nightly run decides when to go back.
  */
-export async function rtOnDemand(store: RtStore, ids: number[], opts: RtOnDemandOptions): Promise<Map<number, RtScores | null>> {
+export async function rtOnDemand(store: Pick<RtStore, 'known' | 'save'>, ids: number[], opts: RtOnDemandOptions): Promise<Map<number, RtScores | null>> {
   const now = opts.now ?? new Date()
   const known = await store.known(ids)
   const answers = new Map<number, RtScores | null>()
@@ -425,17 +442,19 @@ export async function rtOnDemand(store: RtStore, ids: number[], opts: RtOnDemand
   }
 
   const filmInfo = opts.filmInfo
-  const queue = filmInfo ? toLook.slice(0, opts.maxNew ?? ON_DEMAND_MAX) : []
-  let halted = false
+  const budget = opts.budget ?? { left: Infinity, halted: false }
+  const queue = filmInfo && !budget.halted ? toLook.slice(0, Math.min(opts.maxNew ?? ON_DEMAND_MAX, budget.left)) : []
   const worker = async () => {
-    for (let id = queue.shift(); id !== undefined && !halted; id = queue.shift()) {
+    for (let id = queue.shift(); id !== undefined && !budget.halted; id = queue.shift()) {
       if (opts.deadline !== undefined && Date.now() > opts.deadline) return
+      if (budget.left <= 0) return
+      budget.left--
       const prior = known.get(id)
       try {
         const info = await filmInfo!(id)
         const outcome = await lookUpRt({ tmdbId: id, title: info?.title, year: info?.year ?? null }, prior, opts)
         if (outcome.status === 'blocked') {
-          halted = true
+          budget.halted = true
           console.error('rotten tomatoes: refused during an on-demand lookup', outcome.lastError)
           return
         }
