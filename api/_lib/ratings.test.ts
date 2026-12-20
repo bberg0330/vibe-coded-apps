@@ -50,7 +50,7 @@ describe('omdbFailure', () => {
 })
 
 describe('resolveScores', () => {
-  it('looks films up by IMDb id and stores the answer with its id and year', async () => {
+  it('looks films up by IMDb id and stores the answer with its id, year and release date', async () => {
     stub(() => hit('90%', '7.7', '1999'))
     const cache = memoryCache()
 
@@ -58,7 +58,7 @@ describe('resolveScores', () => {
 
     expect(r.scores.get(1585)).toEqual({ critic: 90, audience: 77 })
     expect(omdbCalls()[0][0]).toContain('i=tt1585')
-    expect(cache.put).toHaveBeenCalledWith(new Map([[1585, { critic: 90, audience: 77, imdbId: 'tt1585', year: 2000 }]]))
+    expect(cache.put).toHaveBeenCalledWith(new Map([[1585, { critic: 90, audience: 77, imdbId: 'tt1585', year: 2000, released: '2000-01-01' }]]))
   })
 
   it('does not ask OMDb for films already in the cache', async () => {
@@ -156,7 +156,7 @@ describe('resolveScores', () => {
     expect(r.scores.get(1047807)).toEqual({ critic: null, audience: null })
     expect(r.pending).toEqual([])
     expect(omdbCalls()).toHaveLength(0)
-    expect(cache.put).toHaveBeenCalledWith(new Map([[1047807, { critic: null, audience: null, imdbId: null, year: null }]]))
+    expect(cache.put).toHaveBeenCalledWith(new Map([[1047807, { critic: null, audience: null, imdbId: null, year: null, released: null }]]))
   })
 
   it('keeps a film queued when TMDB fails for another reason and there is no title', async () => {
@@ -191,11 +191,12 @@ describe('syncRatings', () => {
 })
 
 describe('dueFilter', () => {
-  it('selects pending rows, stale empty answers and stale recent films', () => {
+  it('selects pending rows, stale empty answers and stale films still settling', () => {
     const f = dueFilter(new Date('2026-11-23T00:00:00Z'))
     expect(f).toContain('fetched_at.is.null')
     expect(f).toContain('and(critic.is.null,audience.is.null,fetched_at.lt.2026-10-24T00:00:00.000Z)')
-    expect(f).toContain('and(year.gte.2025,fetched_at.lt.2026-11-16T00:00:00.000Z)')
+    expect(f).toContain('and(released.gte.2026-08-25,fetched_at.lt.2026-11-16T00:00:00.000Z)')
+    expect(f).toContain('and(released.is.null,year.gte.2025,fetched_at.lt.2026-11-16T00:00:00.000Z)')
   })
 })
 

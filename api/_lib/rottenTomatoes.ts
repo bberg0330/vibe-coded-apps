@@ -6,6 +6,7 @@
 import type { FilmRef } from './ratings.js'
 import type { RtScoreData } from '../../src/data/scores'
 import { tmdbFetch, UpstreamError } from './upstream.js'
+import { REFRESH_EVERY_DAYS, stillSettling } from './scoreFreshness.js'
 
 export type RtSentiment = 'POSITIVE' | 'NEGATIVE'
 export type RtStatus = 'found' | 'not_found' | 'blocked'
@@ -86,9 +87,6 @@ const WIKIDATA = 'https://query.wikidata.org/sparql'
 const CLIENT = 'MovieNight/1.0 (household film app)'
 const DAY_MS = 86_400_000
 const HOUR_MS = 3_600_000
-/** Re-read a found page after this long: a film from this year or last changes fast. */
-export const REFRESH_RECENT_DAYS = 7
-export const REFRESH_OLD_DAYS = 60
 /** Look again for a page we couldn't find (a page appears when the film is reviewed). */
 export const RETRY_NOT_FOUND_DAYS = 30
 /** A miss that came with an error (Wikidata down, a page that wouldn't load) is likely a blip: look again soon. */
@@ -264,8 +262,8 @@ export function isDue(film: RtFilm, known: RtKnown | undefined, now: Date): bool
   const age = now.getTime() - known.checkedAt.getTime()
   if (known.status === 'blocked') return age >= RETRY_BLOCKED_HOURS * HOUR_MS
   if (known.status === 'not_found') return age >= (known.lastError ? RETRY_ERROR_HOURS * HOUR_MS : RETRY_NOT_FOUND_DAYS * DAY_MS)
-  const recent = (film.year ?? 0) >= now.getUTCFullYear() - 1
-  return age >= (recent ? REFRESH_RECENT_DAYS : REFRESH_OLD_DAYS) * DAY_MS
+  // A found page: re-read weekly while its scores still move, then never.
+  return stillSettling(film, now) && age >= REFRESH_EVERY_DAYS * DAY_MS
 }
 
 export type RtSyncOptions = RtDeps & {

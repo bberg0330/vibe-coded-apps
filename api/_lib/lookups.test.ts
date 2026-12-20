@@ -146,7 +146,7 @@ describe('handleRecommendations', () => {
 
     expect(items.find((m) => m.tmdbId === 200)?.tomatometer).toBe(95)
     expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('omdbapi.com'))).toHaveLength(1)
-    expect(cache.put).toHaveBeenCalledWith(new Map([[201, { critic: 80, audience: 80, imdbId: 'tt201', year: 2000 }]]))
+    expect(cache.put).toHaveBeenCalledWith(new Map([[201, { critic: 80, audience: 80, imdbId: 'tt201', year: 2000, released: '2000-01-01' }]]))
   })
 
   it('still answers when the score cache is down', async () => {

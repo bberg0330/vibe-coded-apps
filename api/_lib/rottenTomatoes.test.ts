@@ -152,11 +152,19 @@ describe('isDue', () => {
   const known = (status: RtKnown['status'], ageDays: number, manualPath: string | null = null): RtKnown =>
     ({ status, checkedAt: new Date(NOW.getTime() - ageDays * DAY), rtPath: null, manualPath, attempts: 0 })
   it('looks up a film never seen', () => expect(isDue(film(), undefined, NOW)).toBe(true))
-  it('refreshes a recent film weekly and an old one every two months', () => {
-    expect(isDue(film({ year: 2026 }), known('found', 6), NOW)).toBe(false)
-    expect(isDue(film({ year: 2026 }), known('found', 8), NOW)).toBe(true)
-    expect(isDue(film({ year: 1972 }), known('found', 8), NOW)).toBe(false)
-    expect(isDue(film({ year: 1972 }), known('found', 61), NOW)).toBe(true)
+  it('refreshes a found page weekly until 90 days after release, then never', () => {
+    expect(isDue(film({ year: 2026, released: '2026-12-01' }), known('found', 6), NOW)).toBe(false)
+    expect(isDue(film({ year: 2026, released: '2026-12-01' }), known('found', 8), NOW)).toBe(true)
+    // Not out yet: still settling.
+    expect(isDue(film({ year: 2027, released: '2027-02-01' }), known('found', 8), NOW)).toBe(true)
+    // 90 days after 2026-09-20 is 2026-12-19: the last day it still counts.
+    expect(isDue(film({ year: 2026, released: '2026-09-20' }), known('found', 8), NOW)).toBe(true)
+    expect(isDue(film({ year: 2026, released: '2026-09-19' }), known('found', 8), NOW)).toBe(false)
+    expect(isDue(film({ year: 1972, released: '1972-03-24' }), known('found', 400), NOW)).toBe(false)
+  })
+  it('without a release date, refreshes this year\'s and last year\'s films weekly and older ones never', () => {
+    expect(isDue(film({ year: 2025 }), known('found', 8), NOW)).toBe(true)
+    expect(isDue(film({ year: 2024 }), known('found', 400), NOW)).toBe(false)
   })
   it('retries a miss monthly and a refusal daily', () => {
     expect(isDue(film(), known('not_found', 29), NOW)).toBe(false)
@@ -206,8 +214,8 @@ describe('syncRottenTomatoes', () => {
     expect(saved.map((r) => r.attempts)).toEqual([3, 0])
   })
   it('keeps a found film as found when a later look misses', async () => {
-    const { store, saved } = memoryStore([film({ title: 'Gone' })], {
-      238: { status: 'found', checkedAt: new Date(NOW.getTime() - 90 * DAY), rtPath: 'm/gone', manualPath: null, attempts: 0 },
+    const { store, saved } = memoryStore([film({ title: 'Gone', year: 2026, released: '2026-11-01' })], {
+      238: { status: 'found', checkedAt: new Date(NOW.getTime() - 8 * DAY), rtPath: 'm/gone', manualPath: null, attempts: 0 },
     })
     await syncRottenTomatoes(store, { ...opts, fetch: fakeSite({}) })
     expect(saved[0]).toMatchObject({ status: 'found', scores: null })

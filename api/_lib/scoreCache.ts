@@ -7,6 +7,7 @@ import { REWIND_RANKING_VERSION, type RewindReader, type RewindStore } from './r
 import type { AlertStore } from './alerts'
 import type { PlexAccount, PlexServer, PlexStore } from './plex'
 import type { RtFilm, RtKnown, RtStore } from './rottenTomatoes.js'
+import { REFRESH_EVERY_DAYS, releaseDate, settlingSince } from './scoreFreshness.js'
 import type { RtScoreData, ScoreData } from '../../src/data/scores'
 
 const TABLE = 'movie_night_scores'
@@ -14,8 +15,6 @@ const DAY = 24 * 60 * 60 * 1000
 
 /** "No rating" answers are re-asked after this long: new releases gain scores. */
 export const RETRY_EMPTY_AFTER_DAYS = 30
-/** Films from this year and last are refreshed this often, since their scores still move. */
-export const REFRESH_RECENT_AFTER_DAYS = 7
 
 /**
  * When the critic score switched from Rotten Tomatoes to Metacritic. Every row
@@ -38,8 +37,8 @@ export function currentAnswers<Q extends { gte(column: string, value: string): Q
 /**
  * PostgREST filter for rows the nightly sync should look at: never fetched
  * (pending, or legacy rows from before `fetched_at`), rows from before the
- * Metascore switch, empty answers past their retry date, and recent films
- * past their refresh date.
+ * Metascore switch, empty answers past their retry date, and films whose scores
+ * still move (see scoreFreshness) past their refresh date.
  */
 export function dueFilter(now: Date): string {
   const ago = (days: number) => new Date(now.getTime() - days * DAY).toISOString()
@@ -47,7 +46,9 @@ export function dueFilter(now: Date): string {
     'fetched_at.is.null',
     `fetched_at.lt.${METASCORE_SINCE}`,
     `and(critic.is.null,audience.is.null,fetched_at.lt.${ago(RETRY_EMPTY_AFTER_DAYS)})`,
-    `and(year.gte.${now.getUTCFullYear() - 1},fetched_at.lt.${ago(REFRESH_RECENT_AFTER_DAYS)})`,
+    `and(released.gte.${settlingSince(now)},fetched_at.lt.${ago(REFRESH_EVERY_DAYS)})`,
+    // Rows saved before release dates were: their year decides until a refresh saves one.
+    `and(released.is.null,year.gte.${now.getUTCFullYear() - 1},fetched_at.lt.${ago(REFRESH_EVERY_DAYS)})`,
   ].join(',')
 }
 
@@ -84,7 +85,7 @@ export function supabaseScoreCache(): ScoreCache | undefined {
       const fetchedAt = new Date().toISOString()
       const rows = [...entries].map(([tmdbId, r]) => ({
         tmdb_id: tmdbId, critic: r.critic ?? null, audience: r.audience ?? null,
-        imdb_id: r.imdbId, year: r.year, fetched_at: fetchedAt,
+        imdb_id: r.imdbId, year: r.year, released: r.released ?? null, fetched_at: fetchedAt,
       }))
       const { error } = await supabase.from(TABLE).upsert(rows, { onConflict: 'tmdb_id' })
       if (error) throw error
@@ -95,13 +96,13 @@ export function supabaseScoreCache(): ScoreCache | undefined {
     async due(limit, now) {
       const { data, error } = await supabase
         .from(TABLE)
-        .select('tmdb_id, year')
+        .select('tmdb_id, year, released')
         .or(dueFilter(now))
         .order('fetched_at', { ascending: true, nullsFirst: true })
         .order('year', { ascending: false, nullsFirst: false })
         .limit(limit)
       if (error) throw error
-      return (data ?? []).map((row) => ({ tmdbId: Number(row.tmdb_id), year: row.year }))
+      return (data ?? []).map((row) => ({ tmdbId: Number(row.tmdb_id), year: row.year, released: releaseDate(row.released) }))
     },
   }
 }
@@ -449,18 +450,18 @@ export function supabaseRtStore(): RtStore | undefined {
         for (const f of Array.isArray(row.films) ? row.films : []) {
           // Saved lists are our own writes, but check the shape anyway: one bad entry shouldn't stop the night.
           if (typeof f?.tmdbId !== 'number' || typeof f?.title !== 'string') continue
-          const year = Number(String(f.releaseDate ?? '').slice(0, 4))
-          out.push({ tmdbId: f.tmdbId, title: f.title, year: Number.isFinite(year) && year > 0 ? year : Number(row.year) })
+          const released = releaseDate(f.releaseDate)
+          out.push({ tmdbId: f.tmdbId, title: f.title, year: released ? Number(released.slice(0, 4)) : Number(row.year), released })
         }
       }
       return out
     },
     async scored(offset, limit) {
       const { data, error } = await supabase
-        .from(TABLE).select('tmdb_id, year').not('year', 'is', null)
+        .from(TABLE).select('tmdb_id, year, released').not('year', 'is', null)
         .order('year', { ascending: false }).order('tmdb_id').range(offset, offset + limit - 1)
       if (error) throw error
-      return (data ?? []).map((r) => ({ tmdbId: Number(r.tmdb_id), year: Number(r.year) }))
+      return (data ?? []).map((r) => ({ tmdbId: Number(r.tmdb_id), year: Number(r.year), released: releaseDate(r.released) }))
     },
     async known(tmdbIds) {
       const { data, error } = await supabase

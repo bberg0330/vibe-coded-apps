@@ -4,14 +4,15 @@
 import { scoresFromOmdb, omdbFailure, type OmdbResponse } from '../../src/api/omdbParse.js'
 import type { ScoreData } from '../../src/data/scores'
 import { tmdbFetch, UpstreamError } from './upstream.js'
+import { releaseDate } from './scoreFreshness.js'
 
 export type RatingKeys = { tmdbToken?: string; omdbKey?: string }
 
 /** A film to rate. Title and year are only a fallback for when TMDB can't give us an IMDb id. */
-export type FilmRef = { tmdbId: number; title?: string; year?: number | null }
+export type FilmRef = { tmdbId: number; title?: string; year?: number | null; released?: string | null }
 
 /** What gets stored for a film after a definitive OMDb answer. */
-export type RatingRecord = ScoreData & { imdbId: string | null; year: number | null }
+export type RatingRecord = ScoreData & { imdbId: string | null; year: number | null; released: string | null }
 
 /** Persistent score cache (Supabase on Vercel); lookups work without it. */
 export type ScoreCache = {
@@ -63,6 +64,7 @@ async function lookUp(film: FilmRef, keys: RatingKeys & { omdbKey: string }): Pr
   let imdbId: string | null = null
   let title = film.title
   let year = film.year ?? null
+  let released = film.released ?? null
   let goneFromTmdb = false
   let tmdbError = ''
   if (keys.tmdbToken) {
@@ -71,6 +73,7 @@ async function lookUp(film: FilmRef, keys: RatingKeys & { omdbKey: string }): Pr
       imdbId = d.imdb_id || null
       title = d.title || title
       year = yearOf(d.release_date) ?? year
+      released = releaseDate(d.release_date) ?? released
     } catch (err) {
       // A 404 is a definitive answer: TMDB no longer has this film.
       // Anything else falls back to the title lookup below.
@@ -89,7 +92,7 @@ async function lookUp(film: FilmRef, keys: RatingKeys & { omdbKey: string }): Pr
   } else if (goneFromTmdb) {
     // Nothing left to look it up by, and never will be: record "no rating"
     // so it's rechecked on the slow cycle instead of retried every night.
-    return { critic: null, audience: null, imdbId: null, year }
+    return { critic: null, audience: null, imdbId: null, year, released }
   } else {
     throw new Error(`nothing to look up by (TMDB: ${tmdbError || 'no title or IMDb id'})`)
   }
@@ -98,7 +101,7 @@ async function lookUp(film: FilmRef, keys: RatingKeys & { omdbKey: string }): Pr
   if (failure === 'quota') throw new QuotaError()
   if (failure === 'transient') throw new Error(`OMDb: ${data.Error ?? 'unknown error'} (${imdbId ? `i=${imdbId}` : `t=${title}`})`)
   // An IMDb-id match is exact, so skip the year check that guards title matches.
-  return { ...scoresFromOmdb(data, imdbId ? null : year), imdbId, year }
+  return { ...scoresFromOmdb(data, imdbId ? null : year), imdbId, year, released }
 }
 
 export async function resolveScores(
