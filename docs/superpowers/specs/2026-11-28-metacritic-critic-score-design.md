@@ -34,6 +34,9 @@ little coverage and will now get none.
 
 ## After deploy (SQL, run once)
 
+> Historical: do not re-run. Since 2026-12-20 `dueFilter` no longer picks up
+> rows fetched before `METASCORE_SINCE`, so reset rows would be left behind.
+
 Every row fetched before the deploy (including any fetched earlier today with
 the old parser) loses its Rotten Tomatoes score and gets a placeholder
 `fetched_at` before `METASCORE_SINCE`, earlier for newer years, so `due()`'s
@@ -52,6 +55,10 @@ where fetched_at < <deploy time>;
 Once no row has `fetched_at` before `METASCORE_SINCE`: bump
 `REWIND_RANKING_VERSION` to 5 and drop the `METASCORE_SINCE` clause from
 `dueFilter`.
+
+Done: the ranking version moved on with later changes, and the clause was
+dropped from `dueFilter` on 2026-12-20, when no row was left from before
+`METASCORE_SINCE`. `currentAnswers` still uses it.
 
 ## Not in this plan
 

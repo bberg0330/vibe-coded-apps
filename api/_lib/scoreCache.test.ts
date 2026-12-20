@@ -107,12 +107,11 @@ describe('without Supabase credentials', () => {
 })
 
 describe('dueFilter', () => {
-  it('selects never-fetched rows, rows from before the Metascore switch, and films still settling past their refresh date', () => {
+  it('selects never-fetched rows and films still settling past their refresh date', () => {
     const day = 24 * 60 * 60 * 1000
     const refresh = new Date(NOW.getTime() - REFRESH_EVERY_DAYS * day).toISOString()
     expect(dueFilter(NOW)).toBe([
       'fetched_at.is.null',
-      `fetched_at.lt.${METASCORE_SINCE}`,
       // Released in the last 90 days (or not out yet): re-read weekly, "no rating" answers included. After that, never.
       `and(released.gte.2026-03-17,fetched_at.lt.${refresh})`,
       // No release date on record yet: this year's and last year's films, until a refresh saves one.
