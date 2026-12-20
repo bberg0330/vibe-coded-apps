@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { getSeenBefore } from '../data/history'
 import type { WatchEntry } from '../types'
+import { useScrollRestoration } from '../hooks/useScrollRestoration'
+import { SEEN_BEFORE_ROUTE_KEY } from '../router'
 
 /** Years with more films than this start collapsed. */
 export const COLLAPSE_OVER = 5
@@ -28,6 +30,7 @@ export function SeenBeforeScreen({ version, onUnmark, onAddDate }: {
   /** `date` is yyyy-mm-dd from the date picker. */
   onAddDate: (entry: WatchEntry, date: string) => void
 }) {
+  useScrollRestoration(SEEN_BEFORE_ROUTE_KEY, true)
   void version
   const entries = getSeenBefore()
   const [expanded, setExpanded] = useState<Set<number | null>>(new Set())

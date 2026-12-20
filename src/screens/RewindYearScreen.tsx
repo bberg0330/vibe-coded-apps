@@ -3,6 +3,8 @@ import { getRewindYear, type RewindFilm } from '../api/rewind'
 import { getWatchProviders } from '../api/tmdb'
 import { getCachedScores, type RtScoreData } from '../data/scores'
 import { useRtScoresFor } from '../hooks/useFilmScores'
+import { useScrollRestoration } from '../hooks/useScrollRestoration'
+import { rewindYearRouteKey } from '../router'
 import { movieBlend } from '../data/scoreBlend'
 import { getEnabledServices } from '../data/providers'
 import { whereToWatch } from '../data/providerIds'
@@ -59,6 +61,8 @@ export function RewindYearScreen({
   const [watchableOnly, setWatchableOnly] = useState(false)
   const [sort, setSort] = useState<Sort>('rating')
   const [sortOpen, setSortOpen] = useState(false)
+
+  useScrollRestoration(rewindYearRouteKey(year), films !== null || error)
 
   useEffect(() => {
     let live = true

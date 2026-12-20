@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SeenBeforeScreen, groupByYear } from './SeenBeforeScreen'
+import { setNavigation } from '../hooks/useScrollRestoration'
 import { getSeenBefore } from '../data/history'
 import type { WatchEntry } from '../types'
 
@@ -62,5 +63,19 @@ describe('SeenBeforeScreen', () => {
     await userEvent.type(screen.getByLabelText('Date you watched Parasite'), '2020-02-14')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(props.onAddDate).toHaveBeenCalledWith(parasite, '2020-02-14')
+  })
+})
+
+describe('SeenBeforeScreen scroll restoration', () => {
+  afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear() })
+
+  it('going back restores where the screen was scrolled', () => {
+    const scrollTo = vi.fn()
+    vi.stubGlobal('scrollTo', scrollTo)
+    sessionStorage.setItem('mn.scroll:seen-before', '310')
+    setNavigation('back')
+    vi.mocked(getSeenBefore).mockReturnValue([seen(1, 'Heat', 1995)])
+    render(<SeenBeforeScreen {...props} />)
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 310)
   })
 })

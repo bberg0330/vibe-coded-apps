@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { useState } from 'react'
 import { RatePastScreen } from './RatePastScreen'
+import { setNavigation } from '../hooks/useScrollRestoration'
 import { PROFILES } from '../data/profiles'
 import type { Rating, WatchEntry } from '../types'
 
@@ -110,5 +111,18 @@ describe('RatePastScreen', () => {
   it('shows All caught up straight away when there is nothing to rate', () => {
     render(<Harness films={[]} />)
     expect(screen.getByText('Nothing left to rate')).toBeTruthy()
+  })
+})
+
+describe('RatePastScreen scroll restoration', () => {
+  afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear() })
+
+  it('going back restores where the screen was scrolled', () => {
+    const scrollTo = vi.fn()
+    vi.stubGlobal('scrollTo', scrollTo)
+    sessionStorage.setItem('mn.scroll:rate-past', '310')
+    setNavigation('back')
+    render(<Harness films={[film(1, 'Heat')]} />)
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 310)
   })
 })
