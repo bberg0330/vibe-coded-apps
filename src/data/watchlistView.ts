@@ -44,6 +44,17 @@ export function isFiltered(view: WatchlistView): boolean {
   return view.addedBy !== null || view.onOurServices || view.genre !== null || view.hasCriticScore
 }
 
+/**
+ * What `applyView` needs loaded before its rows settle for this view: TMDB facts for the
+ * services and genre filters, and scores for the Critic and Audience sorts and the score filter.
+ */
+export function viewNeeds(view: WatchlistView): { facts: boolean; scores: boolean } {
+  return {
+    facts: view.onOurServices || view.genre !== null,
+    scores: view.sort === 'critic' || view.sort === 'audience' || view.hasCriticScore,
+  }
+}
+
 export function clearFilters(view: WatchlistView): WatchlistView {
   return { ...DEFAULT_VIEW, sort: view.sort }
 }

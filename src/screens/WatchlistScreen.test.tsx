@@ -209,4 +209,13 @@ describe('WatchlistScreen scroll restoration', () => {
     expect(scrollTo).not.toHaveBeenCalledWith(0, 500)
     await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith(0, 500), { timeout: RESTORE_WAIT_MS + 1000 })
   })
+
+  it('counts a failed OMDb lookup as done, restoring a Critic-sorted list without waiting out the cap', async () => {
+    saveView({ ...DEFAULT_VIEW, sort: 'critic' })
+    const answers = api()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      new URL(url, 'http://test').pathname === '/api/omdb' ? new Response('down', { status: 500 }) : answers(url)))
+    renderScreen()
+    await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith(0, 500), { timeout: RESTORE_WAIT_MS - 500 })
+  })
 })

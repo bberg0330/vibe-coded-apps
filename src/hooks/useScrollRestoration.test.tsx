@@ -131,4 +131,48 @@ describe('useScrollRestoration', () => {
     rerender(<TestComponent routeKey="log" ready />)
     expect(sessionStorage.getItem('mn.scroll:search')).toBe('650')
   })
+
+  it('restores once its data is ready, after first rendering without it', () => {
+    sessionStorage.setItem('mn.scroll:watchlist', '400')
+    setNavigation('back')
+    const { rerender } = render(<TestComponent routeKey="watchlist" ready={false} />)
+    expect(window.scrollY).toBe(0)
+    rerender(<TestComponent routeKey="watchlist" ready />)
+    expect(window.scrollY).toBe(400)
+  })
+
+  it('restores only once, even if ready goes false and true again', () => {
+    sessionStorage.setItem('mn.scroll:watchlist', '400')
+    setNavigation('back')
+    const { rerender } = render(<TestComponent routeKey="watchlist" ready />)
+    window.scrollTo(0, 50)
+    rerender(<TestComponent routeKey="watchlist" ready={false} />)
+    rerender(<TestComponent routeKey="watchlist" ready />)
+    expect(window.scrollY).toBe(50)
+  })
+
+  it('skips the restore if the user scrolled by hand while the screen was loading', () => {
+    sessionStorage.setItem('mn.scroll:watchlist', '400')
+    setNavigation('back')
+    const { rerender } = render(<TestComponent routeKey="watchlist" ready={false} />)
+    window.dispatchEvent(new Event('touchmove'))
+    window.scrollTo(0, 120)
+    rerender(<TestComponent routeKey="watchlist" ready />)
+    expect(window.scrollY).toBe(120)
+  })
+
+  it('keeps the saved position if the user leaves before the data loads', () => {
+    sessionStorage.setItem('mn.scroll:watchlist', '400')
+    setNavigation('back')
+    const { unmount } = render(<TestComponent routeKey="watchlist" ready={false} />)
+    unmount()
+    expect(sessionStorage.getItem('mn.scroll:watchlist')).toBe('400')
+  })
+
+  it('saves where the user scrolled on a fresh visit, even before the data is ready', () => {
+    const { unmount } = render(<TestComponent routeKey="watchlist" ready={false} />)
+    window.scrollTo(0, 333)
+    unmount()
+    expect(sessionStorage.getItem('mn.scroll:watchlist')).toBe('333')
+  })
 })
