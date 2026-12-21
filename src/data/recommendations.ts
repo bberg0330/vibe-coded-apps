@@ -3,6 +3,7 @@ import { apiFetch } from './session'
 import { getAllWatchingTonight, getRecentlyWatchedBy } from './watching'
 import type { RecommendationWithAttribution } from './recommendationEngine'
 import { chooseSource, householdRatings, parseActorFilms, rankForHousehold } from './recommendationRanking'
+import { loadCached, peekCached } from './recommendationCache'
 import type { WatchEntry } from '../types'
 
 export type { RecommendationWithAttribution } from './recommendationEngine'
@@ -50,24 +51,50 @@ function ratedWatches(): WatchEntry[] {
 /** Bump when the server's floor or scoring changes: it is part of the CDN's cache key. */
 export const LIST_RULE = 'overall-4-calibrated'
 
-export async function getRecommendationsFor(profileId: string): Promise<Recommendations | null> {
-  const source = pickSourceMovie(profileId)
-  if (!source) return null
+/** What the server sends for a source film, parsed. The same for every household. */
+type ServerList = { items: RecommendationWithAttribution[]; actorFilms: ReturnType<typeof parseActorFilms> }
 
-  // `rule` names the scoring rule, so lists the CDN cached under an older floor are never served.
-  const res = await apiFetch(`${ENDPOINT}?${new URLSearchParams({ source: String(source.tmdbId), rule: LIST_RULE })}`)
-  if (!res.ok) throw new Error(`Recommendations request failed with ${res.status}`)
-  const body = (await res.json()) as { items: RecommendationWithAttribution[]; actorFilms?: unknown }
-  const { items } = body
-  // Untrusted shape, and missing from lists cached before it existed.
-  const actorFilms = parseActorFilms(body.actorFilms)
+const listKey = (sourceId: number) => `${sourceId}:${LIST_RULE}`
 
+/** The server's list for a source film: held for a few minutes, shared by prefetch and the screen, never cached on failure. */
+function fetchServerList(sourceId: number): Promise<ServerList> {
+  return loadCached(listKey(sourceId), async () => {
+    // `rule` names the scoring rule, so lists the CDN cached under an older floor are never served.
+    const res = await apiFetch(`${ENDPOINT}?${new URLSearchParams({ source: String(sourceId), rule: LIST_RULE })}`)
+    if (!res.ok) throw new Error(`Recommendations request failed with ${res.status}`)
+    const body = (await res.json()) as { items: RecommendationWithAttribution[]; actorFilms?: unknown }
+    // Untrusted shape, and missing from lists cached before it existed.
+    return { items: body.items, actorFilms: parseActorFilms(body.actorFilms) }
+  })
+}
+
+/** The household's half: drops what it has seen and ranks the rest by its ratings. Runs on every read, so a new watch or rating shows at once. */
+function forHousehold(list: ServerList, sourceId: number): RecommendationWithAttribution[] {
   const seen = new Set<number>([
     ...getHistory().map((e) => e.movie.tmdbId),
     ...getSeenBefore().map((e) => e.movie.tmdbId),
     ...getAllWatchingTonight().map((e) => e.movie.tmdbId),
   ])
+  const unseen = list.items.filter((m) => !seen.has(m.tmdbId))
+  return rankForHousehold(unseen, list.actorFilms, householdRatings(ratedWatches()), sourceId).slice(0, MAX_RESULTS)
+}
 
-  const unseen = items.filter((m) => !seen.has(m.tmdbId))
-  return { source, items: rankForHousehold(unseen, actorFilms, householdRatings(ratedWatches()), source.tmdbId).slice(0, MAX_RESULTS) }
+export async function getRecommendationsFor(profileId: string): Promise<Recommendations | null> {
+  const source = pickSourceMovie(profileId)
+  if (!source) return null
+  const list = await fetchServerList(source.tmdbId)
+  return { source, items: forHousehold(list, source.tmdbId) }
+}
+
+/** The recommendations if their list has already arrived, so a screen can draw them on its first render. */
+export function peekRecommendations(profileId: string): Recommendations | null {
+  const source = pickSourceMovie(profileId)
+  const list = source && peekCached<ServerList>(listKey(source.tmdbId))
+  return source && list ? { source, items: forHousehold(list, source.tmdbId) } : null
+}
+
+/** Starts the request for the profile's list without waiting for it. A failure is ignored here: the screen asks again. */
+export function prefetchRecommendations(profileId: string): void {
+  const source = pickSourceMovie(profileId)
+  if (source) fetchServerList(source.tmdbId).catch(() => { /* retried when the screen asks */ })
 }

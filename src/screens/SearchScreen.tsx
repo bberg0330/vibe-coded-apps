@@ -14,7 +14,7 @@ import { WatchlistRow } from '../components/WatchlistRow'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
 import { usePlexIds } from '../hooks/usePlexFilms'
 import { SEARCH_ROUTE_KEY, LOG_ROUTE_KEY } from '../router'
-import { getRecommendationsFor, pickSourceMovie, type RecommendationWithAttribution } from '../data/recommendations'
+import { getRecommendationsFor, peekRecommendations, pickSourceMovie, type RecommendationWithAttribution } from '../data/recommendations'
 import type { ProfileId } from '../data/profiles'
 import type { Movie, WatchEntry, WatchlistEntry, Availability } from '../types'
 
@@ -92,8 +92,10 @@ export function SearchScreen({
   const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error' | 'nokey'>(restored ? 'done' : 'idle')
   const [attempt, setAttempt] = useState(0)
 
-  const [recommendations, setRecommendations] = useState<RecommendationWithAttribution[]>([])
-  const [recommendationsFor, setRecommendationsFor] = useState<string | null>(null)
+  // A list already fetched (by the early request at launch, or a previous visit) draws on the first render.
+  const [warm] = useState(() => (activeProfileId && !logMode ? peekRecommendations(activeProfileId) : null))
+  const [recommendations, setRecommendations] = useState<RecommendationWithAttribution[]>(warm?.items ?? [])
+  const [recommendationsFor, setRecommendationsFor] = useState<string | null>(warm?.source.title ?? null)
   const [lastWatched, setLastWatched] = useState<(WatchEntry['movie'] & { availability: Availability }) | null>(null)
 
   useScrollRestoration(logMode ? LOG_ROUTE_KEY : SEARCH_ROUTE_KEY, status === 'done' || status === 'error' || status === 'nokey')

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { getRecommendationsFor } from './recommendations'
+import { getRecommendationsFor, peekRecommendations, prefetchRecommendations } from './recommendations'
+import { LIST_FRESH_MS } from './recommendationCache'
 import { getRecentlyWatchedBy, getAllWatchingTonight } from './watching'
 import { getHistory, getSeenBefore, type DatedWatch } from './history'
 import type { Movie, WatchingEntry } from '../types'
@@ -109,5 +110,78 @@ describe('getRecommendationsFor', () => {
     }) }))
     const result = await getRecommendationsFor('laura')
     expect(result?.items.map((m) => m.tmdbId)).toEqual([300, 200])
+  })
+})
+
+describe('the held list', () => {
+  beforeEach(() => { vi.mocked(getRecentlyWatchedBy).mockReturnValue(watchingEntry(100)) })
+
+  it('asks the server once for a source film, however many times it is read', async () => {
+    const f = serve([200, 300])
+    await getRecommendationsFor('laura')
+    await getRecommendationsFor('laura')
+    expect(f).toHaveBeenCalledTimes(1)
+  })
+
+  it('shares one request between an early prefetch and the screen asking', async () => {
+    const f = serve([200])
+    prefetchRecommendations('laura')
+    const result = await getRecommendationsFor('laura')
+    expect(f).toHaveBeenCalledTimes(1)
+    expect(result?.items.map((m) => m.tmdbId)).toEqual([200])
+  })
+
+  it('peeks only once the list has arrived', async () => {
+    serve([200])
+    expect(peekRecommendations('laura')).toBeNull()
+    await getRecommendationsFor('laura')
+    expect(peekRecommendations('laura')?.items.map((m) => m.tmdbId)).toEqual([200])
+  })
+
+  it('drops a film that was watched since, without asking the server again', async () => {
+    const f = serve([200, 300])
+    await getRecommendationsFor('laura')
+
+    vi.mocked(getHistory).mockReturnValue([watchEntry(200)])
+    const again = await getRecommendationsFor('laura')
+
+    expect(again?.items.map((m) => m.tmdbId)).toEqual([300])
+    expect(f).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks again for a different source film', async () => {
+    const f = serve([200])
+    await getRecommendationsFor('laura')
+    vi.mocked(getRecentlyWatchedBy).mockReturnValue(watchingEntry(101))
+    await getRecommendationsFor('laura')
+    expect(f).toHaveBeenCalledTimes(2)
+  })
+
+  it('never holds a failure: the next read asks again', async () => {
+    serve([], false)
+    await expect(getRecommendationsFor('laura')).rejects.toThrow()
+    expect(peekRecommendations('laura')).toBeNull()
+
+    const f = serve([200])
+    expect((await getRecommendationsFor('laura'))?.items.map((m) => m.tmdbId)).toEqual([200])
+    expect(f).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a failed prefetch', async () => {
+    serve([], false)
+    expect(() => prefetchRecommendations('laura')).not.toThrow()
+    await new Promise((r) => setTimeout(r, 0))
+  })
+
+  it('asks again once the held list is ten minutes old', async () => {
+    vi.useFakeTimers()
+    try {
+      const f = serve([200])
+      await getRecommendationsFor('laura')
+      vi.advanceTimersByTime(LIST_FRESH_MS + 1000)
+      await getRecommendationsFor('laura')
+      expect(f).toHaveBeenCalledTimes(2)
+      expect(peekRecommendations('laura')).not.toBeNull()
+    } finally { vi.useRealTimers() }
   })
 })

@@ -1643,3 +1643,27 @@ describe('App - offline', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 })
+
+
+describe('App - recommendations prefetch', () => {
+  it('asks for the home recommendations once: the early request and the screen share it', async () => {
+    const heat: WatchEntry = {
+      watchedAt: '2026-08-08T20:00:00.000Z',
+      movie: { tmdbId: 949, title: 'Heat', year: 1995, posterPath: null, tomatometer: 83, popcornmeter: null },
+      discoveredVia: null,
+    }
+    resetStoreForTests({ ...emptyStore(), history: [heat] })
+    const base = (globalThis.fetch as unknown) as (url: string, init?: RequestInit) => Promise<Response>
+    const f = vi.fn().mockImplementation((url: string, init?: RequestInit) =>
+      String(url).startsWith('/api/recommendations')
+        ? Promise.resolve({ ok: true, status: 200, json: async () => ({ items: [] }) })
+        : base(url, init))
+    vi.stubGlobal('fetch', f)
+
+    await renderApp()
+
+    const asked = f.mock.calls.filter(([url]) => String(url).startsWith('/api/recommendations'))
+    expect(asked).toHaveLength(1)
+    expect(String(asked[0][0])).toContain('source=949')
+  })
+})

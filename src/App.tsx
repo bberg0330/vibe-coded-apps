@@ -33,6 +33,7 @@ import { Toast } from './components/Toast'
 import { freshWatch, logWatch, undoLastWatch, getHistory, watchCount, deleteWatch, markSeenBefore, unmarkSeenBefore, getSeenBefore, restoreWatch, setSeenBeforeDate, moveToSeenBefore, rateWatch, setPickedBy, setRuntime, dismissRatingPrompt, type DatedWatch } from './data/history'
 import { SeenBeforeScreen } from './screens/SeenBeforeScreen'
 import { getCachedScores } from './data/scores'
+import { prefetchRecommendations } from './data/recommendations'
 import type { RewindFilm } from './api/rewind'
 import { getNowWatching, cancelWatching } from './data/watching'
 import {
@@ -336,6 +337,9 @@ export default function App() {
     storeBoot
       .then(async () => {
         if (cancelled) return
+        // Home's recommendations start loading now, while the screen is still being set up.
+        const profileId = getActiveProfileId()
+        if (profileId) prefetchRecommendations(profileId)
         const route = parseHash(window.location.hash) ?? { kind: 'search' as const }
         try {
           const stack = await rehydrate(route)
