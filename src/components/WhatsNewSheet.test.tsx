@@ -38,24 +38,38 @@ describe('WhatsNewSheet', () => {
   })
   const five = [1, 2, 3, 4, 5].map(note)
 
-  it('catch-up lists the three newest releases with their dates, then points to Settings for the rest', async () => {
-    const onSeeAll = vi.fn()
-    render(<WhatsNewSheet kind="catchUp" releases={five} since="2026-12-10" onSeeAll={onSeeAll} onClose={() => {}} />)
+  it('catch-up lists the three newest releases with their dates, and "Show 2 more" lists the rest without closing', async () => {
+    const onClose = vi.fn()
+    render(<WhatsNewSheet kind="catchUp" releases={five} since="2026-12-10" onClose={onClose} />)
     const dialog = screen.getByRole('dialog', { name: 'Now showing: what you missed' })
     expect(dialog).toHaveTextContent('5 new releases since 10 Dec')
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
       'release 1 19 Dec', 'release 2 18 Dec', 'release 3 17 Dec',
     ])
     expect(screen.queryByText('Feature 4')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'And 2 more in Settings' }))
-    expect(onSeeAll).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Show 2 more' }))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Now showing: what you missed' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(5)
+    expect(screen.getByText('Feature 4')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Show .* more/ })).not.toBeInTheDocument()
+  })
+
+  it('scrolls the first newly listed release into view when the rest are shown', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    render(<WhatsNewSheet kind="catchUp" releases={five} onClose={() => {}} />)
+    expect(scroll).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Show 2 more' }))
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(scroll.mock.contexts[0]).toBe(screen.getByRole('heading', { level: 3, name: /release 4/ }).closest('section'))
   })
 
   it('catch-up with exactly the cap has no "more" link, and a single release looks like the plain sheet', () => {
-    const { unmount } = render(<WhatsNewSheet kind="catchUp" releases={five.slice(0, 3)} onSeeAll={() => {}} onClose={() => {}} />)
-    expect(screen.queryByRole('button', { name: /more in Settings/ })).not.toBeInTheDocument()
+    const { unmount } = render(<WhatsNewSheet kind="catchUp" releases={five.slice(0, 3)} onClose={() => {}} />)
+    expect(screen.queryByRole('button', { name: /Show .* more/ })).not.toBeInTheDocument()
     unmount()
-    render(<WhatsNewSheet kind="catchUp" releases={five.slice(0, 1)} onSeeAll={() => {}} onClose={() => {}} />)
+    render(<WhatsNewSheet kind="catchUp" releases={five.slice(0, 1)} onClose={() => {}} />)
     expect(screen.getByRole('dialog', { name: 'Now showing: release 1' })).toHaveTextContent('Sub 1 · 19 Dec')
     expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument()
   })
@@ -64,6 +78,6 @@ describe('WhatsNewSheet', () => {
     render(<WhatsNewSheet kind="everything" releases={five} onClose={() => {}} />)
     expect(screen.getByRole('dialog', { name: 'Now showing: everything new' })).toHaveTextContent('Every release, newest first')
     expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(5)
-    expect(screen.queryByRole('button', { name: /more in Settings/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Show .* more/ })).not.toBeInTheDocument()
   })
 })

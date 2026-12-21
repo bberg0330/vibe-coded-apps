@@ -1099,7 +1099,6 @@ export default function App() {
           kind={whatsNewKind}
           releases={whatsNewKind === 'everything' ? RELEASE_NOTES : whatsNewKind === 'catchUp' ? catchUp.releases : [release]}
           since={catchUp.since}
-          onSeeAll={() => { setWhatsNewOpen(false); setSettingsOpen(true) }}
           onClose={closeWhatsNew}
         />
       )}
