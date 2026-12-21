@@ -1470,6 +1470,47 @@ describe('App - pick for us', () => {
   })
 })
 
+describe('App - swipe together', () => {
+  const [laura, brian] = PROFILES
+  const film = (tmdbId: number, title: string) => ({ tmdbId, title, year: 2000, posterPath: null, tomatometer: null, popcornmeter: null })
+  const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString()
+  const streamEverything = () => {
+    const server = vi.mocked(fetch).getMockImplementation()!
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (/\/movie\/\d+\/watch\/providers/.test(String(url))) return { ok: true, status: 200, json: async () => ({ results: { US: { flatrate: [{ provider_id: 8 }] } } }) }
+      return server(url, init)
+    }))
+  }
+
+  it('hides the button with fewer than two films on the Watchlist', async () => {
+    resetStoreForTests({ ...getStoreSnapshot(), watchlist: [{ addedAt: daysAgo(1), profileId: laura.id, movie: film(2, 'Only One'), runtimeMin: 100 }] })
+    await renderApp(laura.id)
+    await screen.findByRole('searchbox')
+    expect(screen.getByRole('button', { name: /pick for us/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /swipe together/i })).not.toBeInTheDocument()
+  })
+
+  it('both swipe on one phone, passing it between them', async () => {
+    streamEverything()
+    resetStoreForTests({
+      ...getStoreSnapshot(),
+      enabledServices: ['netflix'],
+      watchlist: [
+        { addedAt: daysAgo(2), profileId: brian.id, movie: film(2, 'First Film'), runtimeMin: 100 },
+        { addedAt: daysAgo(1), profileId: laura.id, movie: film(3, 'Second Film'), runtimeMin: 100 },
+      ],
+    })
+    await renderApp(laura.id)
+    await userEvent.click(await screen.findByRole('button', { name: /swipe together/i }))
+    const sheet = await screen.findByRole('dialog', { name: 'Swipe together' })
+    const swipe = async (label: RegExp) => userEvent.click(await within(sheet).findByRole('button', { name: label }))
+    await swipe(/watch it/i); await swipe(/not tonight/i) // Laura likes one film
+    await userEvent.click(await within(sheet).findByRole('button', { name: `${brian.name}’s turn` }))
+    await swipe(/not tonight/i); await swipe(/watch it/i) // Brian likes the other: no overlap
+    expect(within(sheet).getByRole('heading', { name: 'No match tonight' })).toBeInTheDocument()
+  })
+})
+
 describe('App - Watchlist prune', () => {
   const [laura] = PROFILES
   const film = (tmdbId: number, title: string) => ({ tmdbId, title, year: 2000, posterPath: null, tomatometer: null, popcornmeter: null })
