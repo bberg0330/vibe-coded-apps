@@ -43,6 +43,16 @@ export function resetScoresForTests(next: StoredScoreMap = {}): void {
   loading = null
 }
 
+/** The whole cache, for the offline snapshot. */
+export function exportScores(): StoredScoreMap {
+  return cache
+}
+
+/** Puts back scores saved on this device. Anything already loaded this session wins. */
+export function restoreScores(saved: StoredScoreMap): void {
+  if (saved && typeof saved === 'object') cache = { ...saved, ...cache }
+}
+
 /**
  * Resolves once the startup load has finished (loaded or failed), or at once when none was started.
  * Anything about to ask the server for a film the cache lacks waits on this first: while the

@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-21-offline',
+    date: '2026-12-21',
+    title: 'Now showing: no bars required',
+    subtitle: 'Your lists open even without signal',
+    rows: [
+      { icon: 'offline', title: 'Works on bad signal', body: 'No connection? Movie Night opens anyway and shows your watchlist and history as of your last visit. Saving waits until you’re back online.' },
+    ],
+  },
+  {
     id: '2026-12-20-rewind-rotten-tomatoes',
     date: '2026-12-20',
     title: 'Now showing: Rewind, by the tomatoes',

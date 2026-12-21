@@ -1,5 +1,8 @@
 import { emptyStore } from '../types'
-import { apiFetch, apiUrl } from './session'
+import { apiFetch, apiUrl, hasSessionToken } from './session'
+import { setOffline } from './connection'
+import { loadSavedHousehold, scheduleSnapshotSave } from './offlineSnapshot'
+import { exportScores, restoreScores } from './scores'
 import type { Store, StoreOp } from '../types'
 
 export class StoreUnavailableError extends Error {
@@ -38,6 +41,7 @@ export function getStoreSnapshot(): Store {
 
 export function resetStoreForTests(store: Store = emptyStore()): void {
   snapshot = store
+  setOffline(false)
 }
 
 /**
@@ -75,6 +79,8 @@ function isStoreShape(value: unknown): value is Store {
 function adopt(body: Store): void {
   if (body.revision !== undefined && snapshot.revision !== undefined && body.revision < snapshot.revision) return
   snapshot = body
+  // A response that lands after the device locked must not put the copy back.
+  scheduleSnapshotSave(() => (hasSessionToken() ? { store: getStoreSnapshot(), scores: exportScores() } : null))
 }
 
 async function parseError(res: Response): Promise<never> {
@@ -93,13 +99,27 @@ export async function loadStore(): Promise<Store> {
   try {
     res = await apiFetch(ENDPOINT)
   } catch {
-    throw new StoreUnavailableError()
+    return loadSavedOrThrow()
   }
+  setOffline(false)
   if (!res.ok) await parseError(res)
 
   const body: unknown = await res.json()
   if (!isStoreShape(body)) throw new StoreUnavailableError('Store server returned an unexpected response')
   adopt(body)
+  return getStoreSnapshot()
+}
+
+/**
+ * No connection at load: open on what this device saw last, read-only, if it saw anything.
+ * A device that has never loaded the store has nothing to show, so it gets the usual error.
+ */
+async function loadSavedOrThrow(): Promise<Store> {
+  setOffline(true)
+  const saved = await loadSavedHousehold()
+  if (!saved || !isStoreShape(saved.store)) throw new StoreUnavailableError()
+  snapshot = saved.store
+  restoreScores(saved.scores)
   return getStoreSnapshot()
 }
 
@@ -122,8 +142,10 @@ export async function applyRemoteOp(op: StoreOp, { keepalive = false } = {}): Pr
       keepalive,
     })
   } catch {
+    setOffline(true)
     throw new StoreUnavailableError()
   }
+  setOffline(false)
   if (!res.ok) await parseError(res)
 
   const body: unknown = await res.json()
