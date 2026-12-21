@@ -1600,6 +1600,51 @@ describe('App - swipe together', () => {
   })
 })
 
+describe('App - watch again', () => {
+  const [laura, brian] = PROFILES
+  const film = (tmdbId: number, title: string) => ({ tmdbId, title, year: 1995, posterPath: null, tomatometer: null, popcornmeter: null })
+  const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString()
+  const loved = { [laura.id]: 'love' as const, [brian.id]: 'love' as const }
+  const streamEverything = () => {
+    const server = vi.mocked(fetch).getMockImplementation()!
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (/\/movie\/\d+\/watch\/providers/.test(String(url))) return { ok: true, status: 200, json: async () => ({ results: { US: { flatrate: [{ provider_id: 8 }] } } }) }
+      return server(url, init)
+    }))
+  }
+
+  it('hides the button until a film was loved a year or more ago', async () => {
+    resetStoreForTests({ ...getStoreSnapshot(), history: [{ watchedAt: daysAgo(30), movie: film(1, 'Recent Love'), discoveredVia: null, ratings: loved }] })
+    await renderApp(laura.id)
+    await screen.findByRole('searchbox')
+    expect(screen.queryByRole('button', { name: /watch again/i })).not.toBeInTheDocument()
+  })
+
+  it('lists streamable loved films and opens one', async () => {
+    streamEverything()
+    resetStoreForTests({
+      ...getStoreSnapshot(), enabledServices: ['netflix'],
+      history: [{ watchedAt: daysAgo(500), movie: film(1, 'Old Love'), discoveredVia: null, ratings: loved }],
+    })
+    await renderApp(laura.id)
+    await userEvent.click(await screen.findByRole('button', { name: /watch again/i }))
+    const sheet = await screen.findByRole('dialog', { name: 'Watch again' })
+    await userEvent.click(await within(sheet).findByRole('button', { name: /Old Love/ }))
+    expect(screen.queryByRole('dialog', { name: 'Watch again' })).not.toBeInTheDocument()
+  })
+
+  it('says so when no loved film is on the household’s services', async () => {
+    resetStoreForTests({
+      ...getStoreSnapshot(), enabledServices: ['netflix'],
+      history: [{ watchedAt: daysAgo(500), movie: film(1, 'Old Love'), discoveredVia: null, ratings: loved }],
+    })
+    await renderApp(laura.id)
+    await userEvent.click(await screen.findByRole('button', { name: /watch again/i }))
+    const sheet = await screen.findByRole('dialog', { name: 'Watch again' })
+    expect(await within(sheet).findByText('Nothing to watch again')).toBeInTheDocument()
+  })
+})
+
 describe('App - Watchlist prune', () => {
   const [laura] = PROFILES
   const film = (tmdbId: number, title: string) => ({ tmdbId, title, year: 2000, posterPath: null, tomatometer: null, popcornmeter: null })

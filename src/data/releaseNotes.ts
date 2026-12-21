@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-21-watch-again',
+    date: '2026-12-21',
+    title: 'Now showing: encore',
+    subtitle: 'Films you both loved, ready for a second night',
+    rows: [
+      { glyph: '🔁', title: 'Watch again', body: 'Films you both loved over a year ago, if they’re on your services. Find the button beside Swipe together.' },
+    ],
+  },
+  {
     id: '2026-12-21-your-taste',
     date: '2026-12-21',
     title: 'Now showing: your taste',

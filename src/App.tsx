@@ -27,6 +27,8 @@ import { usePlexFilms } from './hooks/usePlexFilms'
 import { getEnabledServices } from './data/providers'
 import { PickSheet } from './components/PickSheet'
 import { SwipeSheet } from './components/SwipeSheet'
+import { WatchAgainSheet } from './components/WatchAgainSheet'
+import { MAX_FILMS as WATCH_AGAIN_MAX, asLookupEntries, watchAgainFilms } from './data/watchAgain'
 import { getMovieRuntime } from './api/tmdb'
 import { latestRelease, getSeenRelease, markReleaseSeen, unseenReleases, RELEASE_NOTES, type ReleaseNote } from './data/releaseNotes'
 import { AlertsPanel } from './components/AlertsPanel'
@@ -232,9 +234,19 @@ export default function App() {
   const [ratePastPrompt, setRatePastPrompt] = useState<number | null>(null)
   const [pickOpen, setPickOpen] = useState(false)
   const [swipeOpen, setSwipeOpen] = useState(false)
+  const [againOpen, setAgainOpen] = useState(false)
   // Pick for us and Swipe together draw only from films on the household's services.
   const pickStreaming = useStreamingLookup(getWatchlist(), pickOpen || swipeOpen)
   const pickPlex = usePlexFilms(getWatchlist(), pickOpen || swipeOpen)
+  // Watch again: films loved a year or more ago, limited to what streams on the household's services once the sheet opens.
+  const againCandidates = watchAgainFilms(getStoreSnapshot().history)
+  const againEntries = asLookupEntries(againCandidates)
+  const againStreaming = useStreamingLookup(againEntries, againOpen)
+  const againPlex = usePlexFilms(againEntries, againOpen)
+  const againFilms = againStreaming && (() => {
+    const ok = new Set(streamableOnly(againEntries, againStreaming, getEnabledServices(), new Set([...againPlex].filter(([, f]) => !f.stale).map(([id]) => id))).map((e) => e.movie.tmdbId))
+    return againCandidates.filter((f) => ok.has(f.movie.tmdbId)).slice(0, WATCH_AGAIN_MAX)
+  })()
   const runtimeLookups = useRef(new Set<number>())
   // True once What's new or the rating prompt opened this load: the sweep prompt never shares an open with them.
   const otherPromptShown = useRef(false)
@@ -1155,6 +1167,13 @@ export default function App() {
           />
         )
       })()}
+      {againOpen && (
+        <WatchAgainSheet
+          films={againFilms}
+          onOpen={(movie) => { setAgainOpen(false); navigate({ kind: 'cast', movie: { ...movie, popularity: 0, availability: { streaming: [], rent: [] }, overview: null } }) }}
+          onClose={() => setAgainOpen(false)}
+        />
+      )}
       {markSheet && (() => {
         // Opened from Change (a logged movie night): Whose pick?, if this watch has one.
         const night = markSheet.moveFrom
@@ -1206,6 +1225,7 @@ export default function App() {
           turnMessage={turnLine(whoseTurn(getStoreSnapshot().history, PROFILES), activeProfileId, PROFILES)}
           onPickForUs={visibleWatchlist.length > 0 ? openPickForUs : undefined}
           onSwipeTogether={visibleWatchlist.length >= MIN_DECK ? openSwipeTogether : undefined}
+          onWatchAgain={againCandidates.length > 0 ? () => setAgainOpen(true) : undefined}
           onOpenMovie={(movie) => navigate({ kind: 'cast', movie })}
           watchCountFor={watchCount}
           isPending={(tmdbId) => pendingWatch.has(tmdbId)}

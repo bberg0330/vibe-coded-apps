@@ -49,6 +49,8 @@ type Props = {
   onPickForUs?: () => void
   /** Opens Swipe together; undefined hides its button (fewer than two Watchlist films). */
   onSwipeTogether?: () => void
+  /** Opens Watch again; undefined hides its button (no film qualifies yet). */
+  onWatchAgain?: () => void
   /**
    * 'log' is History's "+ Add a film": the same search, but with a title in
    * place of the logo and none of the home sections (Last watched, Up next,
@@ -75,7 +77,7 @@ type Props = {
 
 export function SearchScreen({
   mode = 'search', onOpenMovie, onToggleWatched, watchCountFor, isPending,
-  watchingLabelFor, activeProfileId = null, turnMessage = null, onPickForUs, onSwipeTogether,
+  watchingLabelFor, activeProfileId = null, turnMessage = null, onPickForUs, onSwipeTogether, onWatchAgain,
   watchlist, profileName = (id) => id, onOpenWatchlist, onToggleWatchlist,
   onRemoveFromWatchlist, onMarkWatchlistWatched, isWatchlistPending, debounceMs = SEARCH_DEBOUNCE_MS,
 }: Props) {
@@ -249,9 +251,10 @@ export function SearchScreen({
           {onPickForUs && <Button onClick={onPickForUs}><span aria-hidden="true">🎲 </span>Pick for us</Button>}
         </div>
       )}
-      {!logMode && onSwipeTogether && (
+      {!logMode && (onSwipeTogether || onWatchAgain) && (
         <div className="swipe-row">
-          <Button variant="secondary" onClick={onSwipeTogether}><span aria-hidden="true">🃏 </span>Swipe together</Button>
+          {onSwipeTogether && <Button variant="secondary" onClick={onSwipeTogether}><span aria-hidden="true">🃏 </span>Swipe together</Button>}
+          {onWatchAgain && <Button variant="secondary" onClick={onWatchAgain}><span aria-hidden="true">🔁 </span>Watch again</Button>}
         </div>
       )}
 
