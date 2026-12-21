@@ -14,7 +14,7 @@ const release: ReleaseNote = {
 
 describe('WhatsNewSheet', () => {
   it('is a labelled dialog with the title, the dated subtitle and every row', () => {
-    render(<WhatsNewSheet release={release} onClose={() => {}} />)
+    render(<WhatsNewSheet releases={[release]} onClose={() => {}} />)
     const dialog = screen.getByRole('dialog', { name: 'Now showing' })
     expect(dialog).toHaveAttribute('aria-modal', 'true')
     expect(dialog).toHaveTextContent('Two upgrades · 25 Nov')
@@ -24,11 +24,46 @@ describe('WhatsNewSheet', () => {
 
   it('closes from Got it, the scrim and Escape, and moves focus inside', async () => {
     const onClose = vi.fn()
-    render(<WhatsNewSheet release={release} onClose={onClose} />)
+    render(<WhatsNewSheet releases={[release]} onClose={onClose} />)
     expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
     await userEvent.click(screen.getByRole('button', { name: 'Got it' }))
     await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getByRole('button', { name: "Close what's new", hidden: true }))
     expect(onClose).toHaveBeenCalledTimes(3)
+  })
+
+  const note = (n: number): ReleaseNote => ({
+    id: `r${n}`, date: `2026-12-${String(20 - n).padStart(2, '0')}`, title: `Now showing: release ${n}`, subtitle: `Sub ${n}`,
+    rows: [{ glyph: '✓', title: `Feature ${n}`, body: `Body ${n}` }],
+  })
+  const five = [1, 2, 3, 4, 5].map(note)
+
+  it('catch-up lists the three newest releases with their dates, then points to Settings for the rest', async () => {
+    const onSeeAll = vi.fn()
+    render(<WhatsNewSheet kind="catchUp" releases={five} since="2026-12-10" onSeeAll={onSeeAll} onClose={() => {}} />)
+    const dialog = screen.getByRole('dialog', { name: 'Now showing: what you missed' })
+    expect(dialog).toHaveTextContent('5 new releases since 10 Dec')
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'release 1 19 Dec', 'release 2 18 Dec', 'release 3 17 Dec',
+    ])
+    expect(screen.queryByText('Feature 4')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'And 2 more in Settings' }))
+    expect(onSeeAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('catch-up with exactly the cap has no "more" link, and a single release looks like the plain sheet', () => {
+    const { unmount } = render(<WhatsNewSheet kind="catchUp" releases={five.slice(0, 3)} onSeeAll={() => {}} onClose={() => {}} />)
+    expect(screen.queryByRole('button', { name: /more in Settings/ })).not.toBeInTheDocument()
+    unmount()
+    render(<WhatsNewSheet kind="catchUp" releases={five.slice(0, 1)} onSeeAll={() => {}} onClose={() => {}} />)
+    expect(screen.getByRole('dialog', { name: 'Now showing: release 1' })).toHaveTextContent('Sub 1 · 19 Dec')
+    expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument()
+  })
+
+  it('everything lists every release newest first, with no "more" link', () => {
+    render(<WhatsNewSheet kind="everything" releases={five} onClose={() => {}} />)
+    expect(screen.getByRole('dialog', { name: 'Now showing: everything new' })).toHaveTextContent('Every release, newest first')
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(5)
+    expect(screen.queryByRole('button', { name: /more in Settings/ })).not.toBeInTheDocument()
   })
 })

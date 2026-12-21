@@ -567,6 +567,19 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .whats-new-copy strong { font-size: 16px; color: var(--text); }
 .whats-new-copy span { font-size: 14px; color: var(--muted); }
 .whats-new-done { width: 100%; }
+/* Catch-up and everything lists (Proposal: Catch-up What's new): a 12px uppercase label per release, 20px apart. */
+/* The list scrolls; the headline and Got it stay put. */
+.whats-new:has(.whats-new-list) { overflow: hidden; }
+.whats-new-list { display: flex; flex-direction: column; gap: 20px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.whats-new-release { display: flex; flex-direction: column; gap: 8px; }
+.whats-new-release h3 {
+  margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text);
+}
+.whats-new-release h3 span { font-weight: 400; color: var(--muted); letter-spacing: normal; text-transform: none; margin-left: 8px; }
+.whats-new-more {
+  min-height: 44px; width: 100%; background: none; border: 0; padding: 0; font: inherit; font-size: 14px;
+  color: var(--text); text-decoration: underline; cursor: pointer;
+}
 .settings-link-row {
   display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 10px 0;
   background: none; border: 0; border-top: 1px solid var(--border); color: var(--text); font: inherit; cursor: pointer; text-align: left;
