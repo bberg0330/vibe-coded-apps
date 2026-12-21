@@ -85,16 +85,18 @@ export async function loadSavedHousehold(): Promise<SavedHousehold | null> {
 
 /**
  * Saves what `read` returns shortly from now. `read` runs when the timer fires, not now,
- * so the write holds the newest state however many changes piled up.
+ * so the write holds the newest state however many changes piled up. Returning null skips the write.
  */
-export function scheduleSnapshotSave(read: () => Omit<SavedHousehold, 'savedAt'>): void {
+export function scheduleSnapshotSave(read: () => Omit<SavedHousehold, 'savedAt'> | null): void {
   if (!usable()) return
   if (timer) clearTimeout(timer)
   const scheduledIn = generation
   timer = setTimeout(() => {
     timer = null
     if (scheduledIn !== generation) return
-    const value: SavedHousehold = { ...read(), savedAt: new Date().toISOString() }
+    const current = read()
+    if (!current) return
+    const value: SavedHousehold = { ...current, savedAt: new Date().toISOString() }
     backend.put(value).catch(() => { /* a snapshot that fails to save just means no offline copy */ })
   }, SAVE_DELAY_MS)
 }

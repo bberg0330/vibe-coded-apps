@@ -177,7 +177,7 @@ describe('offline', () => {
   })
 
   beforeEach(() => { resetScoresForTests() })
-  afterEach(() => { setSnapshotBackendForTests(null); setOffline(false); vi.useRealTimers() })
+  afterEach(() => { setSnapshotBackendForTests(null); setOffline(false); vi.useRealTimers(); localStorage.clear() })
 
   it('opens on the saved household copy when the server cannot be reached', async () => {
     setSnapshotBackendForTests(memoryBackend(saved()))
@@ -205,6 +205,7 @@ describe('offline', () => {
 
   it('saves what the server returns, with the scores, for next time', async () => {
     vi.useFakeTimers()
+    localStorage.setItem('mn.session', 'token')
     const backend = memoryBackend(null)
     setSnapshotBackendForTests(backend)
     stubJson({ ...emptyStore(), history: [entry('Heat')] })
@@ -213,6 +214,19 @@ describe('offline', () => {
     await vi.advanceTimersByTimeAsync(2000)
 
     expect(backend.held?.store.history[0].movie.title).toBe('Heat')
+  })
+
+  it('does not save an answer that lands after the device locked', async () => {
+    vi.useFakeTimers()
+    localStorage.removeItem('mn.session')
+    const backend = memoryBackend(null)
+    setSnapshotBackendForTests(backend)
+    stubJson({ ...emptyStore(), history: [entry('Heat')] })
+
+    await loadStore()
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(backend.held).toBeNull()
   })
 
   it('never writes the saved copy back over itself while offline', async () => {

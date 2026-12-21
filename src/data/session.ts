@@ -35,6 +35,11 @@ function writeToken(token: string | null): void {
   } catch { /* private mode etc.: the session just won't survive a reload */ }
 }
 
+/** Whether this device holds a session token (it may still be rejected by the server). */
+export function hasSessionToken(): boolean {
+  return readToken() !== null
+}
+
 const lockListeners = new Set<() => void>()
 
 /** Called whenever the server says this device isn't unlocked (401). Returns an unsubscribe. */

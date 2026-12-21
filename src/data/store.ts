@@ -1,5 +1,5 @@
 import { emptyStore } from '../types'
-import { apiFetch, apiUrl } from './session'
+import { apiFetch, apiUrl, hasSessionToken } from './session'
 import { setOffline } from './connection'
 import { loadSavedHousehold, scheduleSnapshotSave } from './offlineSnapshot'
 import { exportScores, restoreScores } from './scores'
@@ -79,7 +79,8 @@ function isStoreShape(value: unknown): value is Store {
 function adopt(body: Store): void {
   if (body.revision !== undefined && snapshot.revision !== undefined && body.revision < snapshot.revision) return
   snapshot = body
-  scheduleSnapshotSave(() => ({ store: getStoreSnapshot(), scores: exportScores() }))
+  // A response that lands after the device locked must not put the copy back.
+  scheduleSnapshotSave(() => (hasSessionToken() ? { store: getStoreSnapshot(), scores: exportScores() } : null))
 }
 
 async function parseError(res: Response): Promise<never> {
