@@ -747,6 +747,41 @@ describe('App - faster navigation', () => {
     expect(window.location.hash).toBe('#/')
   })
 
+  describe('reopening on the last tab', () => {
+    const boot = () => {
+      vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string) => {
+        if (String(url).startsWith('/api/store')) return { ok: true, status: 200, json: async () => getStoreSnapshot() }
+        return { ok: true, status: 200, json: async () => ({ results: [] }) }
+      }))
+      setActiveProfileId(PROFILES[0].id)
+      render(<App />)
+    }
+
+    it('remembers the tab in use', async () => {
+      boot()
+      await screen.findByRole('searchbox')
+      await userEvent.click(within(tabs()).getByRole('button', { name: 'Watchlist' }))
+      await screen.findByRole('heading', { name: 'Watchlist' })
+      expect(localStorage.getItem('mn.lastTab')).toBe('watchlist')
+    })
+
+    it('opens a launch with no link on the remembered tab, with Search beneath it', async () => {
+      localStorage.setItem('mn.lastTab', 'history')
+      boot()
+      expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument()
+      expect(window.location.hash).toBe('#/history')
+      expect(history.length).toBeGreaterThan(1)
+    })
+
+    it('lets a real link win over the remembered tab', async () => {
+      localStorage.setItem('mn.lastTab', 'history')
+      window.location.hash = '#/watchlist'
+      boot()
+      expect(await screen.findByRole('heading', { name: 'Watchlist' })).toBeInTheDocument()
+      expect(localStorage.getItem('mn.lastTab')).toBe('watchlist')
+    })
+  })
+
   it('still resets the stack when the browser cannot step back, and leaves no stale tab to hijack a later Back', async () => {
     window.location.hash = '#/history/seen-before'
     setActiveProfileId(PROFILES[0].id)

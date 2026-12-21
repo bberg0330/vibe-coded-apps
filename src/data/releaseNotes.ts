@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-21-last-tab',
+    date: '2026-12-21',
+    title: 'Now showing: right where you left off',
+    subtitle: 'The app reopens on your last tab',
+    rows: [
+      { glyph: '📍', title: 'Reopens on your last tab', body: 'Leave on Watchlist, History or Rewind and Movie Night opens there next time. Back still takes you home.' },
+    ],
+  },
+  {
     id: '2026-12-21-share-film',
     date: '2026-12-21',
     title: 'Now showing: pass it on',
