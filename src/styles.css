@@ -1079,3 +1079,19 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .score-source { font-size: 12px; line-height: 16.8px; color: var(--muted); }
 .score-value { flex: none; font-weight: 600; font-size: 16px; line-height: 22.4px; color: var(--accent-text); white-space: nowrap; }
 .score-missing { color: var(--muted); }
+
+/* Swipe together (Figma 03 Screens · 28). */
+.swipe-row { margin: 0 0 8px; padding: 0 4px; }
+.swipe-row .btn { width: 100%; }
+.swipe-card { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0; text-align: center; }
+.swipe-poster { width: 160px; height: 240px; }
+.swipe-scores { display: flex; gap: 8px; font-size: 14px; }
+.swipe-scores:empty { display: none; }
+.swipe-handoff { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 0 8px; text-align: center; }
+.swipe-handoff .pick-actions { align-self: stretch; }
+.match-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.match-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+.match-poster { width: 40px; height: 60px; border-radius: 4px; object-fit: cover; background: var(--control-bg); flex: none; }
+.match-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.match-title { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.match-row .btn { flex: none; }

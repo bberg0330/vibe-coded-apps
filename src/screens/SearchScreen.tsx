@@ -47,6 +47,8 @@ type Props = {
   turnMessage?: string | null
   /** Opens Pick for us; omitted (no button) when the Watchlist is empty. */
   onPickForUs?: () => void
+  /** Opens Swipe together; undefined hides its button (fewer than two Watchlist films). */
+  onSwipeTogether?: () => void
   /**
    * 'log' is History's "+ Add a film": the same search, but with a title in
    * place of the logo and none of the home sections (Last watched, Up next,
@@ -73,7 +75,7 @@ type Props = {
 
 export function SearchScreen({
   mode = 'search', onOpenMovie, onToggleWatched, watchCountFor, isPending,
-  watchingLabelFor, activeProfileId = null, turnMessage = null, onPickForUs,
+  watchingLabelFor, activeProfileId = null, turnMessage = null, onPickForUs, onSwipeTogether,
   watchlist, profileName = (id) => id, onOpenWatchlist, onToggleWatchlist,
   onRemoveFromWatchlist, onMarkWatchlistWatched, isWatchlistPending, debounceMs = SEARCH_DEBOUNCE_MS,
 }: Props) {
@@ -245,6 +247,11 @@ export function SearchScreen({
         <div className="whose-turn">
           {turnMessage && <p className="whose-turn-text"><span aria-hidden="true">🎬 </span>{turnMessage}</p>}
           {onPickForUs && <Button onClick={onPickForUs}><span aria-hidden="true">🎲 </span>Pick for us</Button>}
+        </div>
+      )}
+      {!logMode && onSwipeTogether && (
+        <div className="swipe-row">
+          <Button variant="secondary" onClick={onSwipeTogether}><span aria-hidden="true">🃏 </span>Swipe together</Button>
         </div>
       )}
 

@@ -19,10 +19,13 @@ import { RatingSheet } from './components/RatingSheet'
 import { pendingRatings, latestWatch, ratingOf, pastToRate, ratePastPrompted, markRatePastPrompted, RATE_PAST_PROMPT_MIN } from './data/ratings'
 import { whoseTurn, turnLine, possessive, pickHint } from './data/turns'
 import { pickPool, streamableOnly } from './data/pickForUs'
+import { MIN_DECK, buildDeck } from './data/swipeTogether'
+import { entryBlend } from './data/watchlistView'
 import { useStreamingLookup } from './hooks/useStreamingLookup'
 import { usePlexFilms } from './hooks/usePlexFilms'
 import { getEnabledServices } from './data/providers'
 import { PickSheet } from './components/PickSheet'
+import { SwipeSheet } from './components/SwipeSheet'
 import { getMovieRuntime } from './api/tmdb'
 import { latestRelease, getSeenRelease, markReleaseSeen } from './data/releaseNotes'
 import { AlertsPanel } from './components/AlertsPanel'
@@ -32,7 +35,7 @@ import { Button } from './components/Button'
 import { Toast } from './components/Toast'
 import { freshWatch, logWatch, undoLastWatch, getHistory, watchCount, deleteWatch, markSeenBefore, unmarkSeenBefore, getSeenBefore, restoreWatch, setSeenBeforeDate, moveToSeenBefore, rateWatch, setPickedBy, setRuntime, dismissRatingPrompt, type DatedWatch } from './data/history'
 import { SeenBeforeScreen } from './screens/SeenBeforeScreen'
-import { getCachedScores } from './data/scores'
+import { getCachedScores, getRtScores } from './data/scores'
 import { prefetchRecommendations } from './data/recommendations'
 import type { RewindFilm } from './api/rewind'
 import { getNowWatching, cancelWatching } from './data/watching'
@@ -220,9 +223,10 @@ export default function App() {
   // The one-time "Rate past films" Home prompt: how many films it offers, while open.
   const [ratePastPrompt, setRatePastPrompt] = useState<number | null>(null)
   const [pickOpen, setPickOpen] = useState(false)
-  // Pick for us draws only from films on the household's services.
-  const pickStreaming = useStreamingLookup(getWatchlist(), pickOpen)
-  const pickPlex = usePlexFilms(getWatchlist(), pickOpen)
+  const [swipeOpen, setSwipeOpen] = useState(false)
+  // Pick for us and Swipe together draw only from films on the household's services.
+  const pickStreaming = useStreamingLookup(getWatchlist(), pickOpen || swipeOpen)
+  const pickPlex = usePlexFilms(getWatchlist(), pickOpen || swipeOpen)
   const runtimeLookups = useRef(new Set<number>())
   // True once What's new or the rating prompt opened this load: the sweep prompt never shares an open with them.
   const otherPromptShown = useRef(false)
@@ -891,9 +895,8 @@ export default function App() {
     }
   }
 
-  /** Opens Pick for us, first filling in runtimes for films saved before they were recorded. */
-  const openPickForUs = () => {
-    setPickOpen(true)
+  /** Fills in runtimes for films saved before they were recorded (Pick for us filters on them). */
+  const fillMissingRuntimes = () => {
     // Skips lookups still in flight from an earlier open.
     const missing = getWatchlist().filter((e) => e.runtimeMin === undefined && !runtimeLookups.current.has(e.movie.tmdbId))
     missing.forEach((e) => runtimeLookups.current.add(e.movie.tmdbId))
@@ -908,6 +911,12 @@ export default function App() {
       })()
     }
   }
+  const openPickForUs = () => { setPickOpen(true); fillMissingRuntimes() }
+  const openSwipeTogether = () => { setSwipeOpen(true); fillMissingRuntimes() }
+
+  /** Watchlist films on the household's services or in a shared Plex library; null while the lookups answer. */
+  const streamableWatchlist = () =>
+    pickStreaming && streamableOnly(visibleWatchlist, pickStreaming, getEnabledServices(), new Set([...pickPlex].filter(([, f]) => !f.stale).map(([id]) => id)))
 
   const markWatchlistWatched = (entry: WatchlistEntry) =>
     requestWatched(asMovie(entry.movie), null, { forceLog: true })
@@ -1070,7 +1079,7 @@ export default function App() {
         />
       )}
       {pickOpen && (() => {
-        const streamable = pickStreaming && streamableOnly(visibleWatchlist, pickStreaming, getEnabledServices(), new Set([...pickPlex].filter(([, f]) => !f.stale).map(([id]) => id)))
+        const streamable = streamableWatchlist()
         const { films, owner } = pickPool(streamable ?? [], whoseTurn(getStoreSnapshot().history, PROFILES))
         const who = owner === null ? null : possessive(owner, activeProfileId, PROFILES)
         return (
@@ -1083,6 +1092,19 @@ export default function App() {
             savedBy={(id) => (id === activeProfileId ? 'you' : profileName(id))}
             onWatch={(entry) => { setPickOpen(false); markWatchlistWatched(entry) }}
             onClose={() => setPickOpen(false)}
+          />
+        )
+      })()}
+      {swipeOpen && (() => {
+        const streamable = streamableWatchlist()
+        return (
+          <SwipeSheet
+            deck={streamable && buildDeck(streamable, (e) => entryBlend(e, getRtScores, getCachedScores).overall)}
+            profiles={PROFILES}
+            plex={pickPlex}
+            onWatch={(entry) => { setSwipeOpen(false); markWatchlistWatched(entry) }}
+            onPickForUs={() => { setSwipeOpen(false); openPickForUs() }}
+            onClose={() => setSwipeOpen(false)}
           />
         )
       })()}
@@ -1136,6 +1158,7 @@ export default function App() {
           mode={current.kind === 'logFilm' ? 'log' : 'search'}
           turnMessage={turnLine(whoseTurn(getStoreSnapshot().history, PROFILES), activeProfileId, PROFILES)}
           onPickForUs={visibleWatchlist.length > 0 ? openPickForUs : undefined}
+          onSwipeTogether={visibleWatchlist.length >= MIN_DECK ? openSwipeTogether : undefined}
           onOpenMovie={(movie) => navigate({ kind: 'cast', movie })}
           watchCountFor={watchCount}
           isPending={(tmdbId) => pendingWatch.has(tmdbId)}

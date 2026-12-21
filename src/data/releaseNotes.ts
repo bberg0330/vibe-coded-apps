@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-21-swipe-together',
+    date: '2026-12-21',
+    title: 'Now showing: swipe right for movie night',
+    subtitle: 'Laura and Brian, one phone, one film',
+    rows: [
+      { glyph: '🃏', title: 'Swipe together', body: 'Each of you says yes or no to up to ten films from the Watchlist, passing one phone. Films you both liked are tonight’s shortlist.' },
+    ],
+  },
+  {
     id: '2026-12-21-offline',
     date: '2026-12-21',
     title: 'Now showing: no bars required',
