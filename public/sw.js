@@ -81,6 +81,8 @@ async function shell(event) {
       event.waitUntil(cache.put(SHELL_KEY, res.clone()))
       return res
     }
+    // A redirect (a login in front of a preview, say) is the server's answer, not a failure to hide behind the kept copy.
+    if (res.type === 'opaqueredirect') return res
     return cached ?? res
   })
   if (!cached) return fresh

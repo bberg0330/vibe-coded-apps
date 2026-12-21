@@ -118,6 +118,16 @@ describe('the page (network first)', () => {
     expect(await caches.stores.get('mn-shell-v1')!.get('/')!.text()).toBe('v1')
   })
 
+  it('lets a redirect through instead of hiding it behind the kept copy', async () => {
+    const { handlers, caches, fetch } = load()
+    fetch.mockResolvedValueOnce(page('v1'))
+    await visit(handlers)
+    const redirect = { ok: false, type: 'opaqueredirect', clone: () => redirect } as unknown as Response
+    fetch.mockResolvedValue(redirect)
+    expect(await dispatch(handlers, navigate).response).toBe(redirect)
+    expect(await caches.stores.get('mn-shell-v1')!.get('/')!.text()).toBe('v1')
+  })
+
   it('with nothing kept yet, fails offline like the browser would', async () => {
     const { handlers, fetch } = load()
     fetch.mockRejectedValue(new Error('offline'))
