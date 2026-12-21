@@ -914,6 +914,10 @@ export default function App() {
   const openPickForUs = () => { setPickOpen(true); fillMissingRuntimes() }
   const openSwipeTogether = () => { setSwipeOpen(true); fillMissingRuntimes() }
 
+  /** Watchlist films on the household's services or in a shared Plex library; null while the lookups answer. */
+  const streamableWatchlist = () =>
+    pickStreaming && streamableOnly(visibleWatchlist, pickStreaming, getEnabledServices(), new Set([...pickPlex].filter(([, f]) => !f.stale).map(([id]) => id)))
+
   const markWatchlistWatched = (entry: WatchlistEntry) =>
     requestWatched(asMovie(entry.movie), null, { forceLog: true })
   const isWatchlistPending = (tmdbId: number) => pendingWatchlist.has(tmdbId)
@@ -1075,7 +1079,7 @@ export default function App() {
         />
       )}
       {pickOpen && (() => {
-        const streamable = pickStreaming && streamableOnly(visibleWatchlist, pickStreaming, getEnabledServices(), new Set([...pickPlex].filter(([, f]) => !f.stale).map(([id]) => id)))
+        const streamable = streamableWatchlist()
         const { films, owner } = pickPool(streamable ?? [], whoseTurn(getStoreSnapshot().history, PROFILES))
         const who = owner === null ? null : possessive(owner, activeProfileId, PROFILES)
         return (
@@ -1092,7 +1096,7 @@ export default function App() {
         )
       })()}
       {swipeOpen && (() => {
-        const streamable = pickStreaming && streamableOnly(visibleWatchlist, pickStreaming, getEnabledServices(), new Set([...pickPlex].filter(([, f]) => !f.stale).map(([id]) => id)))
+        const streamable = streamableWatchlist()
         return (
           <SwipeSheet
             deck={streamable && buildDeck(streamable, (e) => entryBlend(e, getRtScores, getCachedScores).overall)}
