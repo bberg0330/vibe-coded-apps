@@ -113,6 +113,18 @@ builds only (`src/registerServiceWorker.ts`).
   visit installs that version, which deletes the worker's caches and unregisters it. To drop what devices
   have cached without removing the worker, bump `SHELL_CACHE` or `IMAGE_CACHE`.
 
+### Saved household data
+
+The worker never caches API answers. Instead the app keeps its own read-only copy of the last store and score
+cache in IndexedDB (`src/data/offlineSnapshot.ts`, database `movie-night`), written shortly after each
+successful store answer. If the store can't be reached at launch, the app opens on that copy with an
+"Offline, showing saved data" banner, and a failed save says "You're offline, that wasn't saved." Nothing is
+queued: writes are simply refused until the connection is back, when the app refreshes itself.
+
+- The copy is deleted when the server answers 401 (the device locks). It is never sent anywhere.
+- A device with no copy (never loaded the app online) still gets the "Can't reach the Movie Night server" screen.
+- TMDB-backed screens (search, recommendations, Cast) keep their own error and retry state.
+
 ## Notes
 
 - Region is hardcoded to US.

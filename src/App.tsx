@@ -47,6 +47,9 @@ import {
 } from './data/watchlist'
 import { loadStore, getStoreSnapshot } from './data/store'
 import { loadScores } from './data/scores'
+import { writeError } from './data/connection'
+import { useOffline } from './hooks/useOffline'
+import { OfflineBanner } from './components/OfflineBanner'
 import { checkSession, onLocked, type SessionState } from './data/session'
 import { migrateFromLocalStorage } from './data/migrate'
 import { PROFILES, type ProfileId } from './data/profiles'
@@ -234,7 +237,7 @@ export default function App() {
   const { pending: pendingRate, start: startRate, finish: finishRate } = usePendingSet<string>()
   // Settings, the Mark as watched sheet, What's new and the rating prompt are modals, not routes: Back closes them without moving through history.
   const modalOpen = settingsOpen || markSheet !== null || whatsNewOpen || ratingPrompt !== null || ratePastPrompt !== null
-  const { alerts, dropAlerts } = useAlerts(activeProfileId, () => setSaveError("Couldn't clear that alert — is the Movie Night server still running?"))
+  const { alerts, dropAlerts } = useAlerts(activeProfileId, () => setSaveError(writeError("Couldn't clear that alert — is the Movie Night server still running?")))
 
   // Films logged during THIS session. Undo is scoped to a misfired tap in
   // the current session, not to lifetime history: a film watched in a
@@ -291,6 +294,7 @@ export default function App() {
   const [bootError, setBootError] = useState<string | null>(null)
   const [bootAttempt, setBootAttempt] = useState(0)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const offline = useOffline()
 
   const { toast, showUndo, settleToast, holdToast } = useUndoToast()
 
@@ -314,7 +318,7 @@ export default function App() {
           // keepalive: this commit may be running because the page is closing.
           await deleteWatch(entry.movie.tmdbId, entry.watchedAt, { keepalive: true })
         } catch {
-          setSaveError("Couldn't delete that watch — is the Movie Night server still running?")
+          setSaveError(writeError("Couldn't delete that watch — is the Movie Night server still running?"))
         } finally {
           setWatchHidden(key, false)
           setHistoryVersion((v) => v + 1)
@@ -366,6 +370,17 @@ export default function App() {
 
     return () => { cancelled = true }
   }, [bootAttempt, session])
+
+  // Back on the network while showing saved data: fetch the real store and scores, then redraw.
+  useEffect(() => {
+    if (!offline) return
+    const refresh = () => {
+      loadStore().then(() => setHistoryVersion((v) => v + 1)).catch(() => { /* still offline: the banner stays */ })
+      void loadScores().then(() => setScoresLanded((n) => n + 1))
+    }
+    window.addEventListener('online', refresh)
+    return () => window.removeEventListener('online', refresh)
+  }, [offline])
 
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
@@ -485,7 +500,7 @@ export default function App() {
   const skipPast = (watch: WatchEntry) => {
     if (!activeProfileId || (watch.ratingPromptDone ?? []).includes(activeProfileId)) return
     void dismissRatingPrompt(activeProfileId, [{ tmdbId: watch.movie.tmdbId, watchedAt: watch.watchedAt }])
-      .catch(() => setSaveError("Couldn't save that — is the Movie Night server still running?"))
+      .catch(() => setSaveError(writeError("Couldn't save that — is the Movie Night server still running?")))
       .finally(() => setHistoryVersion((v) => v + 1))
   }
 
@@ -498,7 +513,7 @@ export default function App() {
     try {
       await rateWatch(watch.movie.tmdbId, watch.watchedAt, activeProfileId, rating)
     } catch {
-      setSaveError("Couldn't save that rating — is the Movie Night server still running?")
+      setSaveError(writeError("Couldn't save that rating — is the Movie Night server still running?"))
     } finally {
       finishRate(watchKey(watch))
       setHistoryVersion((v) => v + 1)
@@ -550,7 +565,7 @@ export default function App() {
         })
       }
     } catch {
-      setSaveError("Couldn't change whose pick it was — is the Movie Night server still running?")
+      setSaveError(writeError("Couldn't change whose pick it was — is the Movie Night server still running?"))
     } finally {
       finishRate(key)
       setHistoryVersion((v) => v + 1)
@@ -637,7 +652,7 @@ export default function App() {
       return true
     } catch {
       revert()
-      setSaveError("Couldn't save that — is the Movie Night server still running?")
+      setSaveError(writeError("Couldn't save that — is the Movie Night server still running?"))
       setHistoryVersion((v) => v + 1)
       return false
     } finally {
@@ -714,7 +729,7 @@ export default function App() {
         action: () => { void undoMoveToSeenBefore(tmdbId, watchedAt, wasLogged) },
       })
     } catch {
-      setSaveError("Couldn't save that — is the Movie Night server still running?")
+      setSaveError(writeError("Couldn't save that — is the Movie Night server still running?"))
     } finally {
       finishWatchSave(tmdbId)
       setHistoryVersion((v) => v + 1)
@@ -729,7 +744,7 @@ export default function App() {
       await setSeenBeforeDate(tmdbId, watchedAt)
       setLogged(tmdbId, wasLogged)
     } catch {
-      setSaveError("Couldn't undo that — is the Movie Night server still running?")
+      setSaveError(writeError("Couldn't undo that — is the Movie Night server still running?"))
     } finally {
       finishWatchSave(tmdbId)
       setHistoryVersion((v) => v + 1)
@@ -745,7 +760,7 @@ export default function App() {
       await restoreRemovedOnWatch(tmdbId)
     } catch {
       setLogged(tmdbId, true)
-      setSaveError("Couldn't undo that — is the Movie Night server still running?")
+      setSaveError(writeError("Couldn't undo that — is the Movie Night server still running?"))
     } finally {
       finishWatchSave(tmdbId)
       setHistoryVersion((v) => v + 1)
@@ -788,7 +803,7 @@ export default function App() {
       removedOnWatchRef.current.delete(tmdbId)
       return true
     } catch {
-      setSaveError("Couldn't save that — is the Movie Night server still running?")
+      setSaveError(writeError("Couldn't save that — is the Movie Night server still running?"))
       return false
     } finally {
       // Drop the overlay either way: on success the store now agrees with
@@ -913,13 +928,13 @@ export default function App() {
           message: `Marked ${title} as watched`,
           action: () => {
             unmarkSeenBefore(tmdbId)
-              .catch(() => setSaveError("Couldn't undo that — is the Movie Night server still running?"))
+              .catch(() => setSaveError(writeError("Couldn't undo that — is the Movie Night server still running?")))
               .finally(() => setHistoryVersion((v) => v + 1))
           },
         })
       }
     } catch {
-      setSaveError("Couldn't save that — is the Movie Night server still running?")
+      setSaveError(writeError("Couldn't save that — is the Movie Night server still running?"))
     } finally {
       finishWatchSave(tmdbId)
       setHistoryVersion((v) => v + 1)
@@ -946,7 +961,7 @@ export default function App() {
         next.delete(key)
         return next
       })
-      setWatchingError("Couldn't save that — is the Movie Night server still running?")
+      setWatchingError(writeError("Couldn't save that — is the Movie Night server still running?"))
     } finally {
       finishCancel(key)
     }
@@ -1011,6 +1026,7 @@ export default function App() {
         hasAlerts={alerts.length > 0}
       />
 
+      {offline && <OfflineBanner />}
       {saveError && <div className="error" role="alert">{saveError}</div>}
       {watchingError && <div className="error" role="alert">{watchingError}</div>}
       {locationError && <div className="error" role="alert">{locationError}</div>}
@@ -1237,17 +1253,17 @@ export default function App() {
                 message: `Unmarked ${entry.movie.title}`,
                 action: () => {
                   restoreWatch(entry)
-                    .catch(() => setSaveError("Couldn't undo that — is the Movie Night server still running?"))
+                    .catch(() => setSaveError(writeError("Couldn't undo that — is the Movie Night server still running?")))
                     .finally(() => setHistoryVersion((v) => v + 1))
                 },
               }))
-              .catch(() => setSaveError("Couldn't save that — is the Movie Night server still running?"))
+              .catch(() => setSaveError(writeError("Couldn't save that — is the Movie Night server still running?")))
               .finally(() => setHistoryVersion((v) => v + 1))
           }}
           onAddDate={(entry, date) => {
             // Noon local time, so the date can't slip a day across time zones.
             void setSeenBeforeDate(entry.movie.tmdbId, new Date(`${date}T12:00:00`).toISOString())
-              .catch(() => setSaveError("Couldn't save that — is the Movie Night server still running?"))
+              .catch(() => setSaveError(writeError("Couldn't save that — is the Movie Night server still running?")))
               .finally(() => setHistoryVersion((v) => v + 1))
           }}
         />

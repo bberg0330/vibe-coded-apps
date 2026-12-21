@@ -2,6 +2,8 @@
 // kept in localStorage and sent as `Authorization: Bearer` on every API call.
 // Replaces the write secret that used to ship in the bundle.
 
+import { clearSavedHousehold } from './offlineSnapshot'
+
 const TOKEN_KEY = 'mn.session'
 
 /**
@@ -33,6 +35,11 @@ function writeToken(token: string | null): void {
   } catch { /* private mode etc.: the session just won't survive a reload */ }
 }
 
+/** Whether this device holds a session token (it may still be rejected by the server). */
+export function hasSessionToken(): boolean {
+  return readToken() !== null
+}
+
 const lockListeners = new Set<() => void>()
 
 /** Called whenever the server says this device isn't unlocked (401). Returns an unsubscribe. */
@@ -43,6 +50,8 @@ export function onLocked(listener: () => void): () => void {
 
 function lock(): void {
   writeToken(null)
+  // The saved household copy must not outlive the passcode.
+  void clearSavedHousehold()
   for (const l of lockListeners) l()
 }
 
