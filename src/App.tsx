@@ -10,6 +10,7 @@ import { WatchlistScreen } from './screens/WatchlistScreen'
 import { ProfileGate } from './components/ProfileGate'
 import { PasscodeGate } from './components/PasscodeGate'
 import { TopBar } from './components/TopBar'
+import { isBareHash, rememberedTab, rememberTab } from './data/lastTab'
 import { TabBar, type Tab } from './components/TabBar'
 import { OptionSheet } from './components/OptionSheet'
 import { MarkWatchedSheet } from './components/MarkWatchedSheet'
@@ -347,7 +348,10 @@ export default function App() {
         // Home's recommendations start loading now, while the screen is still being set up.
         const profileId = getActiveProfileId()
         if (profileId) prefetchRecommendations(profileId)
-        const route = parseHash(window.location.hash) ?? { kind: 'search' as const }
+        // A launch with no link opens the tab last used here; any real link wins.
+        const route = isBareHash(window.location.hash)
+          ? { kind: rememberedTab() }
+          : parseHash(window.location.hash) ?? { kind: 'search' as const }
         try {
           const stack = await rehydrate(route)
           if (cancelled) return
@@ -375,6 +379,13 @@ export default function App() {
 
     return () => { cancelled = true }
   }, [bootAttempt, session])
+
+  // Remember the tab in use. Cast and Filmography belong to no tab, so they keep the last one.
+  useEffect(() => {
+    if (booting) return
+    const tab = tabFor(current)
+    if (tab) rememberTab(tab)
+  }, [booting, current])
 
   // Once the app is up and idle, fetch the screens that load on demand so they open instantly and work offline.
   useEffect(() => (booting ? undefined : preloadScreensWhenIdle()), [booting])
