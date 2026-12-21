@@ -59,6 +59,17 @@ export function clearFilters(view: WatchlistView): WatchlistView {
   return { ...DEFAULT_VIEW, sort: view.sort }
 }
 
+/** An entry's score blends: the live OMDb answer when there is one, else the copy saved with the film. */
+export function entryBlend(
+  e: WatchlistEntry,
+  rtFor: (tmdbId: number) => RtScoreData | null,
+  omdbFor: (tmdbId: number) => ScoreData | undefined,
+): Blend {
+  const live = omdbFor(e.movie.tmdbId)
+  const rt = rtFor(e.movie.tmdbId)
+  return live ? blend(scoreDataScores({ ...live, rt })) : movieBlend(e.movie, rt)
+}
+
 /**
  * Filters (all must match) then sorts. `entries` must be newest-added first:
  * the sort is stable, so ties keep that order.
@@ -79,12 +90,7 @@ export function applyView(
   rtFor: (tmdbId: number) => RtScoreData | null = () => null,
   omdbFor: (tmdbId: number) => ScoreData | undefined = () => undefined,
 ): WatchlistEntry[] {
-  const blendFor = (e: WatchlistEntry) => {
-    const live = omdbFor(e.movie.tmdbId)
-    const rt = rtFor(e.movie.tmdbId)
-    return live ? blend(scoreDataScores({ ...live, rt })) : movieBlend(e.movie, rt)
-  }
-  const blends = new Map<number, Blend>(entries.map((e) => [e.movie.tmdbId, blendFor(e)]))
+  const blends = new Map<number, Blend>(entries.map((e) => [e.movie.tmdbId, entryBlend(e, rtFor, omdbFor)]))
   const blendOf = (e: WatchlistEntry) => blends.get(e.movie.tmdbId)!
   const filtered = entries.filter((e) => {
     const f = facts.get(e.movie.tmdbId)
