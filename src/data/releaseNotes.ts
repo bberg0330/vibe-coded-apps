@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-21-share-film',
+    date: '2026-12-21',
+    title: 'Now showing: pass it on',
+    subtitle: 'Send a film straight to the other phone',
+    rows: [
+      { glyph: '🔗', title: 'Share this film', body: 'Open any film and tap Share this film to send it through your phone’s share sheet. The link opens that film in Movie Night.' },
+    ],
+  },
+  {
     id: '2026-12-21-pick-length',
     date: '2026-12-21',
     title: 'Now showing: the same mood, twice',

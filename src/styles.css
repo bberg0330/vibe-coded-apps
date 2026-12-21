@@ -1095,3 +1095,7 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .match-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .match-title { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .match-row .btn { flex: none; }
+
+/* Share this film (Figma 03 Screens · 29). */
+.film-share { margin: 0 0 8px; padding: 0 4px; }
+.film-share .btn { width: 100%; }

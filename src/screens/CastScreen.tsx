@@ -9,6 +9,8 @@ import { SectionHeading } from '../components/SectionHeading'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
 import { usePlexIds } from '../hooks/usePlexFilms'
 import { castRouteKey } from '../router'
+import { shareFilm } from '../data/shareFilm'
+import { Button } from '../components/Button'
 import type { CastMember, Movie } from '../types'
 import { SkeletonRows } from '../components/SkeletonRows'
 import { RatingPicker } from '../components/RatingPicker'
@@ -52,6 +54,19 @@ export function CastScreen({
   const [displayMovie, setDisplayMovie] = useState(movie)
   // Which film's where-to-watch lookup has answered, so an empty answer can say so.
   const [checkedId, setCheckedId] = useState<number | null>(null)
+  // What the Share button last did, shown on it for a moment: 'copied' or 'failed'.
+  const [shareNote, setShareNote] = useState<'copied' | 'failed' | null>(null)
+  useEffect(() => {
+    if (shareNote === null) return undefined
+    const timer = setTimeout(() => setShareNote(null), 2000)
+    return () => clearTimeout(timer)
+  }, [shareNote])
+  // A different film is a different link.
+  useEffect(() => setShareNote(null), [movie.tmdbId])
+  const share = async () => {
+    const result = await shareFilm(displayMovie)
+    setShareNote(result === 'copied' ? 'copied' : result === 'failed' ? 'failed' : null)
+  }
 
   useScrollRestoration(castRouteKey(movie.tmdbId), status !== 'loading')
   const plex = usePlexIds([movie.tmdbId])
@@ -130,6 +145,13 @@ export function CastScreen({
         plex={plex.get(movie.tmdbId)}
         hideScores
       />
+
+      <div className="film-share">
+        <Button variant="secondary" onClick={() => { void share() }}>
+          {shareNote === 'copied' ? '✓ Link copied' : shareNote === 'failed' ? 'Couldn’t copy the link' : <><span aria-hidden="true">🔗 </span>Share this film</>}
+        </Button>
+        <span className="sr-only" role="status">{shareNote === 'copied' ? 'Link copied' : shareNote === 'failed' ? 'Couldn’t copy the link' : ''}</span>
+      </div>
 
       {/* Every score, directly under the header (which shows none); hidden with no Rotten Tomatoes score. */}
       <ScoresCard tmdbId={movie.tmdbId} />
