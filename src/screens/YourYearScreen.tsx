@@ -1,7 +1,10 @@
+import { useEffect, useMemo, useState } from 'react'
 import { posterUrl } from '../api/tmdb'
 import { Poster } from '../components/Poster'
 import type { Profile } from '../data/profiles'
-import { hours, monthName, plural, recapYears, shortDate, yearRecap } from '../data/yourYear'
+import { cachedGenres, rememberGenres } from '../data/genreCache'
+import { hours, monthName, plural, recapYears, shortDate, yearNights, yearRecap } from '../data/yourYear'
+import { yearTaste } from '../data/yearTaste'
 import type { WatchEntry } from '../types'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
 import { yourYearRouteKey } from '../router'
@@ -9,7 +12,8 @@ import { yourYearRouteKey } from '../router'
 /**
  * Your year: the household's own movie nights for one year (dated nights only,
  * local time). ‹ › step between years that have nights. Totals, Who chose best,
- * Longest streak, Top-rated film (hidden when nothing was rated), Busiest month.
+ * Your taste (top genres and the best-liked one; appears once genres are known for
+ * most of the year's films, so it pops in after a lookup), Longest streak, Top-rated film (hidden when nothing was rated), Busiest month.
  * Figma: 03 Screens · 20 (frames 2 and 3). .your-year
  */
 export function YourYearScreen({ year, history, profiles, onChangeYear, onOpenFilm }: {
@@ -25,6 +29,14 @@ export function YourYearScreen({ year, history, profiles, onChangeYear, onOpenFi
   const older = index >= 0 ? years[index + 1] : years.find((y) => y < year)
   const newer = index > 0 ? years[index - 1] : index < 0 ? [...years].reverse().find((y) => y > year) : undefined
   const recap = yearRecap(history, year, profiles)
+  const yearFilms = useMemo(() => yearNights(history, year), [history, year])
+  const [, genresArrived] = useState(0)
+  useEffect(() => {
+    let live = true
+    void rememberGenres(yearFilms.map((e) => e.movie.tmdbId)).then(() => { if (live) genresArrived((n) => n + 1) })
+    return () => { live = false }
+  }, [yearFilms])
+  const taste = yearTaste(yearFilms, cachedGenres)
   const nameOf = (id: string) => profiles.find((p) => p.id === id)?.name ?? id
 
   return (
@@ -61,6 +73,24 @@ export function YourYearScreen({ year, history, profiles, onChangeYear, onOpenFi
               </div>
             ))}
           </section>
+
+          {taste && (
+            <section className="stat-card" aria-labelledby="taste">
+              <h2 className="stat-label" id="taste">Your taste</h2>
+              {taste.top.map((g) => (
+                <div key={g.genre}>
+                  <p className="stat-title">{g.genre}</p>
+                  <p className="stat-sub">{plural(g.films, 'film')}</p>
+                </div>
+              ))}
+              {taste.loved && (
+                <div>
+                  <p className="stat-title">Loved most: {taste.loved.genre}</p>
+                  <p className="stat-sub">{taste.loved.liked} of {taste.loved.rated} liked</p>
+                </div>
+              )}
+            </section>
+          )}
 
           {recap.streak && (
             <section className="stat-card" aria-labelledby="streak">
