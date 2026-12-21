@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CastScreen } from './CastScreen'
@@ -39,6 +39,40 @@ beforeEach(() => {
 })
 
 describe('CastScreen', () => {
+  describe('Share this film', () => {
+    const setNav = (props: { share?: unknown; clipboard?: unknown }) => {
+      Object.defineProperty(navigator, 'share', { value: props.share, configurable: true })
+      Object.defineProperty(navigator, 'clipboard', { value: props.clipboard, configurable: true })
+    }
+    afterEach(() => setNav({}))
+
+    it('sends the film’s link through the share sheet', async () => {
+      const share = vi.fn().mockResolvedValue(undefined)
+      setNav({ share })
+      render(<CastScreen movie={movie} onOpenActor={vi.fn()} onToggleWatched={vi.fn()} watchedCount={0} />)
+      await userEvent.click(await screen.findByRole('button', { name: 'Share this film' }))
+      expect(share).toHaveBeenCalledWith(expect.objectContaining({ title: 'Rushmore', text: 'Rushmore (1998) on Movie Night', url: expect.stringMatching(/#\/movie\/rushmore-1585$/) }))
+      expect(screen.getByRole('button', { name: 'Share this film' })).toBeInTheDocument()
+    })
+
+    it('copies the link without a share sheet and says so for a moment', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      setNav({ clipboard: { writeText } })
+      render(<CastScreen movie={movie} onOpenActor={vi.fn()} onToggleWatched={vi.fn()} watchedCount={0} />)
+      await userEvent.click(await screen.findByRole('button', { name: 'Share this film' }))
+      expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/#\/movie\/rushmore-1585$/))
+      expect(await screen.findByRole('button', { name: '✓ Link copied' })).toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent('Link copied')
+    })
+
+    it('says so when the link can’t be copied either', async () => {
+      setNav({})
+      render(<CastScreen movie={movie} onOpenActor={vi.fn()} onToggleWatched={vi.fn()} watchedCount={0} />)
+      await userEvent.click(await screen.findByRole('button', { name: 'Share this film' }))
+      expect(await screen.findByRole('button', { name: 'Couldn’t copy the link' })).toBeInTheDocument()
+    })
+  })
+
   it('looks up the synopsis when the opener had none (e.g. a watchlist film)', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
       ok: true, status: 200,
