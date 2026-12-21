@@ -4,7 +4,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { BackfillStore, FilmRef, ScoreCache } from './ratings'
 import { REWIND_RANKING_VERSION, type RewindReader, type RewindScore, type RewindStore, type SavedYear } from './rewind.js'
-import type { AlertStore } from './alerts'
+import type { AlertStore, SeenAvailability } from './alerts'
+import type { Alert } from '../../src/types'
 import type { PlexAccount, PlexServer, PlexStore } from './plex'
 import type { RtFilm, RtKnown, RtStore } from './rottenTomatoes.js'
 import { REFRESH_EVERY_DAYS, parseReleaseDate, settlingFilters } from './scoreFreshness.js'
@@ -344,8 +345,8 @@ export function supabaseAlertStore(): AlertStore | undefined {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!url || !key) return undefined
   const supabase = createClient(url, key)
-  type Row = { id: number; tmdb_id: number; title: string; poster_path: string | null; where: string; created_at: string; cleared_by: string[] }
-  const toAlert = (r: Row) => ({ id: Number(r.id), tmdbId: Number(r.tmdb_id), title: r.title, posterPath: r.poster_path, where: r.where, createdAt: r.created_at })
+  type Row = { id: number; tmdb_id: number; title: string; poster_path: string | null; where: string; kind?: string | null; created_at: string; cleared_by: string[] }
+  const toAlert = (r: Row): Alert => ({ id: Number(r.id), tmdbId: Number(r.tmdb_id), title: r.title, posterPath: r.poster_path, where: r.where, kind: r.kind === 'left' ? 'left' : 'available', createdAt: r.created_at })
 
   return {
     async household() {
@@ -356,17 +357,17 @@ export function supabaseAlertStore(): AlertStore | undefined {
       return { watchlist: row?.watchlist ?? [], enabledServices: row?.enabled_services ?? [], history: row?.history ?? [] }
     },
     async availability(tmdbIds) {
-      const found = new Map<number, boolean>()
+      const found = new Map<number, SeenAvailability>()
       for (let i = 0; i < tmdbIds.length; i += 200) {
-        const { data, error } = await supabase.from('movie_night_watch_availability').select('tmdb_id, watchable').in('tmdb_id', tmdbIds.slice(i, i + 200))
+        const { data, error } = await supabase.from('movie_night_watch_availability').select('tmdb_id, watchable, where, missed').in('tmdb_id', tmdbIds.slice(i, i + 200))
         if (error) throw error
-        for (const r of data ?? []) found.set(Number(r.tmdb_id), Boolean(r.watchable))
+        for (const r of data ?? []) found.set(Number(r.tmdb_id), { watchable: Boolean(r.watchable), where: r.where ?? null, missed: Number(r.missed ?? 0) })
       }
       return found
     },
     async saveAvailability(rows, at) {
       const { error } = await supabase.from('movie_night_watch_availability').upsert(
-        rows.map((r) => ({ tmdb_id: r.tmdbId, watchable: r.watchable, where: r.where, checked_at: at.toISOString() })))
+        rows.map((r) => ({ tmdb_id: r.tmdbId, watchable: r.watchable, where: r.where, missed: r.missed ?? 0, checked_at: at.toISOString() })))
       if (error) throw error
     },
     async forgetAvailability(keep) {
@@ -377,7 +378,7 @@ export function supabaseAlertStore(): AlertStore | undefined {
     },
     async addAlerts(rows) {
       const { error } = await supabase.from('movie_night_alerts').insert(
-        rows.map((r) => ({ tmdb_id: r.tmdbId, title: r.title, poster_path: r.posterPath, where: r.where })))
+        rows.map((r) => ({ tmdb_id: r.tmdbId, title: r.title, poster_path: r.posterPath, where: r.where, kind: r.kind })))
       if (error) throw error
     },
     async alertsFor(profileId, since) {

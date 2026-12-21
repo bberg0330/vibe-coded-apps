@@ -209,7 +209,11 @@ no scores on its card, with no fallback to the other two.
   availability is checked against the household's services and the rental
   stores (one TMDB call each, no OMDb). A film never checked before is just
   recorded; one that was not watchable last time and is now gets a row in
-  `movie_night_alerts`. `/api/alerts?profile=…` serves a profile's alerts from
+  `movie_night_alerts` (kind `available`). One that was watchable and is gone
+  from every service and rental on two nights in a row gets a kind `left` row
+  ("Just left"); `movie_night_watch_availability.missed` counts the nights, so
+  one flicker in TMDB's data alerts no one (migration
+  `20261221010000_alerts_just_left.sql` adds `missed` and `kind`). `/api/alerts?profile=…` serves a profile's alerts from
   the last 30 days for films still listed and unwatched; POST clears them for
   that profile. Local dev has no alerts.
 - **Plex libraries**, after alerts in the same run (the last 45 seconds): for
