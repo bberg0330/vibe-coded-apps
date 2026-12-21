@@ -1,7 +1,7 @@
 // How the household's ratings and the films' scores reorder the shared
 // recommendation list. Pure: no store, no fetch, so it is easy to test.
 import { overallScore, SCORE_FLOOR, type RecommendationWithAttribution } from './recommendationEngine'
-import type { ActorFilms, Rating, WatchEntry } from '../types'
+import type { ActorFilms, CastMember, Rating, WatchEntry } from '../types'
 
 /** Points per rating when it counts towards a film's actors. "Didn't watch" counts nothing. */
 const RATING_POINTS: Record<Exclude<Rating, 'notWatched'>, number> = { love: 2, up: 1, down: -2 }
@@ -95,4 +95,85 @@ export function chooseSource(
     ?? watches.find((w) => myRating(w.movie.tmdbId) === 'up')?.movie
     ?? watches.find((w) => myRating(w.movie.tmdbId) !== 'down')?.movie
     ?? defaultSource
+}
+
+/** "with A", "with A & B", "with A, B & 1 more" — kept short for a caption of at most two lines. */
+export function castReason(actors: CastMember[]): string | null {
+  const names = actors.map((a) => a.name)
+  if (names.length === 0) return null
+  if (names.length === 1) return `with ${names[0]}`
+  if (names.length === 2) return `with ${names[0]} & ${names[1]}`
+  return `with ${names[0]}, ${names[1]} & ${names.length - 2} more`
+}
+
+/** Film titles longer than this are cut so the caption keeps the actor's name within two lines. */
+const TITLE_LIMIT = 10
+const TITLE_KEPT = 9
+
+/** "Lost in Translation" → "Lost in T…"; short titles are left alone. */
+function shortTitle(title: string): string {
+  return title.length <= TITLE_LIMIT ? title : `${title.slice(0, TITLE_KEPT).trimEnd()}…`
+}
+
+type Profile = { id: string; name: string }
+
+/**
+ * The best "we loved their other film" line for a recommendation, or null.
+ *
+ * Looks at the household's rated films with the recommendation's actors
+ * (never the film itself or the source film). A film counts when someone gave
+ * it ❤️ or 👍 and nobody gave it 👎. Preference: every profile liked it
+ * ("We loved …"), then the active profile ("Brian loved …"), then another
+ * profile; ❤️ beats 👍; then the most recently watched (`titles` is newest first).
+ */
+export function tasteReason(
+  movie: RecommendationWithAttribution,
+  actorFilms: ActorFilms,
+  ratings: HouseholdRatings,
+  titles: Map<number, string>,
+  profiles: Profile[],
+  activeProfileId: string,
+  sourceId?: number,
+): string | null {
+  const recency = [...titles.keys()]
+  let best: { score: number; filmId: number; who: string } | null = null
+  for (const actor of movie.viaActors) {
+    for (const filmId of actorFilms[String(actor.tmdbId)] ?? []) {
+      if (filmId === movie.tmdbId || filmId === sourceId) continue
+      const rated = ratings.get(filmId)
+      const title = titles.get(filmId)
+      if (!rated || !title) continue
+      const values = profiles.map((p) => rated[p.id])
+      if (values.some((r) => r === 'down')) continue
+      const liked = profiles.filter((p) => rated[p.id] === 'love' || rated[p.id] === 'up')
+      if (liked.length === 0) continue
+      const everyone = liked.length === profiles.length && profiles.length > 1
+      const active = liked.find((p) => p.id === activeProfileId)
+      const who = everyone ? 'We' : (active ?? liked[0]).name
+      const tier = everyone ? 2 : active ? 1 : 0
+      const loves = liked.filter((p) => rated[p.id] === 'love').length
+      const score = tier * 1000 + loves * 100 - recency.indexOf(filmId) / 1000
+      if (!best || score > best.score) best = { score, filmId, who }
+    }
+  }
+  if (!best) return null
+  const actor = movie.viaActors.find((a) => (actorFilms[String(a.tmdbId)] ?? []).includes(best!.filmId))
+  const title = titles.get(best.filmId)
+  return actor && title ? `${best.who} loved ${shortTitle(title)} with ${actor.name}` : null
+}
+
+/** One caption for a recommendation: household taste, else shared cast, else its overall score. */
+export function whyThisOne(
+  movie: RecommendationWithAttribution,
+  actorFilms: ActorFilms,
+  ratings: HouseholdRatings,
+  titles: Map<number, string>,
+  profiles: Profile[],
+  activeProfileId: string,
+  sourceId?: number,
+): string | null {
+  const overall = overallScore(movie)
+  return tasteReason(movie, actorFilms, ratings, titles, profiles, activeProfileId, sourceId)
+    ?? castReason(movie.viaActors)
+    ?? (overall === null ? null : `Rated ${Math.round(overall)} overall`)
 }

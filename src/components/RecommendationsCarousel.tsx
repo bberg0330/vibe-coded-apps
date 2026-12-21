@@ -1,11 +1,13 @@
 import { RecommendationCard } from './RecommendationCard'
 import { usePlexIds } from '../hooks/usePlexFilms'
 import { SectionHeading } from './SectionHeading'
-import type { Movie, CastMember } from '../types'
+import { castReason } from '../data/recommendationRanking'
+import type { Movie } from '../types'
 import type { RecommendationWithAttribution } from '../data/recommendations'
 
 type Props = {
-  movies: RecommendationWithAttribution[]
+  /** `reason` is the caption from `whyThisOne`; without it the card falls back to the shared-cast line. */
+  movies: (RecommendationWithAttribution & { reason?: string | null })[]
   title: string
   onOpen?: (movie: Movie) => void
   onToggleWatchlist?: (movie: Movie) => void
@@ -34,7 +36,7 @@ export function RecommendationsCarousel({
               <RecommendationCard
                 movie={movie}
                 onOpen={onOpen}
-                reason={reasonFor(movie.viaActors)}
+                reason={movie.reason !== undefined ? movie.reason : castReason(movie.viaActors)}
                 onToggleWatchlist={onToggleWatchlist}
                 onWatchlist={isOnWatchlist?.(movie.tmdbId) ?? false}
                 watchlistPending={isWatchlistPending?.(movie.tmdbId) ?? false}
@@ -48,11 +50,5 @@ export function RecommendationsCarousel({
   )
 }
 
-/** "with A", "with A & B", "with A, B & 1 more" — kept short for a caption of at most two lines. */
-export function reasonFor(actors: CastMember[]): string | null {
-  const names = actors.map((a) => a.name)
-  if (names.length === 0) return null
-  if (names.length === 1) return `with ${names[0]}`
-  if (names.length === 2) return `with ${names[0]} & ${names[1]}`
-  return `with ${names[0]}, ${names[1]} & ${names.length - 2} more`
-}
+/** Kept for the Figma snippet and tests: the shared-cast caption. */
+export const reasonFor = castReason
