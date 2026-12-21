@@ -160,6 +160,25 @@ export function latestRelease(notes: ReleaseNote[] = RELEASE_NOTES): ReleaseNote
   return notes[0] ?? null
 }
 
+/** How many unseen releases the catch-up sheet shows in full; the rest wait in Settings. */
+export const CATCH_UP_MAX = 3
+
+/**
+ * The releases newer than the one this profile last saw, newest first. A profile that has never
+ * seen one, or whose marker is no longer in the list (a new device, cleared storage), gets only
+ * the latest so it isn't buried in history. Up to date gives none.
+ */
+export function unseenReleases(seenId: string | null, notes: ReleaseNote[] = RELEASE_NOTES): ReleaseNote[] {
+  if (notes.length === 0) return []
+  const at = seenId === null ? -1 : notes.findIndex((n) => n.id === seenId)
+  return at === -1 ? [notes[0]] : notes.slice(0, at)
+}
+
+/** A release's short name for a list: its title without the "Now showing: " lead-in. */
+export function releaseLabel(title: string): string {
+  return title.replace(/^Now showing:\s*/i, '')
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** "2026-11-25" -> "25 Nov". Falls back to the input if it isn't an ISO date. */

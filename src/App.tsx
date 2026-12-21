@@ -14,7 +14,7 @@ import { isBareHash, rememberedTab, rememberTab } from './data/lastTab'
 import { TabBar, type Tab } from './components/TabBar'
 import { OptionSheet } from './components/OptionSheet'
 import { MarkWatchedSheet } from './components/MarkWatchedSheet'
-import { WhatsNewSheet } from './components/WhatsNewSheet'
+import { WhatsNewSheet, type WhatsNewKind } from './components/WhatsNewSheet'
 import { RatePastPrompt } from './components/RatePastPrompt'
 import { RatingSheet } from './components/RatingSheet'
 import { pendingRatings, latestWatch, ratingOf, pastToRate, ratePastPrompted, markRatePastPrompted, RATE_PAST_PROMPT_MIN } from './data/ratings'
@@ -28,7 +28,7 @@ import { getEnabledServices } from './data/providers'
 import { PickSheet } from './components/PickSheet'
 import { SwipeSheet } from './components/SwipeSheet'
 import { getMovieRuntime } from './api/tmdb'
-import { latestRelease, getSeenRelease, markReleaseSeen } from './data/releaseNotes'
+import { latestRelease, getSeenRelease, markReleaseSeen, unseenReleases, RELEASE_NOTES, type ReleaseNote } from './data/releaseNotes'
 import { AlertsPanel } from './components/AlertsPanel'
 import type { Alert } from './api/alerts'
 import { useAlerts } from './hooks/useAlerts'
@@ -201,6 +201,9 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [whatsNewOpen, setWhatsNewOpen] = useState(false)
   const release = latestRelease()
+  // What the sheet lists: the latest release, the unseen ones after time away, or all of them from Settings.
+  const [whatsNewKind, setWhatsNewKind] = useState<WhatsNewKind>('latest')
+  const [catchUp, setCatchUp] = useState<{ releases: ReleaseNote[]; since: string | undefined }>({ releases: [], since: undefined })
   // Opened from Settings, which unmounts, so its opener is gone: focus goes back to the Settings button on close.
   const whatsNewFromSettings = useRef(false)
   const closeWhatsNew = () => {
@@ -483,10 +486,17 @@ export default function App() {
   const nothingOpen = !settingsOpen && !markSheet && !profileSheetOpen && !alertsOpen && !whatsNewOpen && !ratingPrompt && ratePastPrompt === null
   useEffect(() => {
     if (!homeReady || !nothingOpen || !release || !activeProfileId) return
-    if (getSeenRelease(activeProfileId) === release.id) return
+    const seenId = getSeenRelease(activeProfileId)
+    if (seenId === release.id) return
+    const unseen = unseenReleases(seenId)
     markReleaseSeen(activeProfileId, release.id)
     const freshHousehold = getHistory().length === 0 && getSeenBefore().length === 0 && getWatchlist().length === 0
-    if (!freshHousehold) { otherPromptShown.current = true; setWhatsNewOpen(true) }
+    if (!freshHousehold) {
+      otherPromptShown.current = true
+      setCatchUp({ releases: unseen, since: RELEASE_NOTES.find((n) => n.id === seenId)?.date })
+      setWhatsNewKind(unseen.length > 1 ? 'catchUp' : 'latest')
+      setWhatsNewOpen(true)
+    }
   }, [homeReady, nothingOpen, activeProfileId, release])
 
   // The rating prompt: once per app load, on Home, after What's new has had its turn.
@@ -1067,12 +1077,20 @@ export default function App() {
         <Lazy sheet>
           <SettingsSheet
             onClose={() => setSettingsOpen(false)}
-            onWhatsNew={() => { whatsNewFromSettings.current = true; setSettingsOpen(false); setWhatsNewOpen(true) }}
+            onWhatsNew={() => { whatsNewFromSettings.current = true; setSettingsOpen(false); setWhatsNewKind('everything'); setWhatsNewOpen(true) }}
             onPlexDisconnected={(undo) => showUndo({ message: 'Disconnected Plex', action: undo })}
           />
         </Lazy>
       )}
-      {whatsNewOpen && release && <WhatsNewSheet release={release} onClose={closeWhatsNew} />}
+      {whatsNewOpen && release && (
+        <WhatsNewSheet
+          kind={whatsNewKind}
+          releases={whatsNewKind === 'everything' ? RELEASE_NOTES : whatsNewKind === 'catchUp' ? catchUp.releases : [release]}
+          since={catchUp.since}
+          onSeeAll={() => { setWhatsNewOpen(false); setSettingsOpen(true) }}
+          onClose={closeWhatsNew}
+        />
+      )}
       {profileSheetOpen && (
         <OptionSheet
           title="Who's watching"

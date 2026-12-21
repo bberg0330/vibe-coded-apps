@@ -3,7 +3,7 @@ import { render, screen, within, waitFor, fireEvent } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { clearHttpCache } from './api/http'
-import { latestRelease, markReleaseSeen, getSeenRelease } from './data/releaseNotes'
+import { latestRelease, markReleaseSeen, getSeenRelease, RELEASE_NOTES } from './data/releaseNotes'
 import { getHistory, getSeenBefore } from './data/history'
 import { getAllWatchingTonight } from './data/watching'
 import { seedWatching } from './data/watching.testutil'
@@ -1299,7 +1299,7 @@ describe('App - What\u2019s new', () => {
     await renderApp()
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
     await userEvent.click(screen.getByRole('button', { name: /what.s new/i }))
-    expect(await screen.findByRole('dialog', { name: release.title })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Now showing: everything new' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Our subscriptions' })).not.toBeInTheDocument()
 
     window.dispatchEvent(new PopStateEvent('popstate', { state: { pointer: 0 } }))
@@ -1312,9 +1312,27 @@ describe('App - What\u2019s new', () => {
     await renderApp()
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
     await userEvent.click(screen.getByRole('button', { name: /what.s new/i }))
-    await screen.findByRole('dialog', { name: release.title })
+    await screen.findByRole('dialog', { name: 'Now showing: everything new' })
     await userEvent.click(screen.getByRole('button', { name: 'Got it' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus())
+  })
+
+  it('catches up a profile that is several releases behind, then opens Settings for the rest', async () => {
+    seedHousehold()
+    markReleaseSeen(PROFILES[0].id, RELEASE_NOTES[RELEASE_NOTES.length - 1].id) // seen only the oldest
+    await renderApp()
+    const dialog = await screen.findByRole('dialog', { name: 'Now showing: what you missed' })
+    expect(getSeenRelease(PROFILES[0].id)).toBe(release.id)
+    expect(within(dialog).getAllByRole('heading', { level: 3 })).toHaveLength(3)
+    await userEvent.click(within(dialog).getByRole('button', { name: /more in Settings/ }))
+    expect(await screen.findByRole('dialog', { name: 'Our subscriptions' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Now showing: what you missed' })).not.toBeInTheDocument()
+  })
+
+  it('shows only the latest release to a profile that has never seen one', async () => {
+    seedHousehold()
+    await renderApp()
+    expect(await screen.findByRole('dialog', { name: release.title })).toBeInTheDocument()
   })
 
   it('waits for home: a cold-loaded film page does not get it until Search is shown', async () => {
