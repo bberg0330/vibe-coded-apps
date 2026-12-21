@@ -5,12 +5,8 @@ import { useUndoToast } from './hooks/useUndoToast'
 import { flushSync } from 'react-dom'
 import { Analytics } from '@vercel/analytics/react'
 import { SearchScreen } from './screens/SearchScreen'
-import { CastScreen } from './screens/CastScreen'
-import { FilmographyScreen } from './screens/FilmographyScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
 import { WatchlistScreen } from './screens/WatchlistScreen'
-import { YourYearScreen } from './screens/YourYearScreen'
-import { SettingsSheet } from './screens/SettingsSheet'
 import { ProfileGate } from './components/ProfileGate'
 import { PasscodeGate } from './components/PasscodeGate'
 import { TopBar } from './components/TopBar'
@@ -19,7 +15,6 @@ import { OptionSheet } from './components/OptionSheet'
 import { MarkWatchedSheet } from './components/MarkWatchedSheet'
 import { WhatsNewSheet } from './components/WhatsNewSheet'
 import { RatePastPrompt } from './components/RatePastPrompt'
-import { RatePastScreen } from './screens/RatePastScreen'
 import { RatingSheet } from './components/RatingSheet'
 import { pendingRatings, latestWatch, ratingOf, pastToRate, ratePastPrompted, markRatePastPrompted, RATE_PAST_PROMPT_MIN } from './data/ratings'
 import { whoseTurn, turnLine, possessive, pickHint } from './data/turns'
@@ -38,8 +33,6 @@ import { Toast } from './components/Toast'
 import { freshWatch, logWatch, undoLastWatch, getHistory, watchCount, deleteWatch, markSeenBefore, unmarkSeenBefore, getSeenBefore, restoreWatch, setSeenBeforeDate, moveToSeenBefore, rateWatch, setPickedBy, setRuntime, dismissRatingPrompt, type DatedWatch } from './data/history'
 import { SeenBeforeScreen } from './screens/SeenBeforeScreen'
 import { getCachedScores } from './data/scores'
-import { RewindScreen } from './screens/RewindScreen'
-import { RewindYearScreen } from './screens/RewindYearScreen'
 import type { RewindFilm } from './api/rewind'
 import { getNowWatching, cancelWatching } from './data/watching'
 import {
@@ -52,6 +45,7 @@ import { migrateFromLocalStorage } from './data/migrate'
 import { PROFILES, type ProfileId } from './data/profiles'
 import { getActiveProfileId, setActiveProfileId } from './data/activeProfile'
 import { hashFor, parseHash, rehydrate, RehydrationError } from './router'
+import { Lazy, CastScreen, FilmographyScreen, YourYearScreen, SettingsSheet, RatePastScreen, RewindScreen, RewindYearScreen, preloadScreensWhenIdle } from './lazyScreens'
 import { ScoresSheetHost } from './components/ScoresSheet'
 import type { Movie, Rating, WatchEntry, WatchingEntry, WatchlistEntry, Screen } from './types'
 
@@ -366,6 +360,9 @@ export default function App() {
 
     return () => { cancelled = true }
   }, [bootAttempt, session])
+
+  // Once the app is up and idle, fetch the screens that load on demand so they open instantly and work offline.
+  useEffect(() => (booting ? undefined : preloadScreensWhenIdle()), [booting])
 
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
@@ -1016,11 +1013,13 @@ export default function App() {
       {locationError && <div className="error" role="alert">{locationError}</div>}
 
       {settingsOpen && (
-        <SettingsSheet
-          onClose={() => setSettingsOpen(false)}
-          onWhatsNew={() => { whatsNewFromSettings.current = true; setSettingsOpen(false); setWhatsNewOpen(true) }}
-          onPlexDisconnected={(undo) => showUndo({ message: 'Disconnected Plex', action: undo })}
-        />
+        <Lazy sheet>
+          <SettingsSheet
+            onClose={() => setSettingsOpen(false)}
+            onWhatsNew={() => { whatsNewFromSettings.current = true; setSettingsOpen(false); setWhatsNewOpen(true) }}
+            onPlexDisconnected={(undo) => showUndo({ message: 'Disconnected Plex', action: undo })}
+          />
+        </Lazy>
       )}
       {whatsNewOpen && release && <WhatsNewSheet release={release} onClose={closeWhatsNew} />}
       {profileSheetOpen && (
@@ -1133,46 +1132,50 @@ export default function App() {
         />
       )}
       {current.kind === 'cast' && (
-        <CastScreen
-          movie={current.movie}
-          watchedCount={watchCount(current.movie.tmdbId)}
-          pending={pendingWatch.has(current.movie.tmdbId)}
-          onToggleWatched={(m) => requestWatched(m, null)}
-          onOpenActor={(actor) =>
-            navigate({ kind: 'filmography', actor, fromMovie: current.movie })}
-          watchingLabel={watchingLabelFor(current.movie.tmdbId)}
-          onToggleWatchlist={toggleWatchlist}
-          onWatchlist={onWatchlistNow(current.movie.tmdbId)}
-          watchlistPending={isWatchlistPending(current.movie.tmdbId)}
-          yourRating={(() => {
-            const watch = latestWatch(getStoreSnapshot().history, current.movie.tmdbId)
-            return {
-              watch,
-              me: activeProfileId,
-              profiles: PROFILES,
-              onRate: (r: Rating | null) => { if (watch) void rate(watch, r) },
-              pending: watch ? pendingRate.has(watchKey(watch)) : false,
-            }
-          })()}
-        />
+        <Lazy>
+          <CastScreen
+            movie={current.movie}
+            watchedCount={watchCount(current.movie.tmdbId)}
+            pending={pendingWatch.has(current.movie.tmdbId)}
+            onToggleWatched={(m) => requestWatched(m, null)}
+            onOpenActor={(actor) =>
+              navigate({ kind: 'filmography', actor, fromMovie: current.movie })}
+            watchingLabel={watchingLabelFor(current.movie.tmdbId)}
+            onToggleWatchlist={toggleWatchlist}
+            onWatchlist={onWatchlistNow(current.movie.tmdbId)}
+            watchlistPending={isWatchlistPending(current.movie.tmdbId)}
+            yourRating={(() => {
+              const watch = latestWatch(getStoreSnapshot().history, current.movie.tmdbId)
+              return {
+                watch,
+                me: activeProfileId,
+                profiles: PROFILES,
+                onRate: (r: Rating | null) => { if (watch) void rate(watch, r) },
+                pending: watch ? pendingRate.has(watchKey(watch)) : false,
+              }
+            })()}
+          />
+        </Lazy>
       )}
       {current.kind === 'filmography' && (
-        <FilmographyScreen
-          actor={current.actor}
-          fromMovie={current.fromMovie}
-          watchCountFor={watchCount}
-          isPending={(tmdbId) => pendingWatch.has(tmdbId)}
-          onOpenMovie={(movie) => navigate({ kind: 'cast', movie })}
-          onToggleWatched={(movie) =>
-            requestWatched(movie, {
-              fromMovie: { tmdbId: current.fromMovie.tmdbId, title: current.fromMovie.title },
-              viaActor: { tmdbId: current.actor.tmdbId, name: current.actor.name },
-            })}
-          watchingLabelFor={watchingLabelFor}
-          onToggleWatchlist={toggleWatchlist}
-          isOnWatchlist={onWatchlistNow}
-          isWatchlistPending={isWatchlistPending}
-        />
+        <Lazy>
+          <FilmographyScreen
+            actor={current.actor}
+            fromMovie={current.fromMovie}
+            watchCountFor={watchCount}
+            isPending={(tmdbId) => pendingWatch.has(tmdbId)}
+            onOpenMovie={(movie) => navigate({ kind: 'cast', movie })}
+            onToggleWatched={(movie) =>
+              requestWatched(movie, {
+                fromMovie: { tmdbId: current.fromMovie.tmdbId, title: current.fromMovie.title },
+                viaActor: { tmdbId: current.actor.tmdbId, name: current.actor.name },
+              })}
+            watchingLabelFor={watchingLabelFor}
+            onToggleWatchlist={toggleWatchlist}
+            isOnWatchlist={onWatchlistNow}
+            isWatchlistPending={isWatchlistPending}
+          />
+        </Lazy>
       )}
       {current.kind === 'history' && (
         <HistoryScreen
@@ -1199,15 +1202,17 @@ export default function App() {
         />
       )}
       {current.kind === 'ratePast' && activeProfileId && ratePastFilms && (
-        <RatePastScreen
-          films={ratePastFilms.map((w) => freshWatch(getStoreSnapshot().history, w))}
-          me={activeProfileId}
-          profiles={PROFILES}
-          onRate={(w, r) => { void rate(w, r) }}
-          onSkip={skipPast}
-          onDone={() => { if (entries[pointer - 1]?.kind === 'history') goBack(); else selectTab('history') }}
-          isPending={(w) => pendingRate.has(watchKey(w))}
-        />
+        <Lazy>
+          <RatePastScreen
+            films={ratePastFilms.map((w) => freshWatch(getStoreSnapshot().history, w))}
+            me={activeProfileId}
+            profiles={PROFILES}
+            onRate={(w, r) => { void rate(w, r) }}
+            onSkip={skipPast}
+            onDone={() => { if (entries[pointer - 1]?.kind === 'history') goBack(); else selectTab('history') }}
+            isPending={(w) => pendingRate.has(watchKey(w))}
+          />
+        </Lazy>
       )}
       {current.kind === 'watchlist' && (
         <WatchlistScreen
@@ -1253,38 +1258,44 @@ export default function App() {
         />
       )}
       {current.kind === 'rewind' && (
-        <RewindScreen
-          onOpenYear={(year) => navigate({ kind: 'rewindYear', year })}
-          history={getStoreSnapshot().history}
-          onOpenYourYear={(year) => navigate({ kind: 'yourYear', year })}
-        />
+        <Lazy>
+          <RewindScreen
+            onOpenYear={(year) => navigate({ kind: 'rewindYear', year })}
+            history={getStoreSnapshot().history}
+            onOpenYourYear={(year) => navigate({ kind: 'yourYear', year })}
+          />
+        </Lazy>
       )}
       {current.kind === 'yourYear' && (
-        <YourYearScreen
-          year={current.year}
-          history={getStoreSnapshot().history}
-          profiles={PROFILES}
-          onChangeYear={(year) => replace({ kind: 'yourYear', year })}
-          onOpenFilm={(movie) => navigate({ kind: 'cast', movie: asMovie(movie) })}
-        />
+        <Lazy>
+          <YourYearScreen
+            year={current.year}
+            history={getStoreSnapshot().history}
+            profiles={PROFILES}
+            onChangeYear={(year) => replace({ kind: 'yourYear', year })}
+            onOpenFilm={(movie) => navigate({ kind: 'cast', movie: asMovie(movie) })}
+          />
+        </Lazy>
       )}
       {current.kind === 'rewindYear' && (
-        <RewindYearScreen
-          year={current.year}
-          version={historyVersion}
-          onBackToRewind={() => navigate({ kind: 'rewind' })}
-          onOpenFilm={(film) => navigate({ kind: 'cast', movie: rewindMovie(film) })}
-          isOnWatchlist={onWatchlistNow}
-          onToggleWatchlist={(film, a) => {
-            const adding = !onWatchlistNow(film.tmdbId)
-            const movie = rewindMovie(film, a)
-            void setOnWatchlist(movie, adding).then((saved) => {
-              if (saved && adding) showUndo({ message: `Added ${film.title} to the watchlist`, action: () => { void setOnWatchlist(movie, false) } })
-            })
-          }}
-          onToggleWatched={(film, a) => { void toggleSeenBefore(film, a) }}
-          isPending={(tmdbId) => pendingWatch.has(tmdbId) || pendingWatchlist.has(tmdbId)}
-        />
+        <Lazy>
+          <RewindYearScreen
+            year={current.year}
+            version={historyVersion}
+            onBackToRewind={() => navigate({ kind: 'rewind' })}
+            onOpenFilm={(film) => navigate({ kind: 'cast', movie: rewindMovie(film) })}
+            isOnWatchlist={onWatchlistNow}
+            onToggleWatchlist={(film, a) => {
+              const adding = !onWatchlistNow(film.tmdbId)
+              const movie = rewindMovie(film, a)
+              void setOnWatchlist(movie, adding).then((saved) => {
+                if (saved && adding) showUndo({ message: `Added ${film.title} to the watchlist`, action: () => { void setOnWatchlist(movie, false) } })
+              })
+            }}
+            onToggleWatched={(film, a) => { void toggleSeenBefore(film, a) }}
+            isPending={(tmdbId) => pendingWatch.has(tmdbId) || pendingWatchlist.has(tmdbId)}
+          />
+        </Lazy>
       )}
       {toast && <Toast message={toast.message} actionLabel={toast.actionLabel} onAction={() => settleToast('action')} onHold={holdToast} />}
       <Analytics />
