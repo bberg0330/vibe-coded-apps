@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-21-just-left',
+    date: '2026-12-21',
+    title: 'Now showing: the exit notice',
+    subtitle: 'Know when a Watchlist film slips away',
+    rows: [
+      { glyph: '🚪', title: 'Just left', body: 'When a Watchlist film leaves every one of your services, the bell says so, so you can catch up on it elsewhere or let it go.' },
+    ],
+  },
+  {
     id: '2026-12-21-last-tab',
     date: '2026-12-21',
     title: 'Now showing: right where you left off',

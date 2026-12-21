@@ -9,7 +9,10 @@ export async function getAlerts(profileId: string): Promise<Alert[]> {
   if (!res.ok) throw new Error(`Alerts request failed with ${res.status}`)
   const body = (await res.json()) as { alerts?: unknown }
   // Anything but a list (an older server, a proxy page) reads as "no alerts".
-  return Array.isArray(body?.alerts) ? (body.alerts as Alert[]) : []
+  // An alert from before "just left" existed has no kind: it is a "now watchable" one.
+  return Array.isArray(body?.alerts)
+    ? (body.alerts as Alert[]).map((a) => ({ ...a, kind: a.kind === 'left' ? 'left' as const : 'available' as const }))
+    : []
 }
 
 /** Clears alerts for this profile only: the given ones, or all of them. */

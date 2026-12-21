@@ -28,7 +28,7 @@ export function AlertsPanel({ alerts, onClose, onOpen, onWatchTonight, onDismiss
         <h2>Now watchable</h2>
         {alerts.length > 0 && <button className="alerts-clear" onClick={onClearAll}>Clear all</button>}
       </div>
-      {alerts.length === 0 && <p className="empty">Nothing new. When a film on your watchlist arrives on one of your services or for rent, it shows up here.</p>}
+      {alerts.length === 0 && <p className="empty">Nothing new. When a film on your watchlist arrives on one of your services or for rent, or leaves them all, it shows up here.</p>}
       {alerts.map((a) => (
         <AlertRow
           key={a.id}

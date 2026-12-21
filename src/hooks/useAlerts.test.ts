@@ -4,7 +4,7 @@ import { useAlerts } from './useAlerts'
 import { getAlerts, clearAlerts } from '../api/alerts'
 
 vi.mock('../api/alerts', () => ({ getAlerts: vi.fn(), clearAlerts: vi.fn() }))
-const alert = (id: number) => ({ id, tmdbId: id, title: `Film ${id}`, posterPath: null, where: 'Stream · Netflix', createdAt: '' })
+const alert = (id: number) => ({ id, tmdbId: id, title: `Film ${id}`, posterPath: null, where: 'Stream · Netflix', kind: 'available' as const, createdAt: '' })
 
 beforeEach(() => {
   vi.clearAllMocks()
