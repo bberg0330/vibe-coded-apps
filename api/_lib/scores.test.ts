@@ -1,12 +1,17 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { handleScores } from './scores'
+import { handleScores, SCORES_CACHE } from './scores'
 
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('handleScores', () => {
   it('returns every current answer', async () => {
     const result = await handleScores({ all: async () => ({ '11036': { critic: 51, audience: 78 } }) })
-    expect(result).toEqual({ status: 200, body: { '11036': { critic: 51, audience: 78 } } })
+    expect(result).toEqual({ status: 200, body: { '11036': { critic: 51, audience: 78 } }, cacheControl: SCORES_CACHE })
+  })
+
+  it('lets only the browser cache it: the route is behind the household session, which a shared cache would skip', () => {
+    expect(SCORES_CACHE).toMatch(/^private,/)
+    expect(SCORES_CACHE).not.toMatch(/public|s-maxage/)
   })
 
   it('logs a failed read and answers 502 rather than an empty cache', async () => {

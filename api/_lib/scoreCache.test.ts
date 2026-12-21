@@ -7,6 +7,8 @@ import { REFRESH_EVERY_DAYS } from './scoreFreshness'
 type Call = { table?: string; method: string; args: unknown[] }
 let calls: Call[]
 let results: Array<{ data?: unknown; error?: unknown }>
+/** Answers queued per table, taken before `results`: reads that run at once can't depend on an order. */
+let tableResults: Record<string, Array<{ data?: unknown; error?: unknown }>>
 
 /** Chainable, awaitable stand-in for a PostgREST builder; resolves to the next queued result. */
 function builder(table: string) {
@@ -16,7 +18,7 @@ function builder(table: string) {
   }
   b.maybeSingle = () => b
   b.then = (resolve: (v: unknown) => void, reject: (e: unknown) => void) =>
-    Promise.resolve(results.shift() ?? { data: [], error: null }).then(resolve, reject)
+    Promise.resolve(tableResults[table]?.shift() ?? results.shift() ?? { data: [], error: null }).then(resolve, reject)
   return b
 }
 
@@ -39,6 +41,7 @@ const callsTo = (method: string, table?: string) => calls.filter((c) => c.method
 beforeEach(() => {
   calls = []
   results = []
+  tableResults = {}
   vi.stubEnv('SUPABASE_URL', 'https://example.supabase.co')
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'key')
 })
@@ -149,23 +152,23 @@ describe('score cache', () => {
   })
 
   it('reader.all: reads only rows fetched since the Metascore switch, keyed by tmdb id', async () => {
-    results = [{ data: [{ tmdb_id: 11036, critic: 51, audience: 78 }] }]
+    tableResults = { ['movie_night_scores']: [{ data: [{ tmdb_id: 11036, critic: 51, audience: 78 }] }] }
     expect(await supabaseScoreReader()!.all()).toEqual({ '11036': { critic: 51, audience: 78 } })
     expect(callsTo('gte')[0].args).toEqual(['fetched_at', METASCORE_SINCE])
     expect(callsTo('not')).toHaveLength(0)
   })
 
   it('reader.all: adds Rotten Tomatoes answers, with or without an OMDb answer: scores, or null for no score', async () => {
-    results = [
-      { data: [{ tmdb_id: 1, critic: 51, audience: 78 }] },
-      { data: [
+    tableResults = {
+      movie_night_scores: [{ data: [{ tmdb_id: 1, critic: 51, audience: 78 }] }],
+      movie_night_rt: [{ data: [
         { tmdb_id: 1, tomatometer: 93, popcornmeter: null, critics_sentiment: 'POSITIVE', audience_sentiment: null, certified_fresh: true, verified_hot: false },
         { tmdb_id: 2, tomatometer: 19, popcornmeter: 53, critics_sentiment: 'NEGATIVE', audience_sentiment: 'NEGATIVE', certified_fresh: false, verified_hot: false },
         { tmdb_id: 3, tomatometer: null, popcornmeter: null, critics_sentiment: null, audience_sentiment: null, certified_fresh: false, verified_hot: false },
         { tmdb_id: 4, status: 'not_found', last_error: null, tomatometer: null, popcornmeter: null },
         { tmdb_id: 5, status: 'not_found', last_error: 'Wikidata HTTP 502', tomatometer: null, popcornmeter: null },
-      ] },
-    ]
+      ] }],
+    }
     const all = await supabaseScoreReader()!.all()
     expect(all['1']).toEqual({
       critic: 51, audience: 78,
@@ -181,27 +184,37 @@ describe('score cache', () => {
     expect(rtSelect.args).toEqual(['status', ['found', 'not_found']])
   })
 
-  it('reader.all: reads Rotten Tomatoes in pages of 1000 until a short page', async () => {
+  it('reader.all: reads Rotten Tomatoes in pages of 1000, in one wave, up to the short page', async () => {
     const row = (id: number) => ({ tmdb_id: id, tomatometer: 50, popcornmeter: null, critics_sentiment: 'POSITIVE', audience_sentiment: null, certified_fresh: false, verified_hot: false })
-    results = [{ data: [] }, { data: Array.from({ length: 1000 }, (_, i) => row(i + 1)) }, { data: [row(1001)] }]
+    tableResults = { movie_night_rt: [{ data: Array.from({ length: 1000 }, (_, i) => row(i + 1)) }, { data: [row(1001)] }] }
     const all = await supabaseScoreReader()!.all()
     expect(Object.keys(all)).toHaveLength(1001)
-    expect(callsTo('range', 'movie_night_rt').map((c) => c.args)).toEqual([[0, 999], [1000, 1999]])
+    // The whole wave is asked for together; rows after the short page are not read as answers.
+    expect(callsTo('range', 'movie_night_rt').map((c) => c.args).slice(0, 2)).toEqual([[0, 999], [1000, 1999]])
   })
 
-  it('reader.all: reads OMDb scores in pages of 1000, in tmdb id order, until a short page', async () => {
+  it('reader.all: reads OMDb scores in pages of 1000, in tmdb id order, up to the short page', async () => {
     const row = (id: number) => ({ tmdb_id: id, critic: 60, audience: 70 })
-    results = [{ data: Array.from({ length: 1000 }, (_, i) => row(i + 1)) }, { data: [row(1001)] }, { data: [] }]
+    tableResults = { movie_night_scores: [{ data: Array.from({ length: 1000 }, (_, i) => row(i + 1)) }, { data: [row(1001)] }] }
     const all = await supabaseScoreReader()!.all()
     expect(Object.keys(all)).toHaveLength(1001)
-    expect(callsTo('range', 'movie_night_scores').map((c) => c.args)).toEqual([[0, 999], [1000, 1999]])
+    expect(callsTo('range', 'movie_night_scores').map((c) => c.args).slice(0, 2)).toEqual([[0, 999], [1000, 1999]])
     // A stable order, so pages neither skip nor repeat rows.
     expect(callsTo('order', 'movie_night_scores')[0].args).toEqual(['tmdb_id'])
   })
 
+  it('reader.all: asks for a wave of pages at once, and reads further waves only while pages are full', async () => {
+    const full = () => ({ data: Array.from({ length: 1000 }, (_, i) => ({ tmdb_id: i, critic: 1, audience: 1 })) })
+    // 8 full pages fill the first wave, so a second wave is needed; its first page is short.
+    tableResults = { movie_night_scores: [...Array.from({ length: 8 }, full), { data: [{ tmdb_id: 99999, critic: 1, audience: 1 }] }] }
+    await supabaseScoreReader()!.all()
+    expect(callsTo('range', 'movie_night_scores')).toHaveLength(16)
+    expect(callsTo('range', 'movie_night_scores')[8].args).toEqual([8000, 8999])
+  })
+
   it('reader.all: still serves the OMDb scores when the Rotten Tomatoes read fails', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
-    results = [{ data: [{ tmdb_id: 1, critic: 51, audience: 78 }] }, { error: new Error('rt table missing') }]
+    tableResults = { movie_night_scores: [{ data: [{ tmdb_id: 1, critic: 51, audience: 78 }] }], movie_night_rt: [{ error: new Error('rt table missing') }] }
     expect(await supabaseScoreReader()!.all()).toEqual({ '1': { critic: 51, audience: 78 } })
     expect(err).toHaveBeenCalled()
     err.mockRestore()
