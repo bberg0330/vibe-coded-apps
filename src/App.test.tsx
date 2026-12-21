@@ -1470,6 +1470,42 @@ describe('App - pick for us', () => {
   })
 })
 
+describe('App - pick for us remembers tonight’s length', () => {
+  const [laura] = PROFILES
+  const film = (tmdbId: number, title: string) => ({ tmdbId, title, year: 2000, posterPath: null, tomatometer: null, popcornmeter: null })
+  const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString()
+
+  it('reopens on the chosen length chip until Any is chosen', async () => {
+    const server = vi.mocked(fetch).getMockImplementation()!
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (/\/movie\/\d+\/watch\/providers/.test(String(url))) return { ok: true, status: 200, json: async () => ({ results: { US: { flatrate: [{ provider_id: 8 }] } } }) }
+      return server(url, init)
+    }))
+    resetStoreForTests({
+      ...getStoreSnapshot(),
+      enabledServices: ['netflix'],
+      watchlist: [
+        { addedAt: daysAgo(2), profileId: laura.id, movie: film(2, 'Long One'), runtimeMin: 150 },
+        { addedAt: daysAgo(1), profileId: laura.id, movie: film(3, 'Short One'), runtimeMin: 80 },
+      ],
+    })
+    await renderApp(laura.id)
+    await userEvent.click(await screen.findByRole('button', { name: /pick for us/i }))
+    let sheet = await screen.findByRole('dialog', { name: 'Pick for us' })
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Under 90m' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await userEvent.click(screen.getByRole('button', { name: /pick for us/i }))
+    sheet = await screen.findByRole('dialog', { name: 'Pick for us' })
+    expect(await within(sheet).findByRole('button', { name: 'Under 90m' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(sheet).getByRole('heading', { name: 'Short One' })).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Any' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await userEvent.click(screen.getByRole('button', { name: /pick for us/i }))
+    sheet = await screen.findByRole('dialog', { name: 'Pick for us' })
+    expect(await within(sheet).findByRole('button', { name: 'Any' })).toHaveAttribute('aria-pressed', 'true')
+  })
+})
+
 describe('App - swipe together', () => {
   const [laura, brian] = PROFILES
   const film = (tmdbId: number, title: string) => ({ tmdbId, title, year: 2000, posterPath: null, tomatometer: null, popcornmeter: null })

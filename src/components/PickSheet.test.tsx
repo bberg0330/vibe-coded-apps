@@ -24,6 +24,21 @@ describe('PickSheet', () => {
     expect(screen.getByText('Saved by Brian')).toBeInTheDocument()
   })
 
+  it('opens on the remembered length and draws only from films that fit it', () => {
+    setup({ initialFilter: 'under90' })
+    expect(screen.getByRole('button', { name: 'Under 90m' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { name: 'Short' })).toBeInTheDocument()
+  })
+
+  it('reports each length chosen, Show any length included', async () => {
+    const onFilterChange = vi.fn()
+    setup({ onFilterChange })
+    await userEvent.click(screen.getByRole('button', { name: 'Under 90m' }))
+    expect(onFilterChange).toHaveBeenLastCalledWith('under90')
+    await userEvent.click(screen.getByRole('button', { name: 'Any' }))
+    expect(onFilterChange).toHaveBeenLastCalledWith('any')
+  })
+
   it('leans toward the films taste weights up', () => {
     // Heat weighs 3, Short 1: a roll of 0.9 lands on Short only without weights (index 1 of 2).
     setup({ random: () => 0.6, weightOf: (e) => (e.movie.tmdbId === 1 ? 3 : 1) })

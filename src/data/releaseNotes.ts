@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-21-pick-length',
+    date: '2026-12-21',
+    title: 'Now showing: the same mood, twice',
+    subtitle: 'Pick for us keeps tonight’s length',
+    rows: [
+      { glyph: '🎲', title: 'Pick for us remembers the length', body: 'Choose Under 90m once and Pick for us opens on it again until you log tonight’s film. Tap Any to clear it.' },
+    ],
+  },
+  {
     id: '2026-12-21-swipe-together',
     date: '2026-12-21',
     title: 'Now showing: swipe right for movie night',
