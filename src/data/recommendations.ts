@@ -2,16 +2,20 @@ import { getHistory, getSeenBefore } from './history'
 import { apiFetch } from './session'
 import { getAllWatchingTonight, getRecentlyWatchedBy } from './watching'
 import type { RecommendationWithAttribution } from './recommendationEngine'
-import { chooseSource, householdRatings, parseActorFilms, rankForHousehold } from './recommendationRanking'
+import { chooseSource, householdRatings, parseActorFilms, rankForHousehold, whyThisOne } from './recommendationRanking'
+import { PROFILES } from './profiles'
 import { loadCached, peekCached } from './recommendationCache'
 import type { WatchEntry } from '../types'
 
 export type { RecommendationWithAttribution } from './recommendationEngine'
 export { SCORE_FLOOR, overallScore } from './recommendationEngine'
 
+/** A recommendation with its one-line caption (see `whyThisOne`); null when there is nothing to say. */
+export type RankedRecommendation = RecommendationWithAttribution & { reason?: string | null }
+
 export type Recommendations = {
   source: WatchEntry['movie']
-  items: RecommendationWithAttribution[]
+  items: RankedRecommendation[]
 }
 
 /** Cap on the number of recommendations shown. */
@@ -69,28 +73,34 @@ function fetchServerList(sourceId: number): Promise<ServerList> {
 }
 
 /** The household's half: drops what it has seen and ranks the rest by its ratings. Runs on every read, so a new watch or rating shows at once. */
-function forHousehold(list: ServerList, sourceId: number): RecommendationWithAttribution[] {
+function forHousehold(list: ServerList, sourceId: number, profileId: string): RankedRecommendation[] {
   const seen = new Set<number>([
     ...getHistory().map((e) => e.movie.tmdbId),
     ...getSeenBefore().map((e) => e.movie.tmdbId),
     ...getAllWatchingTonight().map((e) => e.movie.tmdbId),
   ])
   const unseen = list.items.filter((m) => !seen.has(m.tmdbId))
-  return rankForHousehold(unseen, list.actorFilms, householdRatings(ratedWatches()), sourceId).slice(0, MAX_RESULTS)
+  const watches = ratedWatches()
+  const ratings = householdRatings(watches)
+  // Newest first, so the caption names the film the household watched most recently.
+  const titles = new Map(watches.map((w) => [w.movie.tmdbId, w.movie.title] as const))
+  return rankForHousehold(unseen, list.actorFilms, ratings, sourceId)
+    .slice(0, MAX_RESULTS)
+    .map((m) => ({ ...m, reason: whyThisOne(m, list.actorFilms, ratings, titles, PROFILES, profileId, sourceId) }))
 }
 
 export async function getRecommendationsFor(profileId: string): Promise<Recommendations | null> {
   const source = pickSourceMovie(profileId)
   if (!source) return null
   const list = await fetchServerList(source.tmdbId)
-  return { source, items: forHousehold(list, source.tmdbId) }
+  return { source, items: forHousehold(list, source.tmdbId, profileId) }
 }
 
 /** The recommendations if their list has already arrived, so a screen can draw them on its first render. */
 export function peekRecommendations(profileId: string): Recommendations | null {
   const source = pickSourceMovie(profileId)
   const list = source && peekCached<ServerList>(listKey(source.tmdbId))
-  return source && list ? { source, items: forHousehold(list, source.tmdbId) } : null
+  return source && list ? { source, items: forHousehold(list, source.tmdbId, profileId) } : null
 }
 
 /** Starts the request for the profile's list without waiting for it. A failure is ignored here: the screen asks again. */

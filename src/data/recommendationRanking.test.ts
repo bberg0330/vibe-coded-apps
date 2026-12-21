@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { chooseSource, rankForHousehold, rankingPoints, householdRatings, parseActorFilms } from './recommendationRanking'
+import { chooseSource, rankForHousehold, rankingPoints, householdRatings, parseActorFilms, tasteReason, whyThisOne, castReason } from './recommendationRanking'
 import type { RecommendationWithAttribution } from './recommendationEngine'
 import type { Rating, WatchEntry } from '../types'
 import { rt } from './rtScores.testutil'
@@ -83,3 +83,64 @@ describe('review fixes', () => {
   })
 })
 
+
+describe('whyThisOne', () => {
+  const profiles = [{ id: 'laura', name: 'Laura' }, { id: 'brian', name: 'Brian' }]
+  const titled = (id: number, title: string, ratings: Record<string, Rating>) => ({ ...watch(id, ratings), movie: { ...watch(id).movie, title } })
+  const setup = (entries: WatchEntry[]) => ({
+    ratings: householdRatings(entries),
+    titles: new Map(entries.map((w) => [w.movie.tmdbId, w.movie.title] as const)), // newest first
+  })
+  const why = (movie: RecommendationWithAttribution, actorFilms: Record<string, number[]>, entries: WatchEntry[], active = 'brian', sourceId?: number) => {
+    const { ratings, titles } = setup(entries)
+    return whyThisOne(movie, actorFilms, ratings, titles, profiles, active, sourceId)
+  }
+
+  it('says "We loved" when both profiles liked an earlier film with the actor', () => {
+    expect(why(rec(1, [10]), { 10: [500] }, [titled(500, 'Rushmore', { laura: 'love', brian: 'up' })])).toBe('We loved Rushmore with Actor 10')
+  })
+  it('names the active profile when only they liked it, and the other profile when only they did', () => {
+    const entries = [titled(500, 'Rushmore', { brian: 'love' })]
+    expect(why(rec(1, [10]), { 10: [500] }, entries, 'brian')).toBe('Brian loved Rushmore with Actor 10')
+    expect(why(rec(1, [10]), { 10: [500] }, entries, 'laura')).toBe('Brian loved Rushmore with Actor 10')
+  })
+  it('never uses a film anyone gave 👎, nor the film itself or the source film', () => {
+    const entries = [titled(500, 'Bad One', { laura: 'love', brian: 'down' }), titled(501, 'Source', { laura: 'love' }), titled(1, 'Itself', { laura: 'love' })]
+    expect(why(rec(1, [10]), { 10: [500, 501, 1] }, entries, 'laura', 501)).toBe('with Actor 10')
+  })
+  it('prefers everyone over one profile, ❤️ over 👍, then the most recently watched', () => {
+    const entries = [
+      titled(502, 'Newer Love', { laura: 'love' }),
+      titled(501, 'Older Both', { laura: 'up', brian: 'up' }),
+    ]
+    expect(why(rec(1, [10]), { 10: [501, 502] }, entries, 'laura')).toBe('We loved Older Both with Actor 10')
+    const same = [titled(502, 'Newer', { brian: 'up' }), titled(501, 'Older', { brian: 'up' })]
+    expect(why(rec(1, [10]), { 10: [501, 502] }, same)).toBe('Brian loved Newer with Actor 10')
+    const love = [titled(502, 'Newer', { brian: 'up' }), titled(501, 'Older', { brian: 'love' })]
+    expect(why(rec(1, [10]), { 10: [501, 502] }, love)).toBe('Brian loved Older with Actor 10')
+  })
+  it('names the actor the earlier film is with', () => {
+    expect(why(rec(1, [10, 11]), { 11: [500] }, [titled(500, 'Fargo', { brian: 'up' })])).toBe('Brian loved Fargo with Actor 11')
+  })
+  it('cuts a long film title to nine characters and an ellipsis', () => {
+    expect(why(rec(1, [10]), { 10: [500] }, [titled(500, 'Lost in Translation', { brian: 'love' })])).toBe('Brian loved Lost in T… with Actor 10')
+    expect(why(rec(1, [10]), { 10: [500] }, [titled(500, 'Casablanca', { brian: 'love' })])).toBe('Brian loved Casablanca with Actor 10')
+  })
+  it('falls back to the shared cast with no taste, then to the score, then to nothing', () => {
+    expect(why(rec(1, [10, 11]), {}, [])).toBe('with Actor 10 & Actor 11')
+    expect(why(rec(1, [], 88), {}, [])).toBe('Rated 88 overall')
+    expect(why({ ...rec(1, []), tomatometer: null, popcornmeter: null }, {}, [])).toBeNull()
+  })
+  it('ignores a liked film with no title on record', () => {
+    const ratings = householdRatings([watch(500, { brian: 'love' })])
+    expect(tasteReason(rec(1, [10]), { 10: [500] }, ratings, new Map(), profiles, 'brian')).toBeNull()
+  })
+})
+
+describe('castReason', () => {
+  it('names up to two actors, then counts the rest', () => {
+    expect(castReason([])).toBeNull()
+    expect(castReason([actor(1)])).toBe('with Actor 1')
+    expect(castReason([actor(1), actor(2), actor(3), actor(4)])).toBe('with Actor 1, Actor 2 & 2 more')
+  })
+})

@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-21-why-this-one',
+    date: '2026-12-21',
+    title: 'Now showing: the reason why',
+    subtitle: 'Recommendations say why they’re on the list',
+    rows: [
+      { glyph: '💬', title: 'Why this one', body: 'Each recommendation now says why it’s there: a film you loved with the same actor, or the cast it shares with the last one you watched.' },
+    ],
+  },
+  {
     id: '2026-12-21-watch-again',
     date: '2026-12-21',
     title: 'Now showing: encore',

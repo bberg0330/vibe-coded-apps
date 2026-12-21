@@ -111,6 +111,21 @@ describe('getRecommendationsFor', () => {
     const result = await getRecommendationsFor('laura')
     expect(result?.items.map((m) => m.tmdbId)).toEqual([300, 200])
   })
+
+  it('gives each film a one-line reason: the household’s taste, else its cast, else its score', async () => {
+    vi.mocked(getRecentlyWatchedBy).mockReturnValue(watchingEntry(100))
+    vi.mocked(getHistory).mockReturnValue([{ watchedAt: '2026-01-01T20:00:00Z', discoveredVia: null, ratings: { laura: 'love' },
+      movie: { tmdbId: 900, title: 'Rushmore', year: 1998, posterPath: null, tomatometer: null, popcornmeter: null } }])
+    const actor = { tmdbId: 7, name: 'Bill Murray', character: null, profilePath: null }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({
+      items: [item(200), { ...item(300), viaActors: [actor] }], actorFilms: { 7: [900, 300] },
+    }) }))
+    const result = await getRecommendationsFor('laura')
+    expect(result?.items.map((m) => [m.tmdbId, m.reason])).toEqual([
+      [300, 'Laura loved Rushmore with Bill Murray'],
+      [200, 'Rated 80 overall'],
+    ])
+  })
 })
 
 describe('the held list', () => {
