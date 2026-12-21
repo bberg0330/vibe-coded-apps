@@ -194,6 +194,17 @@ describe('App startup', () => {
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
   })
 
+  it('shows the home screen without waiting for the shared score cache', async () => {
+    const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<unknown>
+    // /api/scores never answers: the store alone must be enough to draw.
+    vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string, init?: RequestInit) =>
+      String(url).startsWith('/api/scores') ? new Promise(() => {}) : base(url, init)))
+
+    await renderApp()
+
+    expect(screen.getByRole('searchbox')).toBeInTheDocument()
+  })
+
   it('retries loading when the retry control is used', async () => {
     const f = vi.fn()
       // The session check goes first and succeeds; the store load then fails once.

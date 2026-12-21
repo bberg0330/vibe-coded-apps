@@ -1,4 +1,4 @@
-import { hasRtAnswer, rememberRt, type RtScoreData } from '../data/scores'
+import { hasRtAnswer, rememberRt, whenScoresLoaded, type RtScoreData } from '../data/scores'
 import { apiFetch } from '../data/session'
 
 /** Matches MAX_SCORE_BATCH in api/_lib/lookups.ts. */
@@ -40,7 +40,8 @@ export function ensureRtScores(tmdbId: number): Promise<void> {
   if (hasRtAnswer(tmdbId)) return Promise.resolve()
   const pending = asked.get(tmdbId)
   if (pending) return pending
-  const promise = new Promise<void>((resolve) => enqueue(tmdbId, resolve))
+  // Wait out the startup load: a film it is about to answer must not be asked about.
+  const promise = whenScoresLoaded().then(() => (hasRtAnswer(tmdbId) ? undefined : new Promise<void>((resolve) => enqueue(tmdbId, resolve))))
   asked.set(tmdbId, promise)
   return promise
 }

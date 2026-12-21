@@ -1,4 +1,4 @@
-import { getCachedScores, rememberScores } from '../data/scores'
+import { getCachedScores, rememberScores, whenScoresLoaded } from '../data/scores'
 import { apiFetch } from '../data/session'
 import type { ScoreData } from '../data/scores'
 
@@ -64,6 +64,8 @@ async function fetchChunk(ids: number[]): Promise<Record<string, ScoreData>> {
  * shared cache, so the browser only ever reads.
  */
 export async function getRottenTomatoesScores(tmdbId: number): Promise<ScoreData> {
+  // The startup load may still be filling the cache: wait for it before deciding the film is missing.
+  await whenScoresLoaded()
   // A hit only counts when it actually answers both halves. Entries cached by
   // the old critic-only version have no `audience` key at all. `audience:
   // null` is a real answer and does count — OMDb has no rating.

@@ -35,15 +35,33 @@ const ENDPOINT = '/api/scores'
 
 let cache: StoredScoreMap = {}
 
+/** The startup load in flight or finished; null before it starts (and in tests that never start it). */
+let loading: Promise<void> | null = null
+
 export function resetScoresForTests(next: StoredScoreMap = {}): void {
   cache = next
+  loading = null
+}
+
+/**
+ * Resolves once the startup load has finished (loaded or failed), or at once when none was started.
+ * Anything about to ask the server for a film the cache lacks waits on this first: while the
+ * load is in flight, "not in the cache" only means "not here yet".
+ */
+export function whenScoresLoaded(): Promise<void> {
+  return loading ?? Promise.resolve()
 }
 
 /**
  * Loads the shared cache once at startup. Never rejects: a missing score
  * cache costs a few OMDb requests, and must not stop the app from booting.
  */
-export async function loadScores(): Promise<void> {
+export function loadScores(): Promise<void> {
+  loading = readShared()
+  return loading
+}
+
+async function readShared(): Promise<void> {
   try {
     const res = await apiFetch(ENDPOINT)
     if (!res.ok) return
