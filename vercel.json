@@ -14,5 +14,8 @@
       "schedule": "17 9 * * *",
       "function": "api/cron/ratings-sync"
     }
-  }
+  },
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ]
 }

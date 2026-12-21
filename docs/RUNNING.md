@@ -100,6 +100,19 @@ restart it with `npm run dev:lan` (or `npm run dev` if you only use it on
 the Mac). It will never show an empty history in that
 situation, because an empty list looks exactly like lost data.
 
+## Offline shell
+
+`public/sw.js` is a small service worker that keeps the app shell (the page and its built files) and the
+last 300 or so TMDB posters on the device, so the app opens on bad signal. It is registered in production
+builds only (`src/registerServiceWorker.ts`).
+
+- It never touches `/api/*` or anything but GET, so household data and the passcode session behave as before.
+- The page is network-first (3 second timeout): online, a new release always wins. The kept copy is only
+  the fallback. A device gets the offline shell from its second visit, once the first has been cached.
+- **Rollback:** set `KILL_SWITCH` to `true` at the top of `public/sw.js` and deploy. Each device's next
+  visit installs that version, which deletes the worker's caches and unregisters it. To drop what devices
+  have cached without removing the worker, bump `SHELL_CACHE` or `IMAGE_CACHE`.
+
 ## Notes
 
 - Region is hardcoded to US.
