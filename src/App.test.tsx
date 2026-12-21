@@ -1317,16 +1317,17 @@ describe('App - What\u2019s new', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus())
   })
 
-  it('catches up a profile that is several releases behind, then opens Settings for the rest', async () => {
+  it('catches up a profile that is several releases behind, and Show more lists the rest in the same sheet', async () => {
     seedHousehold()
     markReleaseSeen(PROFILES[0].id, RELEASE_NOTES[RELEASE_NOTES.length - 1].id) // seen only the oldest
     await renderApp()
     const dialog = await screen.findByRole('dialog', { name: 'Now showing: what you missed' })
     expect(getSeenRelease(PROFILES[0].id)).toBe(release.id)
     expect(within(dialog).getAllByRole('heading', { level: 3 })).toHaveLength(3)
-    await userEvent.click(within(dialog).getByRole('button', { name: /more in Settings/ }))
-    expect(await screen.findByRole('dialog', { name: 'Our subscriptions' })).toBeInTheDocument()
-    expect(screen.queryByRole('dialog', { name: 'Now showing: what you missed' })).not.toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Show \d+ more$/ }))
+    expect(screen.getByRole('dialog', { name: 'Now showing: what you missed' })).toBe(dialog)
+    expect(within(dialog).getAllByRole('heading', { level: 3 }).length).toBeGreaterThan(3)
+    expect(screen.queryByRole('dialog', { name: 'Our subscriptions' })).not.toBeInTheDocument()
   })
 
   it('shows only the latest release to a profile that has never seen one', async () => {
