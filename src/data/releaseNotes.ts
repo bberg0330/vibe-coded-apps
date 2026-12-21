@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2026-12-21-your-taste',
+    date: '2026-12-21',
+    title: 'Now showing: your taste',
+    subtitle: 'What the two of you watch most',
+    rows: [
+      { glyph: '🎭', title: 'Your taste', body: 'Your Year now lists the genres you watched most, and the one you liked best. It shows up once Movie Night knows the genres.' },
+    ],
+  },
+  {
     id: '2026-12-21-whats-new',
     date: '2026-12-21',
     title: 'Now showing: four new tricks',
