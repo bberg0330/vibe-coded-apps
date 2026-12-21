@@ -189,13 +189,15 @@ export type RewindFilm = {
   popularity: number
 }
 
-/** A watchlist film that has become watchable (api/_lib/alerts.ts, src/api/alerts.ts). */
+/** A watchlist film that has become watchable, or has just left every service (api/_lib/alerts.ts, src/api/alerts.ts). */
 export type Alert = {
   id: number
+  /** 'available': now watchable. 'left': it was watchable and has gone from every service. */
+  kind: 'available' | 'left'
   tmdbId: number
   title: string
   posterPath: string | null
-  /** "Stream · Netflix" / "Rent · Apple TV" */
+  /** "Stream · Netflix" / "Rent · Apple TV"; for 'left', where it was last watchable. */
   where: string
   createdAt: string
 }

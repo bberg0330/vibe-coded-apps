@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AlertsPanel } from './AlertsPanel'
 
-const a = (id: number, title: string) => ({ id, tmdbId: id * 10, title, posterPath: null, where: 'Stream · Netflix', createdAt: '' })
+const a = (id: number, title: string) => ({ id, tmdbId: id * 10, title, posterPath: null, where: 'Stream · Netflix', kind: 'available' as const, createdAt: '' })
 
 describe('AlertsPanel', () => {
   const props = () => ({
@@ -33,5 +33,12 @@ describe('AlertsPanel', () => {
     expect(screen.queryByRole('button', { name: 'Clear all' })).not.toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
     expect(p.onClose).toHaveBeenCalled()
+  })
+
+  it('says a film just left, and offers only Dismiss', () => {
+    render(<AlertsPanel alerts={[{ ...a(1, 'Heat'), kind: 'left' }]} {...props()} />)
+    expect(screen.getByText('Just left Netflix')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Watch tonight' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dismiss Heat' })).toBeInTheDocument()
   })
 })

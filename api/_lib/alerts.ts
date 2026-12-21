@@ -11,7 +11,15 @@ const DAY = 24 * 60 * 60 * 1000
 export type { Alert }
 
 /** A watchlist film's availability at one check. */
-export type FilmAvailability = { tmdbId: number; watchable: boolean; where: string | null }
+export type FilmAvailability = {
+  tmdbId: number; watchable: boolean; where: string | null
+  /** Checks in a row that found a once-watchable film gone; it counts as gone at MISSED_TO_LEAVE. */
+  missed?: number
+}
+/** What the last check recorded for a film. */
+export type SeenAvailability = { watchable: boolean; where: string | null; missed: number }
+/** A film must be missing from this many nightly checks in a row before "just left" fires; TMDB's data flickers. */
+export const MISSED_TO_LEAVE = 2
 /** An alert before it's stored (the store assigns id and createdAt). */
 export type NewAlert = Omit<Alert, 'id' | 'createdAt'>
 
@@ -19,7 +27,7 @@ export type AlertStore = {
   /** The household's watchlist, services and history (the shared store row). */
   household(): Promise<Pick<Store, 'watchlist' | 'enabledServices' | 'history'>>
   /** Last recorded availability per film; films never checked are absent. */
-  availability(tmdbIds: number[]): Promise<Map<number, boolean>>
+  availability(tmdbIds: number[]): Promise<Map<number, SeenAvailability>>
   saveAvailability(rows: FilmAvailability[], at: Date): Promise<void>
   /** Drops availability for films no longer on the watchlist, so a film re-added later starts fresh. */
   forgetAvailability(keepTmdbIds: number[]): Promise<void>
@@ -50,8 +58,10 @@ export async function availabilityOf(token: string, tmdbId: number): Promise<Ava
  * Nightly: checks every watchlist film. A film seen for the first time is
  * only recorded (no alert), which covers films that were already watchable
  * when added and everything on the list when alerts launched. A film that
- * was not watchable last time and is now gets an alert. Leaving a service
- * never alerts.
+ * was not watchable last time and is now gets a "now watchable" alert. A film
+ * that was watchable and is gone from every service (and rent) on two checks
+ * in a row gets a "just left" alert; one missed night is kept as watchable,
+ * since TMDB's provider data flickers.
  */
 export async function checkWatchlist(token: string, store: AlertStore, opts: { now?: Date; deadline?: number } = {}) {
   const now = opts.now ?? new Date()
@@ -70,9 +80,21 @@ export async function checkWatchlist(token: string, store: AlertStore, opts: { n
       console.error('alerts: availability lookup failed', film.tmdbId, err) // try this film again tomorrow
       continue
     }
-    checked.push({ tmdbId: film.tmdbId, watchable: where !== null, where })
-    if (where !== null && before.get(film.tmdbId) === false) {
-      alerts.push({ tmdbId: film.tmdbId, title: film.title, posterPath: film.posterPath, where })
+    const prev = before.get(film.tmdbId)
+    const alert = (kind: Alert['kind'], at: string): NewAlert => ({ tmdbId: film.tmdbId, title: film.title, posterPath: film.posterPath, where: at, kind })
+    if (where !== null) {
+      checked.push({ tmdbId: film.tmdbId, watchable: true, where, missed: 0 })
+      if (prev?.watchable === false) alerts.push(alert('available', where))
+    } else if (prev?.watchable === true) {
+      const missed = prev.missed + 1
+      if (missed < MISSED_TO_LEAVE) {
+        checked.push({ tmdbId: film.tmdbId, watchable: true, where: prev.where, missed }) // keep it for one more night
+      } else {
+        checked.push({ tmdbId: film.tmdbId, watchable: false, where: null, missed: 0 })
+        if (prev.where) alerts.push(alert('left', prev.where))
+      }
+    } else {
+      checked.push({ tmdbId: film.tmdbId, watchable: false, where: null, missed: 0 })
     }
   }
   await store.forgetAvailability(films.map((f) => f.tmdbId))

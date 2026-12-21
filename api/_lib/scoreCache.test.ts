@@ -408,9 +408,9 @@ describe('alert store', () => {
   })
 
   it('alertsFor: hides alerts this profile already cleared, newest first', async () => {
-    results = [{ data: [{ id: '1', tmdb_id: '8', title: 'Heat', poster_path: null, where: 'Stream · Netflix', created_at: 'c', cleared_by: [] }] }]
+    results = [{ data: [{ id: '1', tmdb_id: '8', title: 'Heat', poster_path: null, where: 'Stream · Netflix', kind: 'left', created_at: 'c', cleared_by: [] }] }]
     const alerts = await supabaseAlertStore()!.alertsFor('laura', NOW)
-    expect(alerts).toEqual([{ id: 1, tmdbId: 8, title: 'Heat', posterPath: null, where: 'Stream · Netflix', createdAt: 'c' }])
+    expect(alerts).toEqual([{ id: 1, tmdbId: 8, title: 'Heat', posterPath: null, where: 'Stream · Netflix', kind: 'left', createdAt: 'c' }])
     expect(callsTo('not')[0].args).toEqual(['cleared_by', 'cs', '{laura}'])
   })
 

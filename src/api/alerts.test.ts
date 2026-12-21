@@ -8,13 +8,19 @@ function answer(status: number, body: unknown = {}) {
 }
 afterEach(() => vi.unstubAllGlobals())
 
-const alert = { id: 1, tmdbId: 5, title: 'Heat', posterPath: null, where: 'Stream · Netflix', createdAt: '2026-11-20T00:00:00.000Z' }
+const alert = { id: 1, kind: 'available' as const, tmdbId: 5, title: 'Heat', posterPath: null, where: 'Stream · Netflix', createdAt: '2026-11-20T00:00:00.000Z' }
 
 describe('getAlerts', () => {
   it("asks for the profile's alerts, URL-encoding the id", async () => {
     const f = answer(200, { alerts: [alert] })
     expect(await getAlerts('a b&c')).toEqual([alert])
     expect(f.mock.calls[0][0]).toBe('/api/alerts?profile=a%20b%26c')
+  })
+
+  it('reads an alert with no kind (an older server) as "now watchable", and keeps "left"', async () => {
+    const { kind: _kind, ...old } = alert
+    answer(200, { alerts: [old, { ...alert, id: 2, kind: 'left' }] })
+    expect((await getAlerts('laura')).map((a) => a.kind)).toEqual(['available', 'left'])
   })
 
   it.each([{}, { alerts: 'none' }, null])('reads %j (an older server, a proxy page) as "no alerts"', async (body) => {
