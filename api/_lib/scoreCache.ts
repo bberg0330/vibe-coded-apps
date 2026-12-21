@@ -117,15 +117,15 @@ export function supabaseScoreReader(): { all(): Promise<Record<string, ScoreData
   return {
     async all() {
       const scores: Record<string, ScoreData> = {}
+      // Both tables are read at once. A failure of the Rotten Tomatoes read costs the RT scores, not the OMDb ones.
+      const rtRead = readRtScores(supabase).catch((err) => {
+        console.error('rotten tomatoes: could not read scores for the browser', err instanceof Error ? err.message : err)
+        return new Map<string, RtScoreData | null>()
+      })
       const rows = await readAllPages<ScoreRow>((from, to) =>
         currentAnswers(supabase.from(TABLE).select('tmdb_id, critic, audience')).order('tmdb_id').range(from, to))
       for (const row of rows) scores[String(row.tmdb_id)] = { critic: row.critic, audience: row.audience }
-      // Rotten Tomatoes pages we've read. A failure here costs the RT scores, not the OMDb ones.
-      try {
-        for (const [id, rt] of await readRtScores(supabase)) scores[id] = { ...scores[id], rt }
-      } catch (err) {
-        console.error('rotten tomatoes: could not read scores for the browser', err instanceof Error ? err.message : err)
-      }
+      for (const [id, rt] of await rtRead) scores[id] = { ...scores[id], rt }
       return scores
     },
   }
@@ -134,14 +134,27 @@ export function supabaseScoreReader(): { all(): Promise<Record<string, ScoreData
 /** The most rows one Supabase read returns (the API's max rows): bigger reads go in pages. */
 const READ_PAGE_SIZE = 1000
 
-/** Every row of a read, one page at a time until a short page. `page` must order its rows, so pages neither skip nor repeat. */
+/** Pages read at once. The score cache is ~17 pages, so three waves rather than seventeen round trips. */
+const PAGES_PER_WAVE = 8
+
+/**
+ * Every row of a read, a wave of pages at a time until a short page. `page` must order its rows,
+ * so pages neither skip nor repeat. A wave's pages are asked for together and kept in order; rows
+ * after the first short page are dropped (there should be none).
+ */
 async function readAllPages<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
   const rows: T[] = []
-  for (let from = 0; ; from += READ_PAGE_SIZE) {
-    const { data, error } = await page(from, from + READ_PAGE_SIZE - 1)
-    if (error) throw error
-    rows.push(...(data ?? []))
-    if ((data?.length ?? 0) < READ_PAGE_SIZE) return rows
+  for (let first = 0; ; first += PAGES_PER_WAVE) {
+    const wave = await Promise.all(Array.from({ length: PAGES_PER_WAVE }, async (_, i) => {
+      const from = (first + i) * READ_PAGE_SIZE
+      const { data, error } = await page(from, from + READ_PAGE_SIZE - 1)
+      if (error) throw error
+      return data ?? []
+    }))
+    for (const data of wave) {
+      rows.push(...data)
+      if (data.length < READ_PAGE_SIZE) return rows
+    }
   }
 }
 
