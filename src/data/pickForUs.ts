@@ -48,10 +48,12 @@ export function includesFilm(films: WatchlistEntry[], entry: WatchlistEntry | nu
 /**
  * The next film at random, skipping any already `shown` until every film has
  * been shown once; then the cycle starts again (avoiding an immediate repeat
- * when there is a choice). Null when there is nothing to pick.
+ * when there is a choice). `weightOf` (tasteWeights.ts) makes some films likelier:
+ * a film's chance is its weight over the pool's total. Null when there is nothing to pick.
  */
 export function nextPick(
   films: WatchlistEntry[], shown: number[], random: () => number = Math.random,
+  weightOf?: (entry: WatchlistEntry) => number,
 ): WatchlistEntry | null {
   if (films.length === 0) return null
   let pool = films.filter((e) => !shown.includes(e.movie.tmdbId))
@@ -59,7 +61,14 @@ export function nextPick(
     const last = shown[shown.length - 1]
     pool = films.length > 1 ? films.filter((e) => e.movie.tmdbId !== last) : films
   }
-  return pool[Math.floor(random() * pool.length)] ?? pool[0]
+  if (!weightOf) return pool[Math.floor(random() * pool.length)] ?? pool[0]
+  const weights = pool.map(weightOf)
+  let target = random() * weights.reduce((a, b) => a + b, 0)
+  for (let i = 0; i < pool.length; i++) {
+    target -= weights[i]
+    if (target < 0) return pool[i]
+  }
+  return pool[pool.length - 1]
 }
 
 /** "2h 50m" / "1h" / "45m". */

@@ -17,7 +17,7 @@ const TITLE = 'Pick for us'
  * before repeating. ✓ Watch tonight hands the film back to App to log.
  * Figma: 03 Screens · 19 (frames 2 and 3). .sheet.pick-sheet
  */
-export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, random = Math.random, checking = false, watchlistEmpty = false, plex }: {
+export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, random = Math.random, checking = false, watchlistEmpty = false, plex, weightOf }: {
   /** Films in a Plex library shared with the household: the pick gets a "Plex ↗" link. */
   plex?: ReadonlyMap<number, PlexFilm>
   /** The films in the draw: on the household's services already. */
@@ -32,10 +32,12 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
   onWatch: (entry: WatchlistEntry) => void
   onClose: () => void
   random?: () => number
+  /** Taste weights for the draw (data/tasteWeights.ts); omitted: every film equally likely. */
+  weightOf?: (entry: WatchlistEntry) => number
 }) {
   const dialogRef = useDialogFocus<HTMLDivElement>(onClose)
   const [filter, setFilter] = useState<RuntimeFilter>('any')
-  const [first] = useState(() => nextPick(films, [], random))
+  const [first] = useState(() => nextPick(films, [], random, weightOf))
   const [shown, setShown] = useState<number[]>(first ? [first.movie.tmdbId] : [])
   const [current, setCurrent] = useState<WatchlistEntry | null>(first)
 
@@ -43,7 +45,7 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
   const film = includesFilm(fitting, current) ? current : null
 
   const draw = (pool: WatchlistEntry[]) => {
-    const next = nextPick(pool, shown, random)
+    const next = nextPick(pool, shown, random, weightOf)
     if (next === null) { setCurrent(null); return }
     // Every film in this pool shown once: forget them and start a new cycle with this one.
     const inPool = new Set(pool.map((e) => e.movie.tmdbId))

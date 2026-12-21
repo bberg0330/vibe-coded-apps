@@ -24,6 +24,12 @@ describe('PickSheet', () => {
     expect(screen.getByText('Saved by Brian')).toBeInTheDocument()
   })
 
+  it('leans toward the films taste weights up', () => {
+    // Heat weighs 3, Short 1: a roll of 0.9 lands on Short only without weights (index 1 of 2).
+    setup({ random: () => 0.6, weightOf: (e) => (e.movie.tmdbId === 1 ? 3 : 1) })
+    expect(screen.getByRole('heading', { name: 'Heat' })).toBeInTheDocument()
+  })
+
   it('Pick again moves to a film not yet shown', async () => {
     setup()
     await userEvent.click(screen.getByRole('button', { name: /pick again/i }))
