@@ -23,7 +23,39 @@ const history = [
   night('2025-11-03'),
 ]
 
+vi.mock('../data/genreCache', () => ({
+  cachedGenres: vi.fn(),
+  rememberGenres: vi.fn(() => Promise.resolve()),
+}))
+
 describe('YourYearScreen', () => {
+  describe('Your taste', () => {
+    it('shows top genres and the best-liked one once genres are known', async () => {
+      const genreCache = await import('../data/genreCache')
+      const genres = new Map<number, string[]>()
+      const year = [1, 2, 3, 4, 5, 6].map((n) => night(`2024-0${n}-05`, {
+        ratings: { laura: 'up', brian: 'up' },
+        movie: { tmdbId: 900 + n, title: `T${n}`, year: 2000, posterPath: null, tomatometer: null, popcornmeter: null },
+      }))
+      year.forEach((e, i) => genres.set(e.movie.tmdbId, i < 4 ? ['Comedy'] : ['Drama']))
+      vi.mocked(genreCache.cachedGenres).mockImplementation((id: number) => genres.get(id))
+      render(<YourYearScreen year={2024} history={year} profiles={profiles} onChangeYear={vi.fn()} />)
+      const taste = screen.getByRole('region', { name: 'Your taste' })
+      expect(within(taste).getByText('Comedy')).toBeInTheDocument()
+      expect(within(taste).getByText('4 films')).toBeInTheDocument()
+      expect(within(taste).getByText('Loved most: Comedy')).toBeInTheDocument()
+      expect(within(taste).getByText('4 of 4 liked')).toBeInTheDocument()
+      expect(genreCache.rememberGenres).toHaveBeenCalled()
+    })
+
+    it('is left out while genres are unknown', async () => {
+      const genreCache = await import('../data/genreCache')
+      vi.mocked(genreCache.cachedGenres).mockReturnValue(undefined)
+      render(<YourYearScreen year={2026} history={history} profiles={profiles} onChangeYear={vi.fn()} />)
+      expect(screen.queryByRole('region', { name: 'Your taste' })).not.toBeInTheDocument()
+    })
+  })
+
   it('shows the year’s stats', () => {
     render(<YourYearScreen year={2026} history={history} profiles={profiles} onChangeYear={vi.fn()} />)
     expect(screen.getByRole('heading', { name: 'Your 2026' })).toBeInTheDocument()

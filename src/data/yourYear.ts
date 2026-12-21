@@ -25,6 +25,11 @@ export function recapYears(history: WatchEntry[]): number[] {
   return [...new Set(nights(history).map((e) => localYear(e.watchedAt)))].sort((a, b) => b - a)
 }
 
+/** The dated movie nights of one year (local time), oldest first. */
+export function yearNights(history: WatchEntry[], year: number): WatchEntry[] {
+  return nights(history).filter((e) => localYear(e.watchedAt) === year)
+}
+
 /** Local Monday 00:00 of the week `iso` falls in, as a day number (days since epoch, local). */
 function weekStart(iso: string): number {
   const d = new Date(iso)
