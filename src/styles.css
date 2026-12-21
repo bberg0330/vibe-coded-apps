@@ -1094,8 +1094,8 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .score-missing { color: var(--muted); }
 
 /* Swipe together (Figma 03 Screens · 28). */
-.swipe-row { margin: 0 0 8px; padding: 0 4px; }
-.swipe-row .btn { width: 100%; }
+.swipe-row { margin: 0 0 8px; padding: 0 4px; display: flex; gap: 8px; }
+.swipe-row .btn { flex: 1 1 0; min-width: 0; }
 .swipe-card { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0; text-align: center; }
 .swipe-poster { width: 160px; height: 240px; }
 .swipe-scores { display: flex; gap: 8px; font-size: 14px; }
@@ -1108,6 +1108,7 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .match-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .match-title { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .match-row .btn { flex: none; }
+.again-row { width: 100%; min-height: 72px; background: none; border: 0; padding: 6px 0; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
 
 /* Share this film (Figma 03 Screens · 29). */
 .film-share { margin: 0 0 8px; padding: 0 4px; }
