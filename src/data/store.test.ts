@@ -1,8 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   loadStore, getStoreSnapshot, applyRemoteOp, resetStoreForTests, StoreUnavailableError,
 } from './store'
 import { emptyStore } from '../types'
+import { setSnapshotBackendForTests, type SavedHousehold, type SnapshotBackend } from './offlineSnapshot'
+import { isOffline, setOffline } from './connection'
+import { getCachedScores, resetScoresForTests } from './scores'
 import type { WatchEntry } from '../types'
 
 const entry = (title: string): WatchEntry => ({
@@ -154,5 +157,84 @@ describe('applyRemoteOp with parallel ops', () => {
     await applyRemoteOp({ type: 'logWatch', entry: entry('Rushmore') })
 
     expect(getStoreSnapshot().history).toHaveLength(1)
+  })
+})
+
+describe('offline', () => {
+  function memoryBackend(held: SavedHousehold | null): SnapshotBackend & { held: SavedHousehold | null } {
+    const b = {
+      held,
+      get: async () => b.held,
+      put: async (v: SavedHousehold) => { b.held = v },
+      remove: async () => { b.held = null },
+    }
+    return b
+  }
+  const saved = (): SavedHousehold => ({
+    store: { ...emptyStore(), history: [entry('Rushmore')] },
+    scores: { '1': { critic: 91 } },
+    savedAt: '2026-12-20T20:00:00.000Z',
+  })
+
+  beforeEach(() => { resetScoresForTests() })
+  afterEach(() => { setSnapshotBackendForTests(null); setOffline(false); vi.useRealTimers() })
+
+  it('opens on the saved household copy when the server cannot be reached', async () => {
+    setSnapshotBackendForTests(memoryBackend(saved()))
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+
+    await loadStore()
+
+    expect(getStoreSnapshot().history[0].movie.title).toBe('Rushmore')
+    expect(getCachedScores(1)).toEqual({ critic: 91 })
+    expect(isOffline()).toBe(true)
+  })
+
+  it('still fails on a device with nothing saved', async () => {
+    setSnapshotBackendForTests(memoryBackend(null))
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    await expect(loadStore()).rejects.toBeInstanceOf(StoreUnavailableError)
+  })
+
+  it('does not fall back to the copy when the server answers with an error', async () => {
+    setSnapshotBackendForTests(memoryBackend(saved()))
+    stubJson({ error: 'boom' }, false)
+    await expect(loadStore()).rejects.toBeInstanceOf(StoreUnavailableError)
+    expect(isOffline()).toBe(false)
+  })
+
+  it('saves what the server returns, with the scores, for next time', async () => {
+    vi.useFakeTimers()
+    const backend = memoryBackend(null)
+    setSnapshotBackendForTests(backend)
+    stubJson({ ...emptyStore(), history: [entry('Heat')] })
+
+    await loadStore()
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(backend.held?.store.history[0].movie.title).toBe('Heat')
+  })
+
+  it('never writes the saved copy back over itself while offline', async () => {
+    vi.useFakeTimers()
+    const backend = memoryBackend(saved())
+    setSnapshotBackendForTests(backend)
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    const before = backend.held
+
+    await loadStore()
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(backend.held).toBe(before)
+  })
+
+  it('marks a failed write as offline, and the next answer clears it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    await expect(applyRemoteOp({ type: 'undoLastWatch', tmdbId: 1 })).rejects.toBeInstanceOf(StoreUnavailableError)
+    expect(isOffline()).toBe(true)
+
+    stubJson(emptyStore())
+    await applyRemoteOp({ type: 'undoLastWatch', tmdbId: 1 })
+    expect(isOffline()).toBe(false)
   })
 })

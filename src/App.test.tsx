@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, within, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
@@ -16,6 +16,8 @@ import { hashFor } from './router'
 import { ratePastPrompted } from './data/ratings'
 import { PROFILES, type ProfileId } from './data/profiles'
 import { getActiveProfileId, setActiveProfileId } from './data/activeProfile'
+import { setSnapshotBackendForTests, type SavedHousehold } from './data/offlineSnapshot'
+import { setOffline } from './data/connection'
 
 // The 300ms search debounce is covered in SearchScreen.test.tsx; here it would
 // only add ~300ms to every test that types a query, so it is 0 unless a test
@@ -395,6 +397,24 @@ describe('App - profile switcher', () => {
 })
 
 describe('write failure', () => {
+  it('keeps the server wording when the server answers with an error', async () => {
+    const movie = { id: 1585, title: 'Rushmore', release_date: '1998-10-09', poster_path: null, popularity: 18 }
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/api/store') && init?.method === 'POST') {
+        return { ok: false, status: 500, json: async () => ({ error: 'boom' }) }
+      }
+      if (String(url).startsWith('/api/store')) return { ok: true, status: 200, json: async () => emptyStore() }
+      return { ok: true, status: 200, json: async () => ({ results: [movie] }) }
+    }))
+
+    await renderApp()
+    await userEvent.type(screen.getByRole('searchbox'), 'rushmore')
+    await userEvent.click(await screen.findByRole('button', { name: /mark rushmore as watched/i }))
+
+    expect(await screen.findByText(/is the movie night server still running/i)).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
   it('reverts the watch button and tells the user when the save fails', async () => {
     const movie = {
       id: 1585, title: 'Rushmore', release_date: '1998-10-09',
@@ -414,7 +434,7 @@ describe('write failure', () => {
     await userEvent.type(screen.getByRole('searchbox'), 'rushmore')
     await userEvent.click(await screen.findByRole('button', { name: /mark rushmore as watched/i }))
 
-    expect(await screen.findByText(/couldn't save/i)).toBeInTheDocument()
+    expect(await screen.findByText(/you're offline, that wasn't saved/i)).toBeInTheDocument()
     // The button must NOT look logged.
     expect(screen.getByRole('button', { name: /mark rushmore as watched/i }))
       .toHaveAttribute('aria-pressed', 'false')
@@ -463,7 +483,7 @@ describe('App - cancelWatchingTonight', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /undo watching rushmore tonight/i }))
 
-    expect(await screen.findByText(/couldn't save/i)).toBeInTheDocument()
+    expect(await screen.findByText(/you're offline, that wasn't saved/i)).toBeInTheDocument()
     // The entry must reappear — the cancel did not actually happen.
     expect(await screen.findByTestId('tonight-title')).toHaveTextContent('Rushmore')
     expect(getAllWatchingTonight()).toHaveLength(1)
@@ -1179,7 +1199,7 @@ describe('App - Log a film', () => {
       await userEvent.click(await screen.findByRole('button', { name: /mark rushmore as watched/i }))
       await chooseWhen('Some time ago')
 
-      expect(await screen.findByText(/couldn't save/i)).toBeInTheDocument()
+      expect(await screen.findByText(/you're offline, that wasn't saved/i)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /mark rushmore as watched/i })).toHaveAttribute('aria-pressed', 'false')
       expect(getSeenBefore()).toHaveLength(0)
     })
@@ -1570,3 +1590,56 @@ describe('App - rate past films', () => {
   })
 })
 
+
+
+describe('App - offline', () => {
+  const heat: WatchEntry = {
+    watchedAt: '2026-08-08T20:00:00.000Z',
+    movie: { tmdbId: 949, title: 'Heat', year: 1995, posterPath: null, tomatometer: 83, popcornmeter: null },
+    discoveredVia: null,
+  }
+
+  /** Our API unreachable, TMDB search still answering, so a save is the only thing that fails. */
+  function goOffline() {
+    const base = (globalThis.fetch as unknown) as (url: string, init?: RequestInit) => Promise<Response>
+    vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string, init?: RequestInit) =>
+      /^\/api\/(store|scores|session)/.test(String(url)) ? Promise.reject(new TypeError('Failed to fetch')) : base(url, init)))
+    return base
+  }
+
+  afterEach(() => { setSnapshotBackendForTests(null); setOffline(false) })
+
+  it('opens on the saved copy with a banner, and words a failed save as offline', async () => {
+    let held: SavedHousehold | null = {
+      store: { ...emptyStore(), history: [heat] }, scores: {}, savedAt: '2026-12-20T20:00:00.000Z',
+    }
+    setSnapshotBackendForTests({ get: async () => held, put: async (v) => { held = v }, remove: async () => { held = null } })
+    goOffline()
+
+    await renderApp()
+
+    expect(screen.getByRole('status')).toHaveTextContent('Offline, showing saved data')
+    await tapWatchButton()
+    expect(await screen.findByRole('alert')).toHaveTextContent("You're offline, that wasn't saved.")
+  })
+
+  it('drops the banner and refreshes when the connection comes back', async () => {
+    setSnapshotBackendForTests({
+      get: async () => ({ store: { ...emptyStore(), history: [heat] }, scores: {}, savedAt: 'x' }),
+      put: async () => {}, remove: async () => {},
+    })
+    const base = goOffline()
+    await renderApp()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(base))
+    window.dispatchEvent(new Event('online'))
+
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
+  })
+
+  it('shows no banner while online', async () => {
+    await renderApp()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+})

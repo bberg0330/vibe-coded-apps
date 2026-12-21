@@ -2,6 +2,8 @@
 // kept in localStorage and sent as `Authorization: Bearer` on every API call.
 // Replaces the write secret that used to ship in the bundle.
 
+import { clearSavedHousehold } from './offlineSnapshot'
+
 const TOKEN_KEY = 'mn.session'
 
 /**
@@ -43,6 +45,8 @@ export function onLocked(listener: () => void): () => void {
 
 function lock(): void {
   writeToken(null)
+  // The saved household copy must not outlive the passcode.
+  void clearSavedHousehold()
   for (const l of lockListeners) l()
 }
 
