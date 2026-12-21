@@ -13,11 +13,11 @@ const TITLE = 'Pick for us'
 /**
  * Pick for us: one Watchlist film at random, from `films` (the pool App chose:
  * whoever's turn it is, or the whole list). Length chips filter the draw and
- * reset to Any each time the sheet opens; Pick again goes through every film
+ * open on tonight's earlier choice (pickMood.ts), else Any; Pick again goes through every film
  * before repeating. ✓ Watch tonight hands the film back to App to log.
  * Figma: 03 Screens · 19 (frames 2 and 3). .sheet.pick-sheet
  */
-export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, random = Math.random, checking = false, watchlistEmpty = false, plex, weightOf }: {
+export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, random = Math.random, checking = false, watchlistEmpty = false, plex, weightOf, initialFilter = 'any', onFilterChange }: {
   /** Films in a Plex library shared with the household: the pick gets a "Plex ↗" link. */
   plex?: ReadonlyMap<number, PlexFilm>
   /** The films in the draw: on the household's services already. */
@@ -34,10 +34,15 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
   random?: () => number
   /** Taste weights for the draw (data/tasteWeights.ts); omitted: every film equally likely. */
   weightOf?: (entry: WatchlistEntry) => number
+  /** The length chip to open on (tonight's choice, remembered by App); default Any. */
+  initialFilter?: RuntimeFilter
+  /** Called when a length chip is chosen, so App can remember it. */
+  onFilterChange?: (filter: RuntimeFilter) => void
 }) {
   const dialogRef = useDialogFocus<HTMLDivElement>(onClose)
-  const [filter, setFilter] = useState<RuntimeFilter>('any')
-  const [first] = useState(() => nextPick(films, [], random, weightOf))
+  const [filter, setFilterState] = useState<RuntimeFilter>(initialFilter)
+  const setFilter = (next: RuntimeFilter) => { setFilterState(next); onFilterChange?.(next) }
+  const [first] = useState(() => nextPick(fitsRuntime(films, initialFilter), [], random, weightOf))
   const [shown, setShown] = useState<number[]>(first ? [first.movie.tmdbId] : [])
   const [current, setCurrent] = useState<WatchlistEntry | null>(first)
 

@@ -38,6 +38,7 @@ import { SeenBeforeScreen } from './screens/SeenBeforeScreen'
 import { getCachedScores, getRtScores } from './data/scores'
 import { cachedGenres, rememberGenres } from './data/genreCache'
 import { tasteWeightOf } from './data/tasteWeights'
+import { rememberLength, rememberedLength } from './data/pickMood'
 import { prefetchRecommendations } from './data/recommendations'
 import type { RewindFilm } from './api/rewind'
 import { getNowWatching, cancelWatching } from './data/watching'
@@ -1098,6 +1099,8 @@ export default function App() {
             plex={pickPlex}
             checking={streamable === null}
             watchlistEmpty={visibleWatchlist.length === 0}
+            initialFilter={rememberedLength(getStoreSnapshot().history.length)}
+            onFilterChange={(f) => rememberLength(f, getStoreSnapshot().history.length)}
             weightOf={tasteWeightOf(getStoreSnapshot().history, PROFILES.map((p) => p.id), cachedGenres)}
             sourceLabel={who ? `${who} Watchlist` : 'the Watchlist'}
             savedBy={(id) => (id === activeProfileId ? 'you' : profileName(id))}
