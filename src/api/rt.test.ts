@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ensureRtScores, parseRtAnswers, resetRtRequestsForTests, RT_TRIES } from './rt'
-import { getRtScores, hasRtAnswer, resetScoresForTests, type RtScoreData } from '../data/scores'
+import { getRtScores, hasRtAnswer, loadScores, resetScoresForTests, type RtScoreData } from '../data/scores'
 import { rt } from '../data/rtScores.testutil'
 
 /** Stubs `/api/rt?ids=`: each film in `known` is answered (scores or null); the rest are left out. */
@@ -29,6 +29,24 @@ describe('ensureRtScores', () => {
     expect(new URL(f.mock.calls[0][0], 'http://localhost').searchParams.get('ids')).toBe('1,2')
     expect(getRtScores(1)).toEqual(rt(90, 80))
     expect(hasRtAnswer(2)).toBe(true)
+  })
+
+  it('waits for the startup load before asking, then skips the films it answered', async () => {
+    let finish!: () => void
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => new Promise<Response>((resolve) => {
+      finish = () => resolve({ ok: true, status: 200, json: async () => ({ '1': { rt: null } }) } as Response)
+    })))
+    const loading = loadScores()
+    const asked = ensureRtScores(1)
+    await Promise.resolve()
+    const f = stub({})
+    expect(f).not.toHaveBeenCalled()
+
+    finish()
+    await loading
+    await asked
+    expect(f).not.toHaveBeenCalled()
+    expect(hasRtAnswer(1)).toBe(true)
   })
 
   it('asks nothing for a film the startup load already answered', async () => {

@@ -286,6 +286,8 @@ export default function App() {
   }, [])
 
   const [booting, setBooting] = useState(true)
+  // Bumped when the score cache lands after the home screen is up, so what reads it at render time redraws.
+  const [, setScoresLanded] = useState(0)
   const [bootError, setBootError] = useState<string | null>(null)
   const [bootAttempt, setBootAttempt] = useState(0)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -327,10 +329,13 @@ export default function App() {
     setBooting(true)
     setBootError(null)
 
-    // The score cache load races alongside the store boot: a missing or
-    // slow score cache should never block the app, so its failure is
-    // swallowed inside loadScores() itself rather than surfaced here.
-    Promise.all([loadStore().then(() => migrateFromLocalStorage()), loadScores()])
+    // The score cache loads behind the home screen, not in front of it: it is
+    // the slow half of boot (a paged read of every film's scores), and nothing
+    // needs it to draw. Scores pop in when it lands. Its failure is swallowed
+    // inside loadScores() itself rather than surfaced here.
+    const storeBoot = loadStore().then(() => migrateFromLocalStorage())
+    void loadScores().then(() => { if (!cancelled) setScoresLanded((n) => n + 1) })
+    storeBoot
       .then(async () => {
         if (cancelled) return
         const route = parseHash(window.location.hash) ?? { kind: 'search' as const }
