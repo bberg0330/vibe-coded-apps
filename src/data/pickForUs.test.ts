@@ -39,6 +39,20 @@ describe('nextPick', () => {
     expect(nextPick(list, [1, 2, 3], () => 0.99)?.movie.tmdbId).toBe(2)
     expect(nextPick([list[0]], [1])?.movie.tmdbId).toBe(1)
   })
+
+  describe('with weights', () => {
+    // Film 1 is twice as likely as 2 and 3: the dice land on 1 for the first half of the range.
+    const weightOf = (e: WatchlistEntry) => (e.movie.tmdbId === 1 ? 2 : 1)
+    it('picks in proportion to the weights', () => {
+      expect(nextPick(list, [], () => 0, weightOf)?.movie.tmdbId).toBe(1)
+      expect(nextPick(list, [], () => 0.49, weightOf)?.movie.tmdbId).toBe(1)
+      expect(nextPick(list, [], () => 0.51, weightOf)?.movie.tmdbId).toBe(2)
+      expect(nextPick(list, [], () => 0.99, weightOf)?.movie.tmdbId).toBe(3)
+    })
+    it('still skips films already shown', () => {
+      expect(nextPick(list, [1], () => 0, weightOf)?.movie.tmdbId).toBe(2)
+    })
+  })
 })
 
 describe('formatRuntime', () => {
