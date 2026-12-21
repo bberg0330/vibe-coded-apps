@@ -36,6 +36,8 @@ import { Toast } from './components/Toast'
 import { freshWatch, logWatch, undoLastWatch, getHistory, watchCount, deleteWatch, markSeenBefore, unmarkSeenBefore, getSeenBefore, restoreWatch, setSeenBeforeDate, moveToSeenBefore, rateWatch, setPickedBy, setRuntime, dismissRatingPrompt, type DatedWatch } from './data/history'
 import { SeenBeforeScreen } from './screens/SeenBeforeScreen'
 import { getCachedScores, getRtScores } from './data/scores'
+import { cachedGenres, rememberGenres } from './data/genreCache'
+import { tasteWeightOf } from './data/tasteWeights'
 import { prefetchRecommendations } from './data/recommendations'
 import type { RewindFilm } from './api/rewind'
 import { getNowWatching, cancelWatching } from './data/watching'
@@ -375,6 +377,14 @@ export default function App() {
 
   // Once the app is up and idle, fetch the screens that load on demand so they open instantly and work offline.
   useEffect(() => (booting ? undefined : preloadScreensWhenIdle()), [booting])
+  // Pick for us leans toward genres this household rates well: learn the genres of rated films in the background.
+  useEffect(() => {
+    if (booting || !activeProfileId) return undefined
+    const timer = setTimeout(() => {
+      void rememberGenres(getStoreSnapshot().history.filter((w) => w.ratings).map((w) => w.movie.tmdbId))
+    }, 3000)
+    return () => clearTimeout(timer)
+  }, [booting, activeProfileId])
 
   // Back on the network while showing saved data: fetch the real store and scores, then redraw.
   useEffect(() => {
@@ -1088,6 +1098,7 @@ export default function App() {
             plex={pickPlex}
             checking={streamable === null}
             watchlistEmpty={visibleWatchlist.length === 0}
+            weightOf={tasteWeightOf(getStoreSnapshot().history, PROFILES.map((p) => p.id), cachedGenres)}
             sourceLabel={who ? `${who} Watchlist` : 'the Watchlist'}
             savedBy={(id) => (id === activeProfileId ? 'you' : profileName(id))}
             onWatch={(entry) => { setPickOpen(false); markWatchlistWatched(entry) }}
