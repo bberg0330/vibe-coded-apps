@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { SearchScreen } from './SearchScreen'
 import { clearHttpCache } from '../api/http'
 import { getRecentlyWatchedBy } from '../data/watching'
-import { getRecommendationsFor } from '../data/recommendations'
+import { getRecommendationsFor, peekRecommendations } from '../data/recommendations'
 import type { RecommendationWithAttribution } from '../data/recommendations'
 
 vi.mock('../data/watching', () => ({
@@ -16,6 +16,7 @@ vi.mock('../data/recommendations', async () => {
   const watching = await import('../data/watching')
   return {
     getRecommendationsFor: vi.fn(),
+    peekRecommendations: vi.fn().mockReturnValue(null),
     pickSourceMovie: (id: string) => watching.getRecentlyWatchedBy(id)?.movie ?? null,
   }
 })
@@ -201,6 +202,21 @@ describe('recommendations carousel', () => {
       discoveredVia: null,
     })
     vi.mocked(getRecommendationsFor).mockResolvedValue({ source, items: [recommendedMovie] })
+    vi.mocked(peekRecommendations).mockReturnValue(null)
+  })
+
+  it('draws a list that has already arrived on the first render, before any request answers', () => {
+    vi.mocked(getRecommendationsFor).mockReturnValue(new Promise(() => {}))
+    vi.mocked(peekRecommendations).mockReturnValue({ source, items: [recommendedMovie] })
+    render(
+      <SearchScreen debounceMs={0}
+        onOpenMovie={vi.fn()} onToggleWatched={vi.fn()} watchCountFor={() => 0}
+        activeProfileId="laura"
+      />,
+    )
+
+    expect(screen.getByText('Fantastic Mr. Fox')).toBeInTheDocument()
+    expect(screen.getByText('Because you watched Rushmore')).toBeInTheDocument()
   })
 
   it('renders once the query is empty and a recommendation list resolves', async () => {
