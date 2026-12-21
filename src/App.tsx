@@ -38,6 +38,7 @@ import { freshWatch, logWatch, undoLastWatch, getHistory, watchCount, deleteWatc
 import { SeenBeforeScreen } from './screens/SeenBeforeScreen'
 import { getCachedScores, getRtScores } from './data/scores'
 import { cachedGenres, rememberGenres } from './data/genreCache'
+import { prefetchWatchlistFacts } from './data/prefetchFacts'
 import { tasteWeightOf } from './data/tasteWeights'
 import { rememberLength, rememberedLength } from './data/pickMood'
 import { prefetchRecommendations } from './data/recommendations'
@@ -400,6 +401,9 @@ export default function App() {
     }, 3000)
     return () => clearTimeout(timer)
   }, [booting, activeProfileId])
+
+  // Once per launch, when idle: warm the where-to-watch and genre lookups the Watchlist, Pick for us and Swipe together use.
+  useEffect(() => (booting ? undefined : prefetchWatchlistFacts(getWatchlist())), [booting])
 
   // Back on the network while showing saved data: fetch the real store and scores, then redraw.
   useEffect(() => {
