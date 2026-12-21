@@ -28,48 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
-    id: '2026-12-21-just-left',
+    id: '2026-12-21-whats-new',
     date: '2026-12-21',
-    title: 'Now showing: the exit notice',
-    subtitle: 'Know when a Watchlist film slips away',
-    rows: [
-      { glyph: '🚪', title: 'Just left', body: 'When a Watchlist film leaves every one of your services, the bell says so, so you can catch up on it elsewhere or let it go.' },
-    ],
-  },
-  {
-    id: '2026-12-21-last-tab',
-    date: '2026-12-21',
-    title: 'Now showing: right where you left off',
-    subtitle: 'The app reopens on your last tab',
-    rows: [
-      { glyph: '📍', title: 'Reopens on your last tab', body: 'Leave on Watchlist, History or Rewind and Movie Night opens there next time. Back still takes you home.' },
-    ],
-  },
-  {
-    id: '2026-12-21-share-film',
-    date: '2026-12-21',
-    title: 'Now showing: pass it on',
-    subtitle: 'Send a film straight to the other phone',
-    rows: [
-      { glyph: '🔗', title: 'Share this film', body: 'Open any film and tap Share this film to send it through your phone’s share sheet. The link opens that film in Movie Night.' },
-    ],
-  },
-  {
-    id: '2026-12-21-pick-length',
-    date: '2026-12-21',
-    title: 'Now showing: the same mood, twice',
-    subtitle: 'Pick for us keeps tonight’s length',
-    rows: [
-      { glyph: '🎲', title: 'Pick for us remembers the length', body: 'Choose Under 90m once and Pick for us opens on it again until you log tonight’s film. Tap Any to clear it.' },
-    ],
-  },
-  {
-    id: '2026-12-21-swipe-together',
-    date: '2026-12-21',
-    title: 'Now showing: swipe right for movie night',
-    subtitle: 'Laura and Brian, one phone, one film',
+    title: 'Now showing: four new tricks',
+    subtitle: 'Swipe, share, remember and a heads-up when films leave',
     rows: [
       { glyph: '🃏', title: 'Swipe together', body: 'Each of you says yes or no to up to ten films from the Watchlist, passing one phone. Films you both liked are tonight’s shortlist.' },
+      { glyph: '🔗', title: 'Share this film', body: 'Open any film and tap Share this film to send it through your phone’s share sheet. The link opens that film in Movie Night.' },
+      { glyph: '📍', title: 'Picks up where you left off', body: 'Movie Night reopens on your last tab, and Pick for us keeps tonight’s length until you log the film. Tap Any to clear it.' },
+      { glyph: '🚪', title: 'Just left', body: 'When a Watchlist film leaves every one of your services, the bell says so, so you can catch up on it elsewhere or let it go.' },
     ],
   },
   {
