@@ -25,13 +25,13 @@ lets anyone on it reach the machine (CVE-2026-140097, fixed in Vite 8.3.7+).
 
 Every table has RLS on and **no policies**: only the server (service role) reads and writes, and each API route scopes queries to the signed-in user. Apply migrations in order:
 
-1. `supabase/migrations/20261203000000_create_core_tables.sql`: profiles, products, shelf_items, schedule_nights, step_checks, skin_checkins, feedback, push_subscriptions.
-2. `supabase/migrations/20261203010000_index_foreign_keys.sql`: foreign-key indexes.
+1. `supabase/migrations/20261203023403_create_core_tables.sql`: profiles, products, shelf_items, schedule_nights, step_checks, skin_checkins, feedback, push_subscriptions.
+2. `supabase/migrations/20261203023413_index_foreign_keys.sql`: foreign-key indexes.
 
-3. `supabase/migrations/20261203020000_tighten_constraints.sql`: keep check history, same-user foreign keys, required check-in answers.
-4. `supabase/migrations/20261203025000_product_default_usage.sql`: `products.default_usage`.
-5. `supabase/migrations/20261203030000_seed_products.sql`: the 307-product catalogue, generated from `supabase/seed/products.csv`.
-6. `supabase/migrations/20261231000000_feedback_topic_context.sql`: `feedback.topic` and `feedback.context` for Send feedback.
+3. `supabase/migrations/20261203023953_tighten_constraints.sql`: keep check history, same-user foreign keys, required check-in answers.
+4. `supabase/migrations/20261203024544_product_default_usage.sql`: `products.default_usage`.
+5. `supabase/migrations/20261203041812_seed_products.sql`: the 307-product catalogue, generated from `supabase/seed/products.csv`.
+6. `supabase/migrations/20261231192501_feedback_topic_context.sql`: `feedback.topic` and `feedback.context` for Send feedback.
 
 All are applied to the Riseset project.
 
