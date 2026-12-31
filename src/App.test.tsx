@@ -854,7 +854,7 @@ describe('App - one-tap Tonight', () => {
     await waitFor(() => expect(getHistory()).toHaveLength(1))
     expect(getSeenBefore()).toHaveLength(0)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Logged Rushmore for tonight')
+    expect(screen.getByRole('status')).toHaveTextContent('Tonight’s feature: Rushmore')
     expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument()
   })
 
@@ -972,7 +972,7 @@ describe('App - one-tap Tonight', () => {
     await waitFor(() => expect(getHistory().map((e) => e.movie.title)).toEqual(['Heat']))
     expect(getStoreSnapshot().watchlist).toHaveLength(0)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Logged Heat for tonight')
+    expect(screen.getByRole('status')).toHaveTextContent('Tonight’s feature: Heat')
   })
 
   describe('History ⋯ › Move to Seen before', () => {
@@ -1087,7 +1087,7 @@ describe('App - Log a film', () => {
     await chooseWhen('Some time ago')
 
     await waitFor(() => expect(getSeenBefore().map((e) => e.movie.title)).toEqual(['Rushmore']))
-    expect(screen.getByRole('status')).toHaveTextContent('Marked Rushmore as seen before')
+    expect(screen.getByRole('status')).toHaveTextContent('Rushmore goes down as seen before')
   })
 
   describe('the Mark as watched sheet', () => {
@@ -1155,7 +1155,7 @@ describe('App - Log a film', () => {
 
       await waitFor(() => expect(getSeenBefore()).toHaveLength(1))
       expect(getHistory()).toHaveLength(0)
-      expect(screen.getByRole('status')).toHaveTextContent('Marked Rushmore as seen before')
+      expect(screen.getByRole('status')).toHaveTextContent('Rushmore goes down as seen before')
 
       await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
       await waitFor(() => expect(getSeenBefore()).toHaveLength(0))
@@ -1361,7 +1361,7 @@ describe('App - ratings and whose pick', () => {
     await userEvent.click(await screen.findByRole('button', { name: /mark rushmore as watched/i }))
     await waitFor(() => expect(getHistory()).toHaveLength(1))
     expect(getHistory()[0].pickedBy).toBe(laura.id)
-    expect(screen.getByRole('status')).toHaveTextContent('Logged Rushmore for tonight · your pick')
+    expect(screen.getByRole('status')).toHaveTextContent('Tonight’s feature: Rushmore · your pick')
 
     await userEvent.click(screen.getByRole('button', { name: 'Change' }))
     const sheet = await screen.findByRole('dialog', { name: 'When did you watch it?' })
@@ -1473,7 +1473,7 @@ describe('App - whose turn', () => {
     await userEvent.type(screen.getByRole('searchbox'), 'rushmore')
     await userEvent.click(await screen.findByRole('button', { name: /mark rushmore as watched/i }))
     await waitFor(() => expect(getHistory()[0].pickedBy).toBe(brian.id))
-    expect(screen.getByRole('status')).toHaveTextContent(`Logged Rushmore for tonight · ${brian.name}’s pick`)
+    expect(screen.getByRole('status')).toHaveTextContent(`Tonight’s feature: Rushmore · ${brian.name}’s pick`)
     expect(screen.getByText('Your turn to pick')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Change' }))
@@ -1841,5 +1841,23 @@ describe('App - recommendations prefetch', () => {
     const asked = f.mock.calls.filter(([url]) => String(url).startsWith('/api/recommendations'))
     expect(asked).toHaveLength(1)
     expect(String(asked[0][0])).toContain('source=949')
+  })
+})
+
+describe('App - Rewind toasts', () => {
+  it('says a film is on the watchlist, then that it is in the books', async () => {
+    const appServer = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => String(url).startsWith('/api/rewind')
+      ? { ok: true, status: 200, json: async () => ({ films: [{ tmdbId: 1, title: 'Film 1', posterPath: null, releaseDate: '2019-05-01', voteAverage: 8, voteCount: 900, popularity: 1 }], formerIds: [] }) }
+      : appServer(url, init)))
+    window.location.hash = '#/rewind/2019'
+    setActiveProfileId(PROFILES[0].id)
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /add film 1 to watchlist/i }))
+    expect(await screen.findByText('Coming soon: Film 1 is on the watchlist')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Mark Film 1 as watched' }))
+    expect(await screen.findByText('Film 1 is in the books')).toBeInTheDocument()
   })
 })

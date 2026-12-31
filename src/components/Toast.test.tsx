@@ -19,14 +19,14 @@ describe('Toast', () => {
     const { rerender } = render(<Toast message="Removed Heat" onAction={() => {}} />)
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
 
-    rerender(<Toast message="Logged Heat for tonight" actionLabel="Not tonight?" onAction={() => {}} />)
+    rerender(<Toast message="Tonight’s feature: Heat" actionLabel="Not tonight?" onAction={() => {}} />)
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Not tonight?' })).toBeInTheDocument()
   })
 
   it('calls onAction from whatever the button says', () => {
     const onAction = vi.fn()
-    render(<Toast message="Logged Heat for tonight" actionLabel="Not tonight?" onAction={onAction} />)
+    render(<Toast message="Tonight’s feature: Heat" actionLabel="Not tonight?" onAction={onAction} />)
     fireEvent.click(screen.getByRole('button', { name: 'Not tonight?' }))
     expect(onAction).toHaveBeenCalledTimes(1)
   })

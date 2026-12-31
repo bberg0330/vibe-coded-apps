@@ -9,9 +9,11 @@ catchphrase in the app or the docs.
 
 - **Now:** the What's new sheet, its release notes
   (`src/data/releaseNotes.ts`), empty states and the bell panel's empty line.
-  Some stay plain: filtered lists, a film with no cast, a locked or unranked
-  Rewind year, and "Nothing left to rate".
-- **Later, one PR at a time:** toasts (no puns in toasts).
+  Some of those stay plain: filtered lists, a film with no cast, a locked or
+  unranked Rewind year, and "Nothing left to rate".
+- **Toasts, with no puns:** logging tonight, adding from Rewind, and marking a
+  film watched or seen before. Moves, pick changes, removals, deletes and
+  Plex stay plain.
 - **Stays plain, always:** tab names, button labels that start an action
   (Save, Delete, Got it, Undo), Settings, form fields, and every error or
   retry message. A joke never stands between someone and what to do next.
