@@ -15,6 +15,12 @@ describe('Learn', () => {
     expect(onOpen).toHaveBeenCalledWith('recovery-nights')
   })
 
+  it('ends with a Send feedback row that opens the feedback sheet', () => {
+    render(<Learn week={testWeek()} owned={new Set()} read={new Set()} onOpen={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: /Send feedback/ }))
+    expect(screen.getByRole('dialog', { name: 'Send feedback' })).toBeInTheDocument()
+  })
+
   it('shows every active when the week has none', () => {
     const quiet = testWeek({ morning: [], nights: testWeek().nights.map((n) => recoveryNight(n.date)) })
     render(<Learn week={quiet} owned={new Set()} read={new Set()} onOpen={() => {}} />)

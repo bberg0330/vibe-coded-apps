@@ -266,19 +266,45 @@ describe('skin check-ins', () => {
 describe('feedback', () => {
   it('saves notes and one answer per check-in week', async () => {
     const { store } = fakeStore()
-    expect((await addFeedback(store, ME, { body: 'Love the why cards' })).status).toBe(201)
+    expect((await addFeedback(store, ME, { body: 'Love the why cards', topic: 'idea' })).status).toBe(201)
     expect((await addFeedback(store, ME, { kind: 'week1', wouldMiss: 'very' })).status).toBe(201)
     expect((await addFeedback(store, ME, { kind: 'week1', wouldMiss: 'not' })).status).toBe(409)
   })
 
   it.each([
-    [{ body: '' }],
+    [{ body: '', topic: 'idea' }],
+    [{ body: 'no topic' }],
+    [{ body: 'hi', topic: 'complaint' }],
+    [{ body: 'x'.repeat(1001), topic: 'other' }],
+    [{ kind: 'week1', wouldMiss: 'very', topic: 'idea' }],
     [{ kind: 'week4' }],
-    [{ kind: 'note', body: 'hi', wouldMiss: 'very' }],
+    [{ kind: 'note', body: 'hi', topic: 'idea', wouldMiss: 'very' }],
     [{ kind: 'week2', wouldMiss: 'very' }],
   ])('rejects %j', async (input) => {
     const { store } = fakeStore()
     expect((await addFeedback(store, ME, input)).status).toBe(400)
+  })
+})
+
+describe('send feedback', () => {
+  it('saves the topic and only the known context keys', async () => {
+    const { store, feedback } = fakeStore()
+    const res = await addFeedback(store, ME, {
+      body: '  The week skipped a recovery night  ',
+      topic: 'broken',
+      context: { screen: 'learn', version: 'abc123', userAgent: 'UA', mode: 'night', standalone: true, shelf: ['secret'], email: 'x@y.z' },
+    })
+    expect(res.status).toBe(201)
+    expect(feedback).toEqual([{
+      userId: ME, kind: 'note', body: 'The week skipped a recovery night', wouldMiss: null, topic: 'broken',
+      context: { screen: 'learn', version: 'abc123', userAgent: 'UA', mode: 'night', standalone: true },
+    }])
+  })
+
+  it('accepts exactly 1,000 characters and drops a bad mode', async () => {
+    const { store, feedback } = fakeStore()
+    expect((await addFeedback(store, ME, { body: 'x'.repeat(1000), topic: 'other', context: { mode: 'dusk', userAgent: 'u'.repeat(500) } })).status).toBe(201)
+    expect(feedback[0].context).toEqual({ userAgent: 'u'.repeat(300) })
   })
 })
 
