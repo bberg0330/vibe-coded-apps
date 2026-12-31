@@ -26,4 +26,4 @@ The CSS tokens in `src/styles.css` mirror the Figma variables by name (`accent/s
 
 ## v1 scope
 
-Friends-and-family test (15–30 people). In scope: onboarding quiz → results → first week, Today (Morning/Night) with Why sheet, Week + Adjust, Shelf + add by search/name, Learn (~8 articles), missed-night note, web-push reminders after Add to Home Screen, Send feedback. Out of scope until v2: barcode scanner, duplicate-product flow, affiliate links, landing page.
+Friends-and-family test (15–30 people). In scope: onboarding quiz → results → first week, Today (Morning/Night) with Why sheet, Week + Adjust, Shelf + add by search/name, Learn (~8 articles), missed-night note, Send feedback. Out of scope until v2: web-push reminders (held while Riseset is a web app; the unused `push_subscriptions` table stays), barcode scanner, duplicate-product flow, affiliate links, landing page.
