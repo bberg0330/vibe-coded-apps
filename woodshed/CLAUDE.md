@@ -2,7 +2,7 @@
 
 A web app that teaches one person to read music and play guitar and piano: staff drills, a playable piano and fretboard, and grading of real playing through the microphone. ("Woodshedding" is musicians' slang for solo practice.) This folder is its own app. Every rule in the repo-root `CLAUDE.md` applies here too; read its Movie Night file names and Figma file as this app's own, listed below.
 
-**Status:** plan awaiting approval. Nothing is scaffolded yet, so the commands, folders and files below describe what Phase 1 creates.
+**Status:** plan approved 2026-12-31; Phase 1 is in progress. A folder or file named below that doesn't exist yet is one a later step creates.
 
 ## Who it is for
 
@@ -10,6 +10,8 @@ A complete beginner with no musical experience, who owns a guitar, plans to buy 
 
 - **Safari is the reference browser.** A feature that Safari lacks is an extra, never a step the learner must pass.
 - **The microphone is the main input.** It works in Safari and hears a guitar today and any piano later.
+- **Guitar first.** Lessons start on the guitar, with the on-screen piano showing the same notes.
+- **Designed for a Mac or iPad at arm's length,** with hands on an instrument: large notation, few taps. It must also work on an iPhone.
 - **Teach before testing.** Introduce each symbol, note or term in a short lesson before a drill uses it, and define every musical term where it first appears.
 
 ## Stack
