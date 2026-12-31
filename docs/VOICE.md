@@ -8,10 +8,10 @@ catchphrase in the app or the docs.
 ## Where it applies
 
 - **Now:** the What's new sheet, its release notes
-  (`src/data/releaseNotes.ts`), and empty states. Some stay plain: filtered
-  lists, a film with no cast, a locked or unranked Rewind year, and "Nothing
-  left to rate". The bell panel's empty line counts as an alert line.
-- **Later, one PR at a time:** alert lines, then toasts (no puns in toasts).
+  (`src/data/releaseNotes.ts`), empty states and the bell panel's empty line.
+  Some stay plain: filtered lists, a film with no cast, a locked or unranked
+  Rewind year, and "Nothing left to rate".
+- **Later, one PR at a time:** toasts (no puns in toasts).
 - **Stays plain, always:** tab names, button labels that start an action
   (Save, Delete, Got it, Undo), Settings, form fields, and every error or
   retry message. A joke never stands between someone and what to do next.

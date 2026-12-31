@@ -29,7 +29,7 @@ describe('AlertsPanel', () => {
   it('says when there is nothing new, without Clear all, and closes on Escape', async () => {
     const p = props()
     render(<AlertsPanel alerts={[]} {...p} />)
-    expect(screen.getByText(/Nothing new/)).toBeInTheDocument()
+    expect(screen.getByText(/All quiet at the box office/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Clear all' })).not.toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
     expect(p.onClose).toHaveBeenCalled()
