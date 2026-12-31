@@ -631,7 +631,7 @@ export default function App() {
    * re-added to the list.
    * `seenBefore`: save an undated "Seen before" entry instead of a movie
    * night (the sheet's "Some time ago"), with an Undo toast.
-   * `announce`: after logging tonight, show "Logged … for tonight · Not tonight?"
+   * `announce`: after logging tonight, show "Tonight’s feature: …" with "Not tonight?"
    * (off when the person just picked Tonight in the sheet).
    * `pick`: record the active profile as the picker (a ✓ tonight). Off on
    * Log a film, whose films aren't picks. `rating`: Log a film's optional rating.

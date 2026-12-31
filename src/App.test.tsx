@@ -1843,3 +1843,21 @@ describe('App - recommendations prefetch', () => {
     expect(String(asked[0][0])).toContain('source=949')
   })
 })
+
+describe('App - Rewind toasts', () => {
+  it('says a film is on the watchlist, then that it is in the books', async () => {
+    const appServer = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => String(url).startsWith('/api/rewind')
+      ? { ok: true, status: 200, json: async () => ({ films: [{ tmdbId: 1, title: 'Film 1', posterPath: null, releaseDate: '2019-05-01', voteAverage: 8, voteCount: 900, popularity: 1 }], formerIds: [] }) }
+      : appServer(url, init)))
+    window.location.hash = '#/rewind/2019'
+    setActiveProfileId(PROFILES[0].id)
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /add film 1 to watchlist/i }))
+    expect(await screen.findByText('Coming soon: Film 1 is on the watchlist')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Mark Film 1 as watched' }))
+    expect(await screen.findByText('Film 1 is in the books')).toBeInTheDocument()
+  })
+})

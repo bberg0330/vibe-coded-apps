@@ -8,10 +8,12 @@ catchphrase in the app or the docs.
 ## Where it applies
 
 - **Now:** the What's new sheet, its release notes
-  (`src/data/releaseNotes.ts`), empty states, the bell panel's empty line, and
-  the toasts for logging, saving and marking a film. Toasts take no puns.
-  Some stay plain: filtered lists, a film with no cast, a locked or unranked
-  Rewind year, and "Nothing left to rate".
+  (`src/data/releaseNotes.ts`), empty states and the bell panel's empty line.
+  Some of those stay plain: filtered lists, a film with no cast, a locked or
+  unranked Rewind year, and "Nothing left to rate".
+- **Toasts, with no puns:** logging tonight, adding from Rewind, and marking a
+  film watched or seen before. Moves, pick changes, removals, deletes and
+  Plex stay plain.
 - **Stays plain, always:** tab names, button labels that start an action
   (Save, Delete, Got it, Undo), Settings, form fields, and every error or
   retry message. A joke never stands between someone and what to do next.
