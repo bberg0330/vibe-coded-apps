@@ -110,6 +110,7 @@ describe('RatePastScreen', () => {
 
   it('shows That’s a wrap straight away when there is nothing to rate', () => {
     render(<Harness films={[]} />)
+    expect(screen.getByRole('heading', { name: 'That’s a wrap' })).toBeTruthy()
     expect(screen.getByText('Nothing left to rate')).toBeTruthy()
   })
 })
