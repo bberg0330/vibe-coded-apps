@@ -1,0 +1,135 @@
+# Woodshed
+
+A web app that teaches one person to read music and play guitar and piano: staff drills, a playable piano and fretboard, and grading of real playing through the microphone. ("Woodshedding" is musicians' slang for solo practice.) This folder is its own app. Every rule in the repo-root `CLAUDE.md` applies here too; read its Movie Night file names and Figma file as this app's own, listed below.
+
+**Status:** plan approved 2026-12-31; Phase 1 is in progress. A folder or file named below that doesn't exist yet is one a later step creates.
+
+## Who it is for
+
+A complete beginner with no musical experience, who owns a guitar, plans to buy a piano, and mainly uses Safari. So:
+
+- **Safari is the reference browser.** A feature that Safari lacks is an extra, never a step the learner must pass.
+- **The microphone is the main input.** It works in Safari and hears a guitar today and any piano later.
+- **Guitar first.** Lessons start on the guitar, with the on-screen piano showing the same notes.
+- **Designed for a Mac or iPad at arm's length,** with hands on an instrument: large notation, few taps. It must also work on an iPhone.
+- **Teach before testing.** Introduce each symbol, note or term in a short lesson before a drill uses it, and define every musical term where it first appears.
+
+## Stack
+
+Vite + React + TypeScript with plain CSS, on the same versions as Riseset, so all three apps share one toolchain. Lessons, audio and grading run in the browser; Supabase, reached through `api/`, keeps a copy of progress. Deployed from its own Vercel project with root directory `woodshed/`.
+
+Run from this folder:
+
+- `npm install`
+- `npm run dev`
+- `npm test` (Vitest, single run)
+- `npm run build` (type-check and bundle)
+
+Coding standards: the repo-root `docs/CODING_STANDARDS.md` applies, reading `src/`, `api/` and `supabase/` as `woodshed/`'s own. Its household-store rules (`applyRemoteOp`, `StoreOp`) have nothing to act on here.
+
+| Need | Choice | Why |
+| --- | --- | --- |
+| Notation | `vexflow`, imported from `vexflow/core` | Gives each note its own SVG group to colour, and draws TAB. The core entry is 191 KB gzipped against 791 KB for the default entry, which embeds its fonts |
+| Music font | Bravura `.woff2`, self-hosted in `public/fonts/` | `vexflow/core` ships no font, and its loader defaults to a public CDN |
+| Sound | Our own sampler and scheduler on Web Audio, behind an `Instrument` interface | A new instrument is a new set of samples. If we ever need effects or multi-track mixing, Tone.js (61 KB gzipped) can replace it inside `audio/` alone |
+| Piano samples | Salamander Grand Piano MP3s (30 files, 5 MB), self-hosted, loaded on demand | CC BY 3.0: the app must credit Alexander Holm |
+| Guitar samples | Acoustic guitar MP3s, self-hosted, loaded on demand | Source to be chosen; confirm the recordings' own licence, not just the package's |
+| Pitch and chord detection | Our own YIN and chord matcher | Small, pure functions we can test against recordings |
+| Progress on the device | IndexedDB through `idb` | Drills read and write it directly, so practice works offline and never waits on the network |
+| Progress in the cloud | Supabase | A copy that survives Safari clearing the site's data and follows the learner to other devices |
+| Shared state | React state and `useSyncExternalStore` | No state library |
+
+## Architecture
+
+```
+src/
+  music/       Theory: pitch, interval, key, scale, chord, tuning, fretboard. Pure.
+  engine/      Exercise generation, grading, chord matching, spaced repetition. Pure.
+  audio/       The AudioContext, samplers, metronome and scheduler.
+  input/       Note sources: microphone, on-screen, computer keyboard, MIDI.
+  notation/    Turns a Score into SVG. The only importer of vexflow.
+  data/        ProgressStore interface, its IndexedDB implementation, an in-memory fake, and sync.
+  curriculum/  Lessons as typed data.
+  hooks/       The bridge: the only place React meets audio/, input/ and data/.
+  components/  Presentational. Props in, callbacks out.
+  screens/     Compose hooks and components.
+```
+
+Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `engine` → `music`. `components` may import `notation` and `music`; `curriculum` imports only `music` and `engine` types.
+
+- **Hardware stays behind hooks.** `navigator.requestMIDIAccess`, `getUserMedia`, `AudioContext` and `indexedDB` are touched only in `audio/`, `input/` and `data/`. Those modules are plain TypeScript with no React. A component receives notes, levels and connection status as props, so it renders in a test or in Figma-comparison harnesses with no hardware.
+- **One note event for every instrument.** Each source implements `NoteSource` and emits `NoteEvent { type: 'on' | 'off', midi, velocity, time, source }`. A strum heard by the microphone is a `StrumEvent { chroma, time }`, where `chroma` is the strength of each of the 12 pitch classes. Grading reads only these two events, so a new input needs no grading change.
+- **Pure means deterministic.** `music/` and `engine/` take the clock and the random source as arguments and have no DOM access. Most tests belong here.
+- **Pitches are spelled.** Notation, keys and chords use a spelled pitch (letter, accidental, octave), because F♯ and G♭ are different notes to a reader. Convert to a MIDI number only to play or grade.
+- **Guitar is written an octave above where it sounds.** `music/` owns that conversion; `notation/` receives written pitch, and `input/` and `audio/` deal in sounding pitch.
+
+## Audio, MIDI and microphone
+
+- **One clock.** Musical time is `AudioContext.currentTime`. Schedule sound ahead on that clock with a short lookahead timer, and drive the beat light from the same schedule. `input/` converts MIDI timestamps (which use `performance.now()` time) before emitting an event.
+- **Unlock on a tap.** Create or resume the `AudioContext` inside a user gesture; browsers start it suspended otherwise.
+- **MIDI and the microphone need HTTPS or `localhost`.** A phone opening the dev server by LAN address gets neither; use a Vercel preview.
+- **Raw microphone signal.** Request it with `echoCancellation`, `noiseSuppression` and `autoGainControl` off, since voice processing distorts sustained notes. Safari turns echo cancellation on by default. Run detection in an `AudioWorklet`.
+- **The microphone hears the speakers.** While it is grading, silence reference notes and show the metronome visually, unless the user says they have headphones on. On iPhone and iPad, playback can also get quieter while the microphone is open, so close it when an exercise ends.
+- **Two listeners.** YIN names single notes. For chords, `engine/` compares the strum's chroma with chord templates, to check the chord an exercise asked for (and say which notes are missing) or to name what was played. Show the closest matches when the top two are near: in planning tests G7 was usually heard as G, because only one string plays its seventh.
+- **MIDI is an optional extra.** Safari has no Web MIDI, on Mac, iPhone or iPad; it needs Chrome, Edge or Firefox on a computer. Detect the feature and offer the microphone where it is missing.
+- **Audio stays on the device.** Never record or upload it.
+
+## Progress and sync
+
+- **The device leads.** Every answer is saved to IndexedDB first and synced in the background. A failed sync retries later and never interrupts practice.
+- **Answers are append-only.** Each has an id made on the device, so syncing is a union: sending one twice is harmless and two devices never conflict. Streaks, XP and weak notes are calculated from the answers, not synced.
+- **Safari may delete the device copy.** It can clear a site's data after 7 days of Safari use without a visit. On opening with an empty store, restore from Supabase before offering a first lesson.
+- **Sign in with an emailed code, not a link.** On iPhone and iPad a link opens in Safari, which leaves an app added to the Home Screen signed out. Practising works signed out; sign-in is offered once there is progress to keep.
+- **Supabase project:** undecided until Phase 1 step 7, the first step that needs one. Keep Woodshed out of Movie Night's project, because that is the app in daily use. Proposed: share Riseset's while both are in development. In a shared project, Woodshed's tables start with `woodshed_`, and its migrations touch nothing else.
+
+## UI
+
+- Dark is the default theme. The look is warm and a little playful, to suit the name. Colour, spacing and type tokens live in `src/styles.css`.
+- Correct and wrong always carry a second cue besides green and red (an icon, shape or label).
+- The practice view shows the exercise, the instrument, tempo and progress. Everything else waits until the exercise ends.
+- VexFlow measures text through canvas, which jsdom lacks, so note positions are meaningless in unit tests. Test the Score passed to `notation/`, and check the drawing in headless Chromium.
+
+## Figma
+
+No file yet. Create it before the first UI PR and record its key here. The repo-root "Design first" rule applies to every screen.
+
+## Roadmap
+
+Each phase ships as sequential PRs. Get approval before starting the next phase. Out of scope for these five phases: sharing with other people, and recording. A song library (stored in Supabase) is planned for after them.
+
+### Phase 1: First notes
+
+1. Scaffold the app, its CI job and the empty shell.
+2. `music/` and `engine/`: spelled pitch, exercise generator, grading, answer scheduling.
+3. Microphone input and a guitar tuner. First because it carries the most risk: try it on the learner's own guitar and device before building on it.
+4. `notation/`: treble, bass and grand staff, with notes marked correct, wrong or current.
+5. `audio/` and the on-screen piano, playable by touch, mouse and computer keyboard.
+6. The sight-reading drill, untimed: it waits for the right note from the guitar or the on-screen piano, tracks accuracy and streak, and logs every answer.
+7. Sign-in and progress sync.
+8. The first lessons: how the staff works, then notes introduced a few at a time, each followed by the drill.
+
+**Done when** a beginner can open the app in Safari, tune the guitar, learn the first notes and pass a drill on it, and weak notes come back more often, even after Safari's data is cleared.
+
+### Phase 2: Guitar
+
+Fretboard with standard and custom tunings and a left-handed view; chord diagrams; the chord listener, which checks a requested chord and names a free strum; CAGED and pentatonic shapes; TAB and standard notation that stay in step.
+
+**Done when** changing the tuning or handedness updates every fretboard, diagram and TAB, and the open chords are recognized on the learner's own guitar.
+
+### Phase 3: Rhythm and theory
+
+Metronome with beat light and BPM control; microphone latency calibration; in-tempo sight-reading with timing grades; drills for rhythm, key signatures and intervals.
+
+**Done when** every drill type feeds the same spaced repetition.
+
+### Phase 4: Piano
+
+Chord and scale visualizer with roots, intervals and fingerings; two-handed grand-staff reading; grading a real piano by microphone; Web MIDI for browsers that have it.
+
+**Done when** the Phase 1 drill can be passed on a real piano in Safari. Test MIDI once the learner owns a keyboard that has it.
+
+### Phase 5: Learning path
+
+Lessons that carry one idea across staff, guitar and piano; the dashboard with practice streak, XP and weak areas.
+
+**Done when** the C major lesson runs from staff to guitar to piano and the dashboard reflects it.
