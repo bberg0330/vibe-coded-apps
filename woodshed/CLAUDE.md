@@ -14,7 +14,7 @@ A complete beginner with no musical experience, who owns a guitar, plans to buy 
 
 ## Stack
 
-Vite + React + TypeScript with plain CSS, on the same versions as Riseset, so all three apps share one toolchain. Everything runs in the browser: there is no server, account or API. Deployed as a static site from its own Vercel project with root directory `woodshed/`.
+Vite + React + TypeScript with plain CSS, on the same versions as Riseset, so all three apps share one toolchain. Lessons, audio and grading run in the browser; Supabase, reached through `api/`, keeps a copy of progress. Deployed from its own Vercel project with root directory `woodshed/`.
 
 Run from this folder:
 
@@ -23,7 +23,7 @@ Run from this folder:
 - `npm test` (Vitest, single run)
 - `npm run build` (type-check and bundle)
 
-Coding standards: the repo-root `docs/CODING_STANDARDS.md` applies, reading `src/` as `woodshed/src/`. Its server, Supabase and household-store rules have nothing to act on here.
+Coding standards: the repo-root `docs/CODING_STANDARDS.md` applies, reading `src/`, `api/` and `supabase/` as `woodshed/`'s own. Its household-store rules (`applyRemoteOp`, `StoreOp`) have nothing to act on here.
 
 | Need | Choice | Why |
 | --- | --- | --- |
@@ -33,7 +33,8 @@ Coding standards: the repo-root `docs/CODING_STANDARDS.md` applies, reading `src
 | Piano samples | Salamander Grand Piano MP3s (30 files, 5 MB), self-hosted, loaded on demand | CC BY 3.0: the app must credit Alexander Holm |
 | Guitar samples | Acoustic guitar MP3s, self-hosted, loaded on demand | Source to be chosen; confirm the recordings' own licence, not just the package's |
 | Pitch and chord detection | Our own YIN and chord matcher | Small, pure functions we can test against recordings |
-| Persistence | IndexedDB through `idb` | Every answer is logged and queried, which outgrows `localStorage` |
+| Progress on the device | IndexedDB through `idb` | Drills read and write it directly, so practice works offline and never waits on the network |
+| Progress in the cloud | Supabase | A copy that survives Safari clearing the site's data and follows the learner to other devices |
 | Shared state | React state and `useSyncExternalStore` | No state library |
 
 ## Architecture
@@ -45,7 +46,7 @@ src/
   audio/       The AudioContext, samplers, metronome and scheduler.
   input/       Note sources: microphone, on-screen, computer keyboard, MIDI.
   notation/    Turns a Score into SVG. The only importer of vexflow.
-  data/        ProgressStore interface, its IndexedDB implementation, an in-memory fake.
+  data/        ProgressStore interface, its IndexedDB implementation, an in-memory fake, and sync.
   curriculum/  Lessons as typed data.
   hooks/       The bridge: the only place React meets audio/, input/ and data/.
   components/  Presentational. Props in, callbacks out.
@@ -68,9 +69,16 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - **Raw microphone signal.** Request it with `echoCancellation`, `noiseSuppression` and `autoGainControl` off, since voice processing distorts sustained notes. Safari turns echo cancellation on by default. Run detection in an `AudioWorklet`.
 - **The microphone hears the speakers.** While it is grading, silence reference notes and show the metronome visually, unless the user says they have headphones on. On iPhone and iPad, playback can also get quieter while the microphone is open, so close it when an exercise ends.
 - **Two listeners.** YIN names single notes. For chords, `engine/` compares the strum's chroma with chord templates, to check the chord an exercise asked for (and say which notes are missing) or to name what was played. Show the closest matches when the top two are near: in planning tests G7 was usually heard as G, because only one string plays its seventh.
-- **Safari may delete saved progress.** It can clear a site's data after 7 days of Safari use without a visit. Ask for persistent storage, prompt the learner to add the app to the Dock or Home Screen, and keep export and import working from the first release that saves anything.
 - **MIDI is an optional extra.** Safari has no Web MIDI, on Mac, iPhone or iPad; it needs Chrome, Edge or Firefox on a computer. Detect the feature and offer the microphone where it is missing.
 - **Audio stays on the device.** Never record or upload it.
+
+## Progress and sync
+
+- **The device leads.** Every answer is saved to IndexedDB first and synced in the background. A failed sync retries later and never interrupts practice.
+- **Answers are append-only.** Each has an id made on the device, so syncing is a union: sending one twice is harmless and two devices never conflict. Streaks, XP and weak notes are calculated from the answers, not synced.
+- **Safari may delete the device copy.** It can clear a site's data after 7 days of Safari use without a visit. On opening with an empty store, restore from Supabase before offering a first lesson.
+- **Sign in with an emailed code, not a link.** On iPhone and iPad a link opens in Safari, which leaves an app added to the Home Screen signed out. Practising works signed out; sign-in is offered once there is progress to keep.
+- **Supabase project:** `Daisy Grove Products`, shared with Movie Night (proposed). Woodshed's tables start with `woodshed_`, and its migrations touch nothing else.
 
 ## UI
 
@@ -85,7 +93,7 @@ No file yet. Create it before the first UI PR and record its key here. The repo-
 
 ## Roadmap
 
-Each phase ships as sequential PRs. Get approval before starting the next phase. Out of scope throughout: accounts, cloud sync, importing scores, recording.
+Each phase ships as sequential PRs. Get approval before starting the next phase. Out of scope for these five phases: sharing with other people, and recording. A song library (stored in Supabase) is planned for after them.
 
 ### Phase 1: First notes
 
@@ -94,10 +102,11 @@ Each phase ships as sequential PRs. Get approval before starting the next phase.
 3. Microphone input and a guitar tuner. First because it carries the most risk: try it on the learner's own guitar and device before building on it.
 4. `notation/`: treble, bass and grand staff, with notes marked correct, wrong or current.
 5. `audio/` and the on-screen piano, playable by touch, mouse and computer keyboard.
-6. The sight-reading drill, untimed: it waits for the right note from the guitar or the on-screen piano, tracks accuracy and streak, logs every answer, and can export and import progress.
-7. The first lessons: how the staff works, then notes introduced a few at a time, each followed by the drill.
+6. The sight-reading drill, untimed: it waits for the right note from the guitar or the on-screen piano, tracks accuracy and streak, and logs every answer.
+7. Sign-in and progress sync.
+8. The first lessons: how the staff works, then notes introduced a few at a time, each followed by the drill.
 
-**Done when** a beginner can open the app in Safari, tune the guitar, learn the first notes and pass a drill on it, and weak notes come back more often after a reload.
+**Done when** a beginner can open the app in Safari, tune the guitar, learn the first notes and pass a drill on it, and weak notes come back more often, even after Safari's data is cleared.
 
 ### Phase 2: Guitar
 
