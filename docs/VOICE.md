@@ -8,10 +8,10 @@ catchphrase in the app or the docs.
 ## Where it applies
 
 - **Now:** the What's new sheet, its release notes
-  (`src/data/releaseNotes.ts`), empty states and the bell panel's empty line.
+  (`src/data/releaseNotes.ts`), empty states, the bell panel's empty line, and
+  the toasts for logging, saving and marking a film. Toasts take no puns.
   Some stay plain: filtered lists, a film with no cast, a locked or unranked
   Rewind year, and "Nothing left to rate".
-- **Later, one PR at a time:** toasts (no puns in toasts).
 - **Stays plain, always:** tab names, button labels that start an action
   (Save, Delete, Got it, Undo), Settings, form fields, and every error or
   retry message. A joke never stands between someone and what to do next.

@@ -673,7 +673,7 @@ export default function App() {
         }
         if (listEntry) removedOnWatchRef.current.set(movie.tmdbId, listEntry)
         showUndo({
-          message: `Marked ${movie.title} as seen before`,
+          message: `${movie.title} goes down as seen before`,
           action: () => { void undoSeenBeforeMark(movie.tmdbId) },
         })
       } else {
@@ -694,8 +694,8 @@ export default function App() {
         if (announce) {
           showUndo({
             message: picker
-              ? `Logged ${movie.title} for tonight · ${possessive(picker, activeProfileId, PROFILES) ?? 'your'} pick`
-              : `Logged ${movie.title} for tonight`,
+              ? `Tonight’s feature: ${movie.title} · ${possessive(picker, activeProfileId, PROFILES) ?? 'your'} pick`
+              : `Tonight’s feature: ${movie.title}`,
             actionLabel: picker ? 'Change' : 'Not tonight?',
             action: () => setMarkSheet({ movie, via, forceLog, moveFrom: logged.watchedAt ?? undefined }),
           })
@@ -983,7 +983,7 @@ export default function App() {
       } else {
         await markSeenBefore(rewindMovie(film, availability))
         showUndo({
-          message: `Marked ${title} as watched`,
+          message: `${title} is in the books`,
           action: () => {
             unmarkSeenBefore(tmdbId)
               .catch(() => setSaveError(writeError("Couldn't undo that — is the Movie Night server still running?")))
@@ -1398,7 +1398,7 @@ export default function App() {
               const adding = !onWatchlistNow(film.tmdbId)
               const movie = rewindMovie(film, a)
               void setOnWatchlist(movie, adding).then((saved) => {
-                if (saved && adding) showUndo({ message: `Added ${film.title} to the watchlist`, action: () => { void setOnWatchlist(movie, false) } })
+                if (saved && adding) showUndo({ message: `Coming soon: ${film.title} is on the watchlist`, action: () => { void setOnWatchlist(movie, false) } })
               })
             }}
             onToggleWatched={(film, a) => { void toggleSeenBefore(film, a) }}
