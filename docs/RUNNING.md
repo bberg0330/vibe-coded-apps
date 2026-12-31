@@ -217,7 +217,7 @@ no scores on its card, with no fallback to the other two.
   from every service and rental on two nights in a row gets a kind `left` row
   ("Just left"); `movie_night_watch_availability.missed` counts the nights, so
   one flicker in TMDB's data alerts no one (migration
-  `20261221010000_alerts_just_left.sql` adds `missed` and `kind`). `/api/alerts?profile=…` serves a profile's alerts from
+  `20261221030423_alerts_just_left.sql` adds `missed` and `kind`). `/api/alerts?profile=…` serves a profile's alerts from
   the last 30 days for films still listed and unwatched; POST clears them for
   that profile. Local dev has no alerts.
 - **Plex libraries**, after alerts in the same run (the last 45 seconds): for
@@ -295,27 +295,27 @@ Vercel env vars: `OMDB_SYNC_BUDGET` (optional, default 950), `RT_SYNC_LIMIT`
 (optional, default 600), `PLEX_TOKEN_KEY`
 (sensitive; production and preview, see *Plex* above). The function
 has no public URL, so it needs no `CRON_SECRET`. Apply
-`supabase/migrations/20261123000000_score_sync.sql` and
-`supabase/migrations/20261124000000_rewind_years.sql` and
-`supabase/migrations/20261124010000_watchlist_alerts.sql` and
-`supabase/migrations/20261124020000_clear_alerts_function.sql` and
-`supabase/migrations/20261124030000_rewind_former_ids.sql` and
-`supabase/migrations/20261125000000_rewind_ranking_version.sql` and
-`supabase/migrations/20261208000000_store_revision.sql` and
-`supabase/migrations/20261218000000_plex.sql` and
-`supabase/migrations/20261219000000_rotten_tomatoes.sql` and
-`supabase/migrations/20261220000000_score_release_date.sql` and
-`supabase/migrations/20261220010000_rewind_contenders.sql` and
-`supabase/migrations/20261220020000_rt_review_counts.sql` before deploying.
-`20261220000000_score_release_date.sql` adds `movie_night_scores.released`, which the
+`supabase/migrations/20261123075242_score_sync.sql` and
+`supabase/migrations/20261124020817_rewind_years.sql` and
+`supabase/migrations/20261124023738_watchlist_alerts.sql` and
+`supabase/migrations/20261124024916_clear_alerts_function.sql` and
+`supabase/migrations/20261124025931_rewind_former_ids.sql` and
+`supabase/migrations/20261125120333_rewind_ranking_version.sql` and
+`supabase/migrations/20261208132400_store_revision.sql` and
+`supabase/migrations/20261218114155_plex.sql` and
+`supabase/migrations/20261219010350_rotten_tomatoes.sql` and
+`supabase/migrations/20261220003514_score_release_date.sql` and
+`supabase/migrations/20261220010224_rewind_contenders.sql` and
+`supabase/migrations/20261220115139_rt_review_counts.sql` before deploying.
+`20261220003514_score_release_date.sql` adds `movie_night_scores.released`, which the
 nightly sync reads and writes: without it the sync's score reads fail.
-`20261220010000_rewind_contenders.sql` adds `contenders` and `rt_settled` to
+`20261220010224_rewind_contenders.sql` adds `contenders` and `rt_settled` to
 `movie_night_rewind_years`, which the Rewind step and the Rotten Tomatoes sync read
 and write: without them the Rewind step fails, and the nightly run stops there,
 so Rotten Tomatoes, alerts and Plex are skipped too.
-`20261220020000_rt_review_counts.sql` adds `critic_review_count`, `audience_rating_count` and
+`20261220115139_rt_review_counts.sql` adds `critic_review_count`, `audience_rating_count` and
 `counts_read` to `movie_night_rt`, which `/api/rt` and the Rotten Tomatoes sync read and write:
 without them every Rotten Tomatoes lookup fails.
-`20261208000000_store_revision.sql` adds `movie_night_store.revision`, which `/api/store` writes against
+`20261208132400_store_revision.sql` adds `movie_night_store.revision`, which `/api/store` writes against
 (compare-and-swap, retried a few times, then 503): without it every store
 write fails.
