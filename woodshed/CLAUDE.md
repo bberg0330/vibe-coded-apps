@@ -91,7 +91,7 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 
 ## Figma
 
-No file yet. Create it before the first UI PR and record its key here. The repo-root "Design first" rule applies to every screen.
+File `AyqatTUabGSfuEqwxhRQB1` (Woodshed — App Design, Framebridge workspace). The CSS tokens in `src/styles.css` mirror its variables by name (`paper/ink` becomes `--paper-ink`). The repo-root "Design first" rule applies to every screen.
 
 ## Roadmap
 
