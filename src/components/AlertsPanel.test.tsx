@@ -41,4 +41,27 @@ describe('AlertsPanel', () => {
     expect(screen.queryByRole('button', { name: 'Watch tonight' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Dismiss Heat' })).toBeInTheDocument()
   })
+
+  const headings = () => screen.getAllByRole('heading').map((h) => `${h.tagName} ${h.textContent}`)
+
+  it('titles the panel after the only kind of alert it lists', () => {
+    const { rerender } = render(<AlertsPanel alerts={[a(1, 'Past Lives')]} {...props()} />)
+    expect(headings()).toEqual(['H2 Now watchable'])
+    rerender(<AlertsPanel alerts={[{ ...a(2, 'Heat'), kind: 'left' }]} {...props()} />)
+    expect(headings()).toEqual(['H2 Just left'])
+    expect(screen.getByRole('region', { name: 'Just left' })).toBeInTheDocument()
+  })
+
+  it('groups both kinds under subheadings, arrivals first', () => {
+    render(<AlertsPanel alerts={[{ ...a(1, 'Heat'), kind: 'left' }, a(2, 'Past Lives')]} {...props()} />)
+    expect(headings()).toEqual(['H2 Alerts', 'H3 Now watchable', 'H3 Just left'])
+    const arrival = screen.getByRole('button', { name: 'Dismiss Past Lives' })
+    const departure = screen.getByRole('button', { name: 'Dismiss Heat' })
+    expect(arrival.compareDocumentPosition(departure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('is just "Alerts" when there are none', () => {
+    render(<AlertsPanel alerts={[]} {...props()} />)
+    expect(headings()).toEqual(['H2 Alerts'])
+  })
 })

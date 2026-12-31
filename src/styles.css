@@ -844,6 +844,9 @@ h2 { font-size: 16px; color: var(--muted); margin: 20px 0 8px; text-transform: u
 .alerts-panel { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
 .alerts-head { display: flex; align-items: center; justify-content: space-between; }
 .alerts-head h2 { margin: 0; font-size: 16px; line-height: 22.4px; font-weight: 400; letter-spacing: .64px; text-transform: uppercase; }
+/* Only shown when both kinds are listed; the second one sits 6px further from the rows above. */
+.alerts-subhead { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--muted); }
+.alert-row + .alerts-subhead { padding-top: 6px; }
 .alerts-clear, .alert-dismiss {
   min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit;
   font-size: 11px; line-height: 15.4px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase;
