@@ -32,6 +32,12 @@ describe('Shelf', () => {
     expect(within(screen.getByRole('region', { name: 'Add-ons' })).getByText('As needed')).toBeInTheDocument()
   })
 
+  it('ends with a Send feedback row that opens the feedback sheet', () => {
+    render(<Shelf shelf={shelf} pregnant={false} now={now} onAdd={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: /Send feedback/ }))
+    expect(screen.getByRole('dialog', { name: 'Send feedback' })).toBeInTheDocument()
+  })
+
   it('filters to morning products', () => {
     render(<Shelf shelf={shelf} pregnant={false} now={now} onAdd={() => {}} />)
     fireEvent.click(screen.getByRole('button', { name: 'Morning' }))

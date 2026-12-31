@@ -1,3 +1,4 @@
+import { SendFeedback } from '../components/SendFeedback'
 import { useMemo, useState } from 'react'
 import { Button } from '../components/Button'
 import { ProductRow } from '../components/ProductRow'
@@ -80,6 +81,7 @@ export function Shelf({ shelf, pregnant, now, onAdd }: { shelf: ShelfRow[]; preg
         </section>
       ))}
       {!groups.length && <p className="footnote secondary">Nothing here yet.</p>}
+      <SendFeedback screen="shelf" />
     </main>
   )
 }

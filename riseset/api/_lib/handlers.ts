@@ -1,7 +1,8 @@
+import { FEEDBACK_MAX, FEEDBACK_TOPICS } from '../../src/lib/feedback.js'
 import { isIrritated } from '../../src/lib/feeling.js'
 import { IRRITATION_PAUSE_NIGHTS, planWeek, type ActiveClass, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
 import { addDays, isoDay, parseDay } from '../../src/lib/days.js'
-import type { Feeling, FeedbackKind, NewShelfItem, Profile, RisesetStore } from './store.js'
+import type { Feeling, FeedbackContext, NewShelfItem, WouldMiss, Profile, RisesetStore } from './store.js'
 
 /** What every handler returns; the route file writes it out. */
 export type Result = { status: number; body: unknown }
@@ -239,19 +240,45 @@ export async function deleteSkinCheckin(store: RisesetStore, userId: string, now
   return removed ? ok({ day, undone: true }) : notFound('There’s no check-in from today to undo.')
 }
 
-/** `POST /api/feedback`: a free note, or the week 1 / week 4 check-in. */
+/** Keeps only the known, non-personal context keys, clamped to short strings. */
+function sanitizeFeedbackContext(input: unknown): FeedbackContext {
+  if (!isObject(input)) return {}
+  const text = (v: unknown, max: number) => (typeof v === 'string' && v ? v.slice(0, max) : undefined)
+  const context: FeedbackContext = {
+    screen: text(input.screen, 20),
+    version: text(input.version, 40),
+    userAgent: text(input.userAgent, 300),
+    mode: oneOf(['morning', 'night'] as const, input.mode) ? input.mode : undefined,
+    standalone: typeof input.standalone === 'boolean' ? input.standalone : undefined,
+  }
+  return Object.fromEntries(Object.entries(context).filter(([, v]) => v !== undefined))
+}
+
+/** `POST /api/feedback`: a Send feedback note, or the week 1 / week 4 check-in. */
 export async function addFeedback(store: RisesetStore, userId: string, input: unknown): Promise<Result> {
   if (!isObject(input)) return bad('Send feedback as a JSON object.')
   const kind = input.kind ?? 'note'
   if (!oneOf(['note', 'week1', 'week4'] as const, kind)) return bad('Unknown feedback kind.')
-  const body = typeof input.body === 'string' ? input.body.trim().slice(0, 4000) : ''
+  const text = typeof input.body === 'string' ? input.body.trim() : ''
+  // Notes are capped by the Send feedback box; check-in comments keep the old 4,000-character trim.
+  const body = kind === 'note' ? text : text.slice(0, 4000)
   const wouldMiss = input.wouldMiss ?? null
+  const topic = input.topic ?? null
   if (kind === 'note') {
     if (!body) return bad('Write a note first.')
+    if (body.length > FEEDBACK_MAX) return bad(`Keep it to ${FEEDBACK_MAX.toLocaleString('en')} characters.`)
+    if (!oneOf(FEEDBACK_TOPICS, topic)) return bad('Pick what it’s about: broken, idea or other.')
     if (wouldMiss !== null) return bad('wouldMiss is only for check-ins.')
-  } else if (!oneOf(['very', 'somewhat', 'not'] as const, wouldMiss)) {
-    return bad('Answer "Would you miss Riseset?" with very, somewhat or not.')
+  } else {
+    if (!oneOf(['very', 'somewhat', 'not'] as const, wouldMiss)) return bad('Answer "Would you miss Riseset?" with very, somewhat or not.')
+    if (topic !== null) return bad('topic is only for notes.')
   }
-  const saved = await store.addFeedback(userId, kind as FeedbackKind, body, wouldMiss as 'very' | 'somewhat' | 'not' | null)
+  const saved = await store.addFeedback(userId, {
+    kind,
+    body,
+    wouldMiss: wouldMiss as WouldMiss | null,
+    topic: kind === 'note' ? (topic as (typeof FEEDBACK_TOPICS)[number]) : null,
+    context: sanitizeFeedbackContext(input.context),
+  })
   return saved === 'duplicate' ? { status: 409, body: { error: 'You’ve already answered this check-in.' } } : { status: 201, body: { saved: true } }
 }

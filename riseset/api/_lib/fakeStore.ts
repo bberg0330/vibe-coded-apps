@@ -1,5 +1,5 @@
 import { DEFAULT_PROFILE } from './handlers.js'
-import type { Feeling, FeedbackKind, Product, Profile, RisesetStore, ShelfRow } from './store.js'
+import type { Feeling, NewFeedback, Product, Profile, RisesetStore, ShelfRow } from './store.js'
 
 /** In-memory RisesetStore for tests. Keeps rows per user, like the real tables. */
 export function fakeStore(products: Product[] = []) {
@@ -7,7 +7,7 @@ export function fakeStore(products: Product[] = []) {
   const shelves = new Map<string, ShelfRow[]>()
   const skin: { userId: string; day: string; feeling: Feeling }[] = []
   const checks = new Set<string>()
-  const feedback: { userId: string; kind: FeedbackKind; body: string; wouldMiss: string | null }[] = []
+  const feedback: ({ userId: string } & NewFeedback)[] = []
   let nextId = 1
 
   const store: RisesetStore = {
@@ -67,9 +67,9 @@ export function fakeStore(products: Product[] = []) {
         .filter(([u, d]) => u === userId && d >= from && d <= to)
         .map(([, day, routine, shelfItemId]) => ({ day, routine: routine as 'morning' | 'night', shelfItemId }))
     },
-    async addFeedback(userId, kind, body, wouldMiss) {
-      if (kind !== 'note' && feedback.some((f) => f.userId === userId && f.kind === kind)) return 'duplicate'
-      feedback.push({ userId, kind, body, wouldMiss })
+    async addFeedback(userId, f) {
+      if (f.kind !== 'note' && feedback.some((x) => x.userId === userId && x.kind === f.kind)) return 'duplicate'
+      feedback.push({ userId, ...f })
       return 'saved'
     },
   }
