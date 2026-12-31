@@ -78,7 +78,7 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - **Answers are append-only.** Each has an id made on the device, so syncing is a union: sending one twice is harmless and two devices never conflict. Streaks, XP and weak notes are calculated from the answers, not synced.
 - **Safari may delete the device copy.** It can clear a site's data after 7 days of Safari use without a visit. On opening with an empty store, restore from Supabase before offering a first lesson.
 - **Sign in with an emailed code, not a link.** On iPhone and iPad a link opens in Safari, which leaves an app added to the Home Screen signed out. Practising works signed out; sign-in is offered once there is progress to keep.
-- **Supabase project:** `Daisy Grove Products`, shared with Movie Night (proposed). Woodshed's tables start with `woodshed_`, and its migrations touch nothing else.
+- **Supabase project:** undecided until Phase 1 step 7, the first step that needs one. Keep Woodshed out of Movie Night's project, because that is the app in daily use. Proposed: share Riseset's while both are in development. In a shared project, Woodshed's tables start with `woodshed_`, and its migrations touch nothing else.
 
 ## UI
 
