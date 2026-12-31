@@ -1,3 +1,5 @@
+import type { FeedbackTopic } from '../../src/lib/feedback.js'
+import type { Theme } from '../../src/lib/mode.js'
 import type { ActiveClass, Step, Usage } from '../../src/engine/week.js'
 
 /** A user's saved quiz answers and settings. */
@@ -40,6 +42,10 @@ export type NewShelfItem =
 
 export type Feeling = 'tight' | 'red' | 'breakout' | 'fine'
 export type FeedbackKind = 'note' | 'week1' | 'week4'
+export type WouldMiss = 'very' | 'somewhat' | 'not'
+/** Non-personal context sent with a note: never shelf contents or skin answers. */
+export type FeedbackContext = { screen?: string; version?: string; userAgent?: string; mode?: Theme; standalone?: boolean }
+export type NewFeedback = { kind: FeedbackKind; body: string; wouldMiss: WouldMiss | null; topic: FeedbackTopic | null; context: FeedbackContext }
 
 /**
  * Everything the API reads and writes. Every method takes the signed-in
@@ -62,5 +68,5 @@ export interface RisesetStore {
   setStepCheck(userId: string, check: { day: string; routine: 'morning' | 'night'; shelfItemId: string; done: boolean }): Promise<void>
   /** Ticks from `from` to `to` inclusive (YYYY-MM-DD). */
   stepChecksBetween(userId: string, from: string, to: string): Promise<{ day: string; routine: 'morning' | 'night'; shelfItemId: string }[]>
-  addFeedback(userId: string, kind: FeedbackKind, body: string, wouldMiss: 'very' | 'somewhat' | 'not' | null): Promise<'saved' | 'duplicate'>
+  addFeedback(userId: string, feedback: NewFeedback): Promise<'saved' | 'duplicate'>
 }

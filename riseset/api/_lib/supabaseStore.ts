@@ -186,8 +186,8 @@ export function supabaseStore(db: SupabaseClient): RisesetStore {
       fail('read step checks', error)
       return (data ?? []).map((r) => ({ day: r.day as string, routine: r.routine as 'morning' | 'night', shelfItemId: r.shelf_item_id as string }))
     },
-    async addFeedback(userId, kind, body, wouldMiss) {
-      const { error } = await db.from('feedback').insert({ user_id: userId, kind, body, would_miss: wouldMiss })
+    async addFeedback(userId, { kind, body, wouldMiss, topic, context }) {
+      const { error } = await db.from('feedback').insert({ user_id: userId, kind, body, would_miss: wouldMiss, topic, context })
       if (error?.code === '23505') return 'duplicate'
       fail('add feedback', error)
       return 'saved'

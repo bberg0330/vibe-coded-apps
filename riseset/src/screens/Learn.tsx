@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { SendFeedback } from '../components/SendFeedback'
 import { Button } from '../components/Button'
 import type { Article as ArticleData, ArticleId } from '../content/learn'
 import type { ActiveClass } from '../engine/week'
@@ -51,6 +52,7 @@ export function Learn({ week, owned, read, onOpen }: {
           </ul>
         </section>
       ))}
+      <SendFeedback screen="learn" />
     </main>
   )
 }
