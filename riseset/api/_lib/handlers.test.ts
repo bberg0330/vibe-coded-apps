@@ -269,6 +269,7 @@ describe('feedback', () => {
     expect((await addFeedback(store, ME, { body: 'Love the why cards', topic: 'idea' })).status).toBe(201)
     expect((await addFeedback(store, ME, { kind: 'week1', wouldMiss: 'very' })).status).toBe(201)
     expect((await addFeedback(store, ME, { kind: 'week1', wouldMiss: 'not' })).status).toBe(409)
+    expect((await addFeedback(store, ME, { kind: 'week4', wouldMiss: 'somewhat', body: 'y'.repeat(5000) })).status).toBe(201)
   })
 
   it.each([

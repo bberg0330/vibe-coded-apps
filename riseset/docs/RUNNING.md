@@ -31,6 +31,7 @@ Every table has RLS on and **no policies**: only the server (service role) reads
 3. `supabase/migrations/20261203020000_tighten_constraints.sql`: keep check history, same-user foreign keys, required check-in answers.
 4. `supabase/migrations/20261203025000_product_default_usage.sql`: `products.default_usage`.
 5. `supabase/migrations/20261203030000_seed_products.sql`: the 307-product catalogue, generated from `supabase/seed/products.csv`.
+6. `supabase/migrations/20261231000000_feedback_topic_context.sql`: `feedback.topic` and `feedback.context` for Send feedback.
 
 All are applied to the Riseset project.
 

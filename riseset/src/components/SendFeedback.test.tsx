@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { FEEDBACK_MAX, SendFeedback } from './SendFeedback'
+import { FEEDBACK_MAX } from '../lib/feedback'
+import { SendFeedback } from './SendFeedback'
 
 const api = vi.hoisted(() => vi.fn())
 vi.mock('../lib/api', async (orig) => ({ ...(await orig<typeof import('../lib/api')>()), api }))
@@ -23,6 +24,19 @@ describe('SendFeedback', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Your feedback' }), { target: { value: 'Dark mode toggle' } })
     expect(send).toBeEnabled()
     expect(screen.getByText('16 / 1,000')).toBeInTheDocument()
+  })
+
+  it('puts focus back on the row when the sheet closes', async () => {
+    api.mockResolvedValue({ saved: true })
+    render(<SendFeedback screen="learn" />)
+    const row = screen.getByRole('button', { name: /Send feedback/ })
+    row.focus()
+    fireEvent.click(row)
+    fireEvent.click(screen.getByRole('radio', { name: 'An idea' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your feedback' }), { target: { value: 'Hi' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Send feedback/ })).toHaveFocus())
   })
 
   it('caps the note at 1,000 characters', async () => {
