@@ -69,7 +69,7 @@ describe('SwipeSheet', () => {
     await yes(); await no(); await no() // Laura: Heat
     await next('Brian')
     await no(); await yes(); await yes() // Brian: Casino, Ronin
-    expect(screen.getByRole('heading', { name: 'No match tonight' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'No double feature tonight' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /pick for us/i }))
     expect(props.onPickForUs).toHaveBeenCalled()
   })
@@ -89,7 +89,7 @@ describe('SwipeSheet', () => {
 
   it('says so when fewer than two films are streamable', async () => {
     const props = setup({ deck: [entry(1, 'Heat')] })
-    expect(screen.getByText(/not enough films on your services/i)).toBeInTheDocument()
+    expect(screen.getByText(/too short a lineup to swipe/i)).toBeInTheDocument()
     await userEvent.click(screen.getAllByRole('button', { name: 'Close' })[1])
     expect(props.onClose).toHaveBeenCalled()
   })

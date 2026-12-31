@@ -61,7 +61,7 @@ describe('PickSheet', () => {
   it('says when nothing fits, and Show any length puts Any back', async () => {
     setup({ films: [entry(1, 'Heat', 170)] })
     await userEvent.click(screen.getByRole('button', { name: 'Under 90m' }))
-    expect(screen.getByText('Nothing on your services fits. Try a longer runtime.')).toBeInTheDocument()
+    expect(screen.getByText('Nothing on your services is short enough. Try a longer runtime.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Show any length' }))
     expect(screen.getByRole('heading', { name: 'Heat' })).toBeInTheDocument()
   })
@@ -87,7 +87,7 @@ describe('PickSheet when the list changes underneath it', () => {
   it('says so when nothing on the list streams on your services, without closing', () => {
     const onClose = vi.fn()
     render(<PickSheet films={[]} sourceLabel="the Watchlist" savedBy={() => 'Brian'} onWatch={vi.fn()} onClose={onClose} />)
-    expect(screen.getByText('Nothing on the Watchlist is on your services right now.')).toBeInTheDocument()
+    expect(screen.getByText('Nothing from the Watchlist is playing on your services right now.')).toBeInTheDocument()
     expect(screen.getByText('From the Watchlist')).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
   })

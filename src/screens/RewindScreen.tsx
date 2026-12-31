@@ -41,7 +41,7 @@ export function RewindScreen({ onOpenYear, history = [], onOpenYourYear }: {
       <p className="empty rewind-sub">The best of each year you missed in theaters.</p>
       {error && <ErrorRetry message="Couldn't load Rewind." onRetry={() => setAttempt((a) => a + 1)} />}
       {!error && years === null && <SkeletonRows label="Loading years" count={2} />}
-      {years && years.length === 0 && <p className="empty">No years are ready yet. The first unlocks once its scores arrive.</p>}
+      {years && years.length === 0 && <p className="empty">Coming soon: your first year. It unlocks once its scores arrive.</p>}
       {years && years.length > 0 && (
         <>
           <div className="year-grid">

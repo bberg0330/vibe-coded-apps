@@ -134,7 +134,7 @@ export function RewindYearScreen({
       {films !== null && list.length === 0 && <p className="empty">No films from {year} have enough votes to rank.</p>}
       {films && watchableOnly && loadingWhere && shown.length === 0 && <SkeletonRows label="Checking where to watch" />}
       {films && list.length > 0 && !loadingWhere && shown.length === 0 && (
-        <p className="empty">None of these are on your services or for rent right now. Turn off Watchable now to see them all.</p>
+        <p className="empty">None of these are playing on your services or for rent right now. Turn off Watchable now to see them all.</p>
       )}
       {shown.map(({ film, rank }) => {
         const watched = watchCount(film.tmdbId) > 0

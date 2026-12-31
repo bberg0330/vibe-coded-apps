@@ -141,7 +141,7 @@ export function HistoryScreen({
     return (
       <div className="screen">
         {titleRow}
-        <p className="empty">Nothing logged yet. Tap ✓ on a movie to record it.</p>
+        <p className="empty">Opening night is still ahead. Tap ✓ on a movie to record it.</p>
         {seenBeforeRow}
       </div>
     )
@@ -167,7 +167,7 @@ export function HistoryScreen({
       )}
 
       {entries.length === 0 && (
-        <p className="empty">Nothing logged yet. Tap ✓ on a movie to record it.</p>
+        <p className="empty">Opening night is still ahead. Tap ✓ on a movie to record it.</p>
       )}
 
       {entries.length > 0 && <button className="link" onClick={download}>Download JSON</button>}

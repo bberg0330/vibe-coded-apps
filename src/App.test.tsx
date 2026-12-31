@@ -615,7 +615,7 @@ describe('App - watchlist', () => {
   it('reaches the Watchlist screen from the tab bar, showing the empty state', async () => {
     await renderApp()
     await userEvent.click(screen.getByRole('button', { name: 'Watchlist' }))
-    expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/The marquee is wide open/)).toBeInTheDocument()
   })
 })
 
@@ -710,14 +710,14 @@ describe('App - faster navigation', () => {
     expect(screen.queryByRole('button', { name: /^back to/i })).not.toBeInTheDocument() // Search is home
 
     await userEvent.click(within(tabs()).getByRole('button', { name: 'Watchlist' }))
-    await screen.findByText(/Nothing saved yet/)
+    await screen.findByText(/The marquee is wide open/)
     expect(screen.getByRole('button', { name: 'Back to Search' })).toHaveTextContent('‹ Search')
   })
 
   it('tab taps reset history, so Back from a tab goes home and never replays earlier tabs', async () => {
     await renderApp()
     await userEvent.click(within(tabs()).getByRole('button', { name: 'Watchlist' }))
-    await screen.findByText(/Nothing saved yet/)
+    await screen.findByText(/The marquee is wide open/)
     await userEvent.click(within(tabs()).getByRole('button', { name: 'History' }))
     await userEvent.click(within(tabs()).getByRole('button', { name: 'Rewind' }))
     expect(await screen.findByRole('heading', { name: 'Rewind' })).toBeInTheDocument()
@@ -790,7 +790,7 @@ describe('App - faster navigation', () => {
     const go = vi.spyOn(window.history, 'go').mockImplementation(() => {}) // history.go does nothing: no popstate arrives
     try {
       await userEvent.click(within(tabs()).getByRole('button', { name: 'Watchlist' }))
-      await screen.findByText(/Nothing saved yet/)
+      await screen.findByText(/The marquee is wide open/)
       expect(go).toHaveBeenCalled()
       expect(window.location.hash).toBe('#/watchlist')
       // A later Back is an ordinary one-step Back, not another tab reset.
@@ -822,7 +822,7 @@ describe('App - tab bar', () => {
     await renderApp()
     const tabs = screen.getByRole('navigation', { name: 'Main' })
     await userEvent.click(within(tabs).getByRole('button', { name: 'Watchlist' }))
-    await screen.findByText(/Nothing saved yet/)
+    await screen.findByText(/The marquee is wide open/)
 
     await userEvent.click(within(tabs).getByRole('button', { name: 'Search' }))
     expect(await screen.findByRole('searchbox')).toBeInTheDocument()
@@ -1597,7 +1597,7 @@ describe('App - swipe together', () => {
     await swipe(/watch it/i); await swipe(/not tonight/i) // Laura likes one film
     await userEvent.click(await within(sheet).findByRole('button', { name: `${brian.name}’s turn` }))
     await swipe(/not tonight/i); await swipe(/watch it/i) // Brian likes the other: no overlap
-    expect(within(sheet).getByRole('heading', { name: 'No match tonight' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('heading', { name: 'No double feature tonight' })).toBeInTheDocument()
   })
 })
 
@@ -1642,7 +1642,7 @@ describe('App - watch again', () => {
     await renderApp(laura.id)
     await userEvent.click(await screen.findByRole('button', { name: /watch again/i }))
     const sheet = await screen.findByRole('dialog', { name: 'Watch again' })
-    expect(await within(sheet).findByText('Nothing to watch again')).toBeInTheDocument()
+    expect(await within(sheet).findByText('No encore tonight')).toBeInTheDocument()
   })
 })
 

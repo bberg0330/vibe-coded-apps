@@ -7,9 +7,9 @@ catchphrase in the app or the docs.
 
 ## Where it applies
 
-- **Now:** the What's new sheet and its release notes
-  (`src/data/releaseNotes.ts`).
-- **Later, one PR at a time:** toasts, empty states and alert lines.
+- **Now:** the What's new sheet, its release notes
+  (`src/data/releaseNotes.ts`), and empty states.
+- **Later, one PR at a time:** alert lines, then toasts (no puns in toasts).
 - **Stays plain, always:** tab names, button labels that start an action
   (Save, Delete, Got it, Undo), Settings, form fields, and every error or
   retry message. A joke never stands between someone and what to do next.
