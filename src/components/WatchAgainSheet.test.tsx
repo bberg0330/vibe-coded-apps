@@ -29,7 +29,7 @@ describe('WatchAgainSheet', () => {
   it('shows an empty state with Close when nothing is streamable', async () => {
     const onClose = vi.fn()
     render(<WatchAgainSheet films={[]} onOpen={vi.fn()} onClose={onClose} />)
-    expect(screen.getByText('Nothing to watch again')).toBeInTheDocument()
+    expect(screen.getByText('No encore tonight')).toBeInTheDocument()
     await userEvent.click(screen.getAllByRole('button', { name: 'Close' })[1])
     expect(onClose).toHaveBeenCalled()
   })

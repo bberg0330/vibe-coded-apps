@@ -81,12 +81,12 @@ describe('RatePastScreen', () => {
     expect(screen.getByRole('heading', { name: 'The Heat' })).toBeTruthy()
   })
 
-  it('ends with All caught up and the number rated', () => {
+  it('ends with That’s a wrap and the number rated', () => {
     const onDone = vi.fn()
     render(<Harness films={films.slice(0, 2)} onDone={onDone} />)
     fireEvent.click(screen.getByRole('radio', { name: 'Liked it' }))
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
-    expect(screen.getByRole('heading', { name: 'All caught up' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'That’s a wrap' })).toBeTruthy()
     expect(screen.getByText('You rated 1 film')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(onDone).toHaveBeenCalled()
@@ -108,8 +108,9 @@ describe('RatePastScreen', () => {
     expect(screen.getByText('You rated 0 films')).toBeTruthy()
   })
 
-  it('shows All caught up straight away when there is nothing to rate', () => {
+  it('shows That’s a wrap straight away when there is nothing to rate', () => {
     render(<Harness films={[]} />)
+    expect(screen.getByRole('heading', { name: 'That’s a wrap' })).toBeTruthy()
     expect(screen.getByText('Nothing left to rate')).toBeTruthy()
   })
 })

@@ -58,7 +58,7 @@ export function SeenBeforeScreen({ version, onUnmark, onAddDate }: {
       <h1 className="rewind-title">Seen before</h1>
       <p className="empty rewind-sub">
         {entries.length === 0
-          ? 'Nothing here yet. Films you mark as watched some time ago collect here.'
+          ? 'No encores yet. Films you mark as watched some time ago collect here.'
           : `${entries.length} ${entries.length === 1 ? 'film' : 'films'} · grouped by release year`}
       </p>
       {groupByYear(entries).map(({ year, entries: films }) => {

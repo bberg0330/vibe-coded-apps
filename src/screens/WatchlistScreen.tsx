@@ -120,7 +120,7 @@ export function WatchlistScreen({
       <div className="screen">
         <h1>Watchlist</h1>
         <p className="empty">
-          Nothing saved yet. Tap the bookmark on any film to add it to the household watchlist.
+          The marquee is wide open. Tap the bookmark on any film to add it to the watchlist.
         </p>
       </div>
     )

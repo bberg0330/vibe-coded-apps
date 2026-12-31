@@ -43,7 +43,7 @@ afterEach(() => {
 describe('HistoryScreen', () => {
   it('invites a first entry when empty', () => {
     render(<HistoryScreen />)
-    expect(screen.getByText(/nothing logged yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/opening night is still ahead/i)).toBeInTheDocument()
   })
 
   it('lists watched films newest first', async () => {
@@ -195,7 +195,7 @@ describe('HistoryScreen', () => {
       render(<HistoryScreen />)
 
       expect(screen.getByText('Tonight')).toBeInTheDocument()
-      expect(screen.getByText(/nothing logged yet/i)).toBeInTheDocument()
+      expect(screen.getByText(/opening night is still ahead/i)).toBeInTheDocument()
     })
 
     it('does not render a cancel control when onCancelWatching is omitted', async () => {
@@ -260,7 +260,7 @@ describe('HistoryScreen', () => {
 
     it('is there on an empty History too, where it matters most', () => {
       render(<HistoryScreen onAddFilm={() => {}} />)
-      expect(screen.getByText(/nothing logged yet/i)).toBeInTheDocument()
+      expect(screen.getByText(/opening night is still ahead/i)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: '+ Add a film' })).toBeInTheDocument()
     })
 

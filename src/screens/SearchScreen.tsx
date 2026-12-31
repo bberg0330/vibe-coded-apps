@@ -325,7 +325,7 @@ export function SearchScreen({
         <ErrorRetry message="Couldn't reach TMDB." onRetry={() => setAttempt((a) => a + 1)} />
       )}
       {status === 'done' && results.length === 0 && (
-        <p className="empty">No movies found for "{query.trim()}".</p>
+        <p className="empty">Nothing on the bill for "{query.trim()}".</p>
       )}
 
       {results.map((movie) => (

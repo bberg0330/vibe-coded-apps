@@ -48,7 +48,7 @@ export function YourYearScreen({ year, history, profiles, onChangeYear, onOpenFi
       </div>
 
       {recap.films === 0 ? (
-        <p className="empty">No movie nights logged in {year}.</p>
+        <p className="empty">No movie nights on the {year} bill.</p>
       ) : (
         <>
           <section className="stat-card" aria-label="Totals">

@@ -129,7 +129,7 @@ export function FilmographyScreen({
       )}
       {nothing && (
         <p className="empty">
-          Nothing from {actor.name} is streaming or available to rent right now.
+          Nothing from {actor.name} is playing on streaming or for rent right now.
         </p>
       )}
 

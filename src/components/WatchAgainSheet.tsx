@@ -16,7 +16,7 @@ type Props = {
 
 /**
  * Watch again: films the household loved at least a year ago, ❤️ from everyone first, then the
- * longest ago. Tapping a row opens the film. Nothing streamable shows "Nothing to watch again".
+ * longest ago. Tapping a row opens the film. Nothing streamable shows "No encore tonight".
  * Figma: Movie Night UX/UI Baseline · 03 Screens · 32. .sheet.pick-sheet
  */
 export function WatchAgainSheet({ films, onOpen, onClose }: Props) {
@@ -27,7 +27,7 @@ export function WatchAgainSheet({ films, onOpen, onClose }: Props) {
   } else if (films.length === 0) {
     body = (
       <div className="swipe-handoff">
-        <h3 className="pick-title">Nothing to watch again</h3>
+        <h3 className="pick-title">No encore tonight</h3>
         <p className="pick-meta">No film you both loved is on your services right now.</p>
         <Button variant="secondary" onClick={onClose}>Close</Button>
       </div>

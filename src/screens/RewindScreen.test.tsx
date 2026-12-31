@@ -27,7 +27,7 @@ describe('RewindScreen', () => {
   it('says when no years are ready yet', async () => {
     vi.mocked(getRewindYears).mockResolvedValue([])
     render(<RewindScreen onOpenYear={() => {}} />)
-    expect(await screen.findByText(/No years are ready yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Coming soon: your first year/)).toBeInTheDocument()
   })
 
   it('going back restores where the years were scrolled, once they load', async () => {

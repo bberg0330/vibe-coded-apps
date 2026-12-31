@@ -87,7 +87,7 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
         {checking ? (
           <div className="pick-empty" aria-live="polite"><p>Checking what’s streaming…</p></div>
         ) : films.length === 0 ? (
-          <div className="pick-empty" aria-live="polite"><p>Nothing on {sourceLabel} is on your services right now.</p></div>
+          <div className="pick-empty" aria-live="polite"><p>Nothing from {sourceLabel} is playing on your services right now.</p></div>
         ) : film ? (
           <>
             <div className="pick-film" aria-live="polite">
@@ -112,7 +112,7 @@ export function PickSheet({ films, sourceLabel, savedBy, onWatch, onClose, rando
           </>
         ) : (
           <div className="pick-empty">
-            <p>Nothing on your services fits. Try a longer runtime.</p>
+            <p>Nothing on your services is short enough. Try a longer runtime.</p>
             <Button onClick={() => setFilter('any')}>Show any length</Button>
           </div>
         )}

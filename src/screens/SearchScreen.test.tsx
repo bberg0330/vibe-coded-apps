@@ -89,7 +89,7 @@ describe('SearchScreen', () => {
     render(<SearchScreen debounceMs={0} onOpenMovie={vi.fn()} onToggleWatched={vi.fn()} watchCountFor={() => 0} />)
     await userEvent.type(screen.getByRole('searchbox'), 'zzzz')
 
-    expect(await screen.findByText(/no movies found/i)).toBeInTheDocument()
+    expect(await screen.findByText(/nothing on the bill for/i)).toBeInTheDocument()
   })
 
   it('offers a retry when the request fails', async () => {

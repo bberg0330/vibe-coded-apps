@@ -49,7 +49,7 @@ function FilmCard({ entry, plex }: { entry: WatchlistEntry; plex?: PlexFilm }) {
 /**
  * Swipe together: each profile in turn says yes or no to the deck, passing one phone
  * between them ("Pass to Brian"). Films everyone liked are the matches: a list to choose
- * from, the one film, or "No match tonight" with a way into Pick for us. Swipes live in
+ * from, the one film, or "No double feature tonight" with a way into Pick for us. Swipes live in
  * this component only; closing the sheet forgets them. ✓ / ✗ are plain buttons, no gestures.
  * Figma: Movie Night UX/UI Baseline · 03 Screens · 28. .sheet.pick-sheet
  */
@@ -88,7 +88,7 @@ export function SwipeSheet({ deck, profiles, plex, onWatch, onPickForUs, onClose
   } else if (step === 'small') {
     body = (
       <div className="pick-empty">
-        <p>Not enough films on your services to swipe. Save a few more to the Watchlist.</p>
+        <p>Your services have too short a lineup to swipe. Save a few more to the Watchlist.</p>
         {closeBtn}
       </div>
     )
@@ -116,7 +116,7 @@ export function SwipeSheet({ deck, profiles, plex, onWatch, onPickForUs, onClose
   } else if (matches.length === 0) {
     body = (
       <div className="swipe-handoff">
-        <h3 className="pick-title">No match tonight</h3>
+        <h3 className="pick-title">No double feature tonight</h3>
         <p className="pick-meta">Nothing made both your lists. Want us to pick one?</p>
         <div className="pick-actions">
           <Button onClick={onPickForUs}><span aria-hidden="true">🎲 </span>Pick for us</Button>
