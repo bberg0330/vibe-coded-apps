@@ -389,7 +389,7 @@ export function supabaseAlertStore(): AlertStore | undefined {
       return ((data ?? []) as Row[]).map(toAlert)
     },
     async clear(profileId, ids) {
-      // One atomic UPDATE (supabase/migrations/20261124020000_clear_alerts_function.sql),
+      // One atomic UPDATE (supabase/migrations/20261124024916_clear_alerts_function.sql),
       // so two profiles clearing at once can't lose each other's clear.
       const { error } = await supabase.rpc('movie_night_clear_alerts', { p_profile: profileId, p_ids: ids ?? null })
       if (error) throw error
