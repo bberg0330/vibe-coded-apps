@@ -2,11 +2,16 @@
 
 ## Setup
 
-Keys live in `.env.local` (gitignored):
+Local keys live in `.env.local` (gitignored). The dev server reads them; they
+never reach the browser, so don't give them a `VITE_` prefix.
 
-- `VITE_TMDB_TOKEN` — TMDB **v4 API Read Access Token**, from
+- `TMDB_TOKEN`: TMDB **v4 API Read Access Token**, from
   https://www.themoviedb.org/settings/api
-- `VITE_OMDB_KEY` — from https://www.omdbapi.com/apikey.aspx
+- `OMDB_KEY`: from https://www.omdbapi.com/apikey.aspx
+- `HOUSEHOLD_PASSCODE` and `SESSION_SECRET` (optional): set both to try the
+  passcode screen. Without them, dev accepts any passcode.
+
+Every variable production needs is listed in the [README](../README.md).
 
 Install dependencies:
 
@@ -83,22 +88,21 @@ actually used to look anything up.
 
 ## Where your data lives
 
-History and subscription settings live in `data/store.json`, on this Mac —
-not in the browser. Both phones and the laptop read and write the same
-file, so there is one shared record.
+**Production** keeps the household's data in Supabase: history, watchlist, what's
+being watched and service settings in `movie_night_store`, and the score cache
+in `movie_night_scores`. Every device reads and writes through `/api/*`.
 
-Every change is committed to the local git repo automatically, so a full
-history of every movie night is recoverable with `git log data/store.json`.
+**Local dev** never touches Supabase. `npm run dev` keeps its own copy in files,
+separate from production:
 
-The Tomatometer cache lives in `data/scores.json`. It is also shared across
-devices via the same server, but it is deliberately gitignored and never
-committed — it is regenerable, so committing it would only bury the
-movie-night commits from `data/store.json` in noise.
+- `data/store.json` holds the same household data. Each change is committed to
+  the local git repo automatically, so `git log data/store.json` shows the
+  history.
+- `data/scores.json` is the local score cache. It is gitignored because it can
+  be regenerated.
 
-If the app says it can't reach the server, the dev server has stopped —
-restart it with `npm run dev:lan` (or `npm run dev` if you only use it on
-the Mac). It will never show an empty history in that
-situation, because an empty list looks exactly like lost data.
+If the app says it can't reach the Movie Night server during local dev, restart
+it with `npm run dev:lan` (or `npm run dev` if you only use it on the Mac).
 
 ## Offline shell
 
