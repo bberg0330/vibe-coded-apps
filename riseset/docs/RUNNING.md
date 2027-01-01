@@ -32,7 +32,7 @@ Every table has RLS on and **no policies**: only the server (service role) reads
 4. `supabase/migrations/20261203024544_product_default_usage.sql`: `products.default_usage`.
 5. `supabase/migrations/20261203041812_seed_products.sql`: the 307-product catalogue, generated from `supabase/seed/products.csv`.
 6. `supabase/migrations/20261231192501_feedback_topic_context.sql`: `feedback.topic` and `feedback.context` for Send feedback.
-7. `supabase/migrations/20270101153000_shelf_item_dates.sql`: start and retire dates on shelf items, `not_scheduled`, and the `riseset_save_shelf_item` function (server only).
+7. `supabase/migrations/20270101154940_shelf_item_dates.sql`: start and retire dates and earlier use on shelf items, `not_scheduled`, and the `riseset_save_shelf_item` function (server only).
 
 All are applied to the Riseset project.
 

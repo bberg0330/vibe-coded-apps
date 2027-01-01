@@ -48,7 +48,7 @@ export function fakeStore(products: Product[] = []) {
           ? { productId: null, brand: item.custom.brand ?? null, name: item.custom.name, step: item.custom.step, activeClass: item.custom.activeClass }
           : (() => { throw new Error('bad item') })()
       retireAll(userId, retire)
-      const row: ShelfRow = { id: `item-${nextId++}`, ...details, usage: item.usage, inUse: true, startedOn: item.startedOn, retiredOn: null }
+      const row: ShelfRow = { id: `item-${nextId++}`, ...details, usage: item.usage, inUse: true, startedOn: item.startedOn, retiredOn: null, earlier: [] }
       shelves.set(userId, [...(shelves.get(userId) ?? []), row])
       return { ...row }
     },

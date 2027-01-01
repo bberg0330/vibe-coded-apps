@@ -1,8 +1,8 @@
 import { CHECKIN_KINDS, FEEDBACK_MAX, FEEDBACK_TOPICS, WOULD_MISS, type WouldMiss } from '../../src/lib/feedback.js'
 import { isIrritated } from '../../src/lib/feeling.js'
-import { IRRITATION_PAUSE_NIGHTS, isNightActive, isScheduled, planWeek, type ActiveClass, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
-import { addDays, isoDay, parseDay } from '../../src/lib/days.js'
-import type { Feeling, FeedbackContext, NewShelfItem, Profile, RisesetStore, ShelfRow } from './store.js'
+import { IRRITATION_PAUSE_NIGHTS, isNightActive, planWeek, type ActiveClass, type PlanDates, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
+import { addDays, isoDay, parseDay, weekdayIndex } from '../../src/lib/days.js'
+import type { Feeling, FeedbackContext, NewShelfItem, Profile, RisesetStore, ShelfPatch, ShelfRow } from './store.js'
 
 /** What every handler returns; the route file writes it out. */
 export type Result = { status: number; body: unknown }
@@ -118,8 +118,11 @@ async function shelfToday(store: RisesetStore, userId: string, now: Date) {
   return { shelf, today: todayIn((profile ?? DEFAULT_PROFILE).timeZone, now) }
 }
 
+/** What decides whether two products compete for the same nights. */
+type Kind = Pick<ShelfRow, 'activeClass' | 'step'>
+
 /** The ids in `retire`, or an error: each must be another in-use product of the same kind of night active. */
-function retireIds(input: unknown, shelf: ShelfRow[], item: Pick<ShelfRow, 'activeClass' | 'step'> & { id?: string }): string[] | Result {
+function retireIds(input: unknown, shelf: ShelfRow[], item: Kind & { id?: string }): string[] | Result {
   if (input === undefined) return []
   if (!Array.isArray(input) || !input.every((id) => typeof id === 'string')) return bad('retire must be a list of item ids.')
   const ids = [...new Set(input as string[])]
@@ -135,7 +138,7 @@ export async function addToShelf(store: RisesetStore, userId: string, input: unk
   if (!isObject(input)) return bad('Send the product as a JSON object.')
   if ('usage' in input && !oneOf(USAGES, input.usage)) return bad('Unknown usage.')
   let item: NewShelfItem & { usage: Usage }
-  let kind: Pick<ShelfRow, 'activeClass' | 'step'>
+  let kind: Kind
   if (typeof input.productId === 'string') {
     const product = await store.getProduct(input.productId)
     if (!product) return notFound('That product isn’t in the catalogue.')
@@ -162,11 +165,22 @@ export async function addToShelf(store: RisesetStore, userId: string, input: unk
   return { status: 201, body: { item: saved } }
 }
 
+/** How far back the app ever shows a night; older spells are dropped. */
+const HISTORY_DAYS = 14
+
+/** Dates for an item used in a new way from `from`: how it was used until then moves into its history. */
+function newSpell(current: ShelfRow, from: string, today: string): PlanDates {
+  const until = current.inUse ? from : current.retiredOn
+  const last = until && (!current.startedOn || current.startedOn < until) ? [{ from: current.startedOn, until, usage: current.usage }] : []
+  const earlier = [...current.earlier, ...last].filter((e) => e.until > addDays(today, -HISTORY_DAYS))
+  return { startedOn: from, retiredOn: null, earlier }
+}
+
 /** `PATCH /api/shelf?id=`: change usage, or retire / restore an item, retiring any it replaces. */
 export async function updateShelf(store: RisesetStore, userId: string, itemId: unknown, input: unknown, now: Date): Promise<Result> {
   if (typeof itemId !== 'string' || !itemId) return bad('Missing item id.')
   if (!isObject(input)) return bad('Send the changes as a JSON object.')
-  const patch: { usage?: Usage; inUse?: boolean; startedOn?: string; retiredOn?: string | null } = {}
+  const patch: ShelfPatch = {}
   if ('usage' in input) {
     if (!oneOf(USAGES, input.usage)) return bad('Unknown usage.')
     patch.usage = input.usage
@@ -184,12 +198,11 @@ export async function updateShelf(store: RisesetStore, userId: string, itemId: u
   if (ids.length && !(patch.inUse ?? current.inUse)) return bad('A retired product can’t replace another one.')
 
   const changesOn = isNightActive(current) ? await nextOpenNight(store, userId, shelf, today) : today
-  if (patch.inUse === false && current.inUse) patch.retiredOn = changesOn
-  if (patch.inUse && !current.inUse) patch.retiredOn = null
-  // Joining the plan starts from now, unless it was only retired today and so never left it.
-  const stillInPlan = isScheduled(current) && (current.inUse || (current.retiredOn !== null && current.retiredOn >= today))
-  const joinsPlan = (patch.inUse ?? current.inUse) && isScheduled({ usage: patch.usage ?? current.usage })
-  if (joinsPlan && !stillInPlan) patch.startedOn = changesOn
+  const nowInUse = patch.inUse ?? current.inUse
+  if (!nowInUse && patch.usage !== undefined) return bad('Bring the product back before changing when you use it.')
+  if (!nowInUse && current.inUse) patch.retiredOn = changesOn
+  const isNewSpell = nowInUse && (!current.inUse || (patch.usage !== undefined && patch.usage !== current.usage))
+  if (isNewSpell) Object.assign(patch, newSpell(current, changesOn, today))
   const item = await store.updateShelfItem(userId, itemId, patch, ids.length ? { ids, on: changesOn } : undefined)
   return item ? ok({ item }) : notFound('That item isn’t on your shelf.')
 }
@@ -203,7 +216,7 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
   const [profile, shelf] = await Promise.all([store.getProfile(userId), store.listShelf(userId)])
   const p = profile ?? DEFAULT_PROFILE
   const today = todayIn(p.timeZone, now)
-  const weekday = (parseDay(today).getDay() + 6) % 7
+  const weekday = weekdayIndex(parseDay(today))
   const weekStart = addDays(today, -weekday)
   const yesterday = addDays(today, -1)
   const [checkins, checks] = await Promise.all([
@@ -219,6 +232,7 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
     inUse: s.inUse,
     startedOn: s.startedOn,
     retiredOn: s.retiredOn,
+    earlier: s.earlier,
   }))
   const skinCheckins = checkins.map((c) => ({ day: parseDay(c.day), feeling: c.feeling }))
   const planFrom = (start: string) =>

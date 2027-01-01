@@ -2,7 +2,9 @@
 -- product never rewrites past nights. Null started_on means always.
 alter table public.shelf_items
   add column started_on date,
-  add column retired_on date;
+  add column retired_on date,
+  -- Recent earlier spells: [{"from": date|null, "until": date, "usage": text}].
+  add column earlier_use jsonb not null default '[]' check (jsonb_typeof(earlier_use) = 'array');
 
 -- 'not_scheduled': kept on the shelf, but out of the week until the user says so.
 alter table public.shelf_items drop constraint shelf_items_usage_check;
@@ -34,7 +36,8 @@ begin
       usage = case when p_fields ? 'usage' then p_fields->>'usage' else usage end,
       in_use = case when p_fields ? 'in_use' then (p_fields->>'in_use')::boolean else in_use end,
       started_on = case when p_fields ? 'started_on' then (p_fields->>'started_on')::date else started_on end,
-      retired_on = case when p_fields ? 'retired_on' then (p_fields->>'retired_on')::date else retired_on end
+      retired_on = case when p_fields ? 'retired_on' then (p_fields->>'retired_on')::date else retired_on end,
+      earlier_use = case when p_fields ? 'earlier_use' then p_fields->'earlier_use' else earlier_use end
     where user_id = p_user_id and id = p_item_id
     returning id into v_id;
     if v_id is null then

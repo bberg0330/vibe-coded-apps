@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { ActiveClass, Step, Usage } from '../engine/week'
+import { isNightActive, type ActiveClass, type Step, type Usage } from '../engine/week'
 import { Button } from '../components/Button'
 import { DayChip } from '../components/DayChip'
 import { QuizOption } from '../components/QuizOption'
@@ -9,7 +9,6 @@ import {
   ACTIVE_OPTIONS,
   activeHint,
   fitsYourWeek,
-  isNightActive,
   STEP_OPTIONS,
   USAGE_OPTIONS,
   type Product,
@@ -45,7 +44,7 @@ export function AddProduct({ shelf, pregnant, now: nowProp, onAdded, onClose }: 
       if (!item || typeof item.id !== 'string') throw new Error('We couldn’t add it. Try again in a moment.')
       onAdded(item)
       // Only a night active moves the week around; anything else goes straight back.
-      if (isNightActive(item.activeClass) && fitsYourWeek(shelf, [...shelf, item], item.id, pregnant, now).scheduled) {
+      if (isNightActive(item) && fitsYourWeek(shelf, [...shelf, item], item.id, pregnant, now).scheduled) {
         setView({ kind: 'fits', added: item, before: shelf })
       } else {
         onClose()

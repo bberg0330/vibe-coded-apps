@@ -291,16 +291,56 @@ describe('changing the shelf midweek', () => {
     expect((await week(store, day(9))).lastNight).toMatchObject({ kind: 'recovery', activeName: null })
   })
 
-  it('brings a product back from tonight, and undoes a same-day retire completely', async () => {
+  it('brings a product back from tonight', async () => {
     const { store } = await setUp()
     const id = await idOf(store, 'Retinal Serum')
     await updateShelf(store, ME, id, { inUse: false }, day(9))
     expect(await actives(store, day(9))).toEqual([id])
     await updateShelf(store, ME, id, { inUse: true }, day(9, 18))
-    expect((await store.listShelf(ME)).find((s) => s.id === id)).toMatchObject({ inUse: true, startedOn: '2026-11-02', retiredOn: null })
+    expect(await actives(store, day(9))).toEqual([id, id])
     await updateShelf(store, ME, id, { inUse: false }, day(9))
-    await updateShelf(store, ME, id, { inUse: true }, day(11))
-    expect((await store.listShelf(ME)).find((s) => s.id === id)).toMatchObject({ inUse: true, startedOn: '2026-12-11', retiredOn: null })
+    await updateShelf(store, ME, id, { inUse: true }, day(12))
+    // Tuesday was used and Friday was missed while it was retired.
+    expect(await actives(store, day(12))).toEqual([id])
+    expect((await store.listShelf(ME)).find((s) => s.id === id)).toMatchObject({ inUse: true, startedOn: '2026-12-12', retiredOn: null })
+  })
+
+  it.each(['not_scheduled', 'as_needed', 'morning'])('keeps past nights when usage changes to %s and back', async (usage) => {
+    const { store } = await setUp()
+    const first = await idOf(store, 'Retinal Serum')
+    await addToShelf(store, ME, { productId: 'p-crystal' }, SET_UP)
+    const before = await actives(store, day(9))
+    await tick(store, before[0], day(8), '2026-12-08')
+    const used = before[0]
+    const other = (await store.listShelf(ME)).find((s) => s.activeClass === 'retinoid' && s.id !== used)!.id
+    expect([used, other]).toContain(first)
+    await updateShelf(store, ME, used, { usage }, day(9))
+    expect(await actives(store, day(9))).toEqual([used, other])
+    expect((await week(store, day(9))).lastNight.activeDone).toBe(true)
+    await updateShelf(store, ME, used, { usage: 'auto' }, day(9))
+    expect((await actives(store, day(9)))[0]).toBe(used)
+  })
+
+  it('only changes the usage of a product in use', async () => {
+    const { store } = await setUp()
+    const id = await idOf(store, 'Retinal Serum')
+    expect((await updateShelf(store, ME, id, { inUse: false, usage: 'as_needed' }, NOW)).status).toBe(400)
+  })
+
+  it('drops history too old to show', async () => {
+    const { store } = await setUp()
+    const id = await idOf(store, 'Retinal Serum')
+    await updateShelf(store, ME, id, { inUse: false }, new Date('2026-11-10T15:00:00Z'))
+    await updateShelf(store, ME, id, { inUse: true }, day(9))
+    expect((await store.listShelf(ME)).find((s) => s.id === id)!.earlier).toEqual([])
+  })
+
+  it('still takes ticks for nights before a product was retired', async () => {
+    const { store } = await setUp()
+    const id = await idOf(store, 'Retinal Serum')
+    await updateShelf(store, ME, id, { inUse: false }, day(9))
+    expect((await tick(store, id, day(9), '2026-12-08')).status).toBe(200)
+    expect((await tick(store, id, day(9), '2026-12-09')).status).toBe(400)
   })
 
   it('schedules a product that was kept out of the week, from tonight', async () => {

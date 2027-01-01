@@ -1,4 +1,5 @@
-import { planWeek, type ActiveClass, type Night, type Step, type Usage } from '../engine/week'
+import { isNightActive, planWeek, type ActiveClass, type Night, type PlanDates, type Step, type Usage } from '../engine/week'
+import { weekdayIndex } from './days'
 
 /** A shelf item as `GET /api/me` returns it. */
 export type ShelfRow = {
@@ -10,9 +11,7 @@ export type ShelfRow = {
   activeClass: ActiveClass | null
   usage: Usage
   inUse: boolean
-  startedOn?: string | null
-  retiredOn?: string | null
-}
+} & Partial<PlanDates>
 
 /** A catalogue product as `GET /api/products` returns it. */
 export type Product = {
@@ -32,12 +31,9 @@ export type Schedule = { label: string; tone: PillTone; filters: ('morning' | 'n
 
 const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-/** Night-active classes the engine rotates (retinoids and exfoliating acids). */
-export const isNightActive = (c: ActiveClass | null) => c === 'retinoid' || c === 'aha' || c === 'bha'
-
 /** Monday 00:00 (local) of the week containing `now`. */
 export function mondayOf(now: Date): Date {
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - weekdayIndex(now))
 }
 
 /** The plan for the week `weeksAhead` of this one; earlier nights keep the products they had. */
@@ -55,7 +51,7 @@ export function schedules(shelf: ShelfRow[], pregnant: boolean, now: Date): Map<
   const plan = weekFor(shelf, pregnant, now)
   const morning = new Set(plan.morning.map((i) => i.id))
   // The next seven nights, so a night that has passed (or a product added midweek) never misleads.
-  const weekday = (now.getDay() + 6) % 7
+  const weekday = weekdayIndex(now)
   const ahead = [...plan.nights.slice(weekday), ...weekFor(shelf, pregnant, now, 1).nights.slice(0, weekday)]
   const has = (n: Night, id: string) => n.steps.some((step) => step.id === id)
   const out = new Map<string, Schedule>()
@@ -68,7 +64,7 @@ export function schedules(shelf: ShelfRow[], pregnant: boolean, now: Date): Map<
       out.set(item.id, { label: 'As needed', tone: 'addon', filters: ['addon'] })
       continue
     }
-    const nights = ahead.filter((n) => has(n, item.id)).map((n) => (n.date.getDay() + 6) % 7).sort((a, b) => a - b)
+    const nights = ahead.filter((n) => has(n, item.id)).map((n) => weekdayIndex(n.date)).sort((a, b) => a - b)
     const nightDays = nights.length === 7 ? 'Nights' : nights.map((d) => DAY[d]).join(' · ')
     const am = morning.has(item.id)
     if (am && nights.length === 7) out.set(item.id, { label: 'Daily', tone: 'night', filters: ['morning', 'night'] })
@@ -127,7 +123,7 @@ export function fitsYourWeek(before: ShelfRow[], after: ShelfRow[], addedId: str
   )
   const added = after.find((i) => i.id === addedId)
   // The other night actives it now shares the week with (it never shares a night).
-  const others = nightsAfter.flatMap((n) => (n.active && n.active.id !== addedId && isNightActive(n.active.activeClass) ? [n.active] : []))
+  const others = nightsAfter.flatMap((n) => (n.active && n.active.id !== addedId && isNightActive(n.active) ? [n.active] : []))
   const scheduled = nightsAfter.some((n) => n.active?.id === addedId)
   const keptApartFrom = added && scheduled ? others[0] ?? null : null
   // Did any night not holding the new product change?

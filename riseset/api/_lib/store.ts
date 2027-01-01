@@ -1,6 +1,6 @@
 import type { CheckinKind, FeedbackTopic, WouldMiss } from '../../src/lib/feedback.js'
 import type { Theme } from '../../src/lib/mode.js'
-import type { ActiveClass, Step, Usage } from '../../src/engine/week.js'
+import type { ActiveClass, Step, Usage, PlanDates } from '../../src/engine/week.js'
 
 /** A user's saved quiz answers and settings. */
 export type Profile = {
@@ -34,11 +34,10 @@ export type ShelfRow = {
   activeClass: ActiveClass | null
   usage: Usage
   inUse: boolean
-  /** First day it's planned (YYYY-MM-DD); null means always. */
-  startedOn: string | null
-  /** First day it's no longer planned. */
-  retiredOn: string | null
-}
+} & PlanDates
+
+/** What a shelf change may write. */
+export type ShelfPatch = Partial<{ usage: Usage; inUse: boolean } & PlanDates>
 
 /** Other products to retire in the same transaction, from `on`. */
 export type Retire = { ids: string[]; on: string }
@@ -70,7 +69,7 @@ export interface RisesetStore {
   updateShelfItem(
     userId: string,
     itemId: string,
-    patch: { usage?: Usage; inUse?: boolean; startedOn?: string | null; retiredOn?: string | null },
+    patch: ShelfPatch,
     retire?: Retire,
   ): Promise<ShelfRow | null>
   /** Skin check-ins on or after `since` (YYYY-MM-DD). */

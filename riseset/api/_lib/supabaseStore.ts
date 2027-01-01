@@ -47,9 +47,10 @@ type ShelfDbRow = {
   in_use: boolean
   started_on: string | null
   retired_on: string | null
+  earlier_use: ShelfRow['earlier']
   products: Pick<ProductRow, 'brand' | 'name' | 'step' | 'active_class'> | null
 }
-const SHELF_COLUMNS = 'id, product_id, custom_name, custom_brand, custom_step, custom_active_class, usage, in_use, started_on, retired_on, products(brand, name, step, active_class)'
+const SHELF_COLUMNS = 'id, product_id, custom_name, custom_brand, custom_step, custom_active_class, usage, in_use, started_on, retired_on, earlier_use, products(brand, name, step, active_class)'
 const toShelf = (r: ShelfDbRow): ShelfRow => ({
   id: r.id,
   productId: r.product_id,
@@ -61,6 +62,7 @@ const toShelf = (r: ShelfDbRow): ShelfRow => ({
   inUse: r.in_use,
   startedOn: r.started_on,
   retiredOn: r.retired_on,
+  earlier: r.earlier_use,
 })
 
 /** Escapes a search term for a PostgREST ilike pattern. */
@@ -76,7 +78,6 @@ export function supabaseStore(db: SupabaseClient): RisesetStore {
       p_retire: retire?.ids ?? [],
       p_retire_on: retire?.on ?? null,
     })
-    if (saved.error?.code === '22P02') return null
     fail('save shelf item', saved.error)
     if (!saved.data) return null
     const { data, error } = await db.from('shelf_items').select(SHELF_COLUMNS).eq('user_id', userId).eq('id', saved.data).single()
@@ -162,6 +163,7 @@ export function supabaseStore(db: SupabaseClient): RisesetStore {
       if (patch.inUse !== undefined) fields.in_use = patch.inUse
       if (patch.startedOn !== undefined) fields.started_on = patch.startedOn
       if (patch.retiredOn !== undefined) fields.retired_on = patch.retiredOn
+      if (patch.earlier !== undefined) fields.earlier_use = patch.earlier
       return saveShelfItem(userId, itemId, fields, retire)
     },
     async recentSkinCheckins(userId, since) {

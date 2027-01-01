@@ -49,6 +49,17 @@ describe('AddProduct', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('says when a product starts next week', async () => {
+    api.mockResolvedValueOnce({ products: [retinal] })
+    render(<AddProduct shelf={basics} pregnant={false} now={new Date(2026, 11, 12)} onAdded={() => {}} onClose={() => {}} />)
+    await search('retinal')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Retinal serum 0.1% by Good Molecules' }))
+    api.mockResolvedValueOnce({ item: saved({ productId: 'p1', name: 'Retinal serum', activeClass: 'retinoid', startedOn: '2026-12-12' }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Add to shelf' }))
+    expect(await screen.findByText(/^It starts next week\./)).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'The week it starts' })).toBeInTheDocument()
+  })
+
   it('stops showing "Searching…" when the search fails', async () => {
     const { ApiError } = await vi.importActual<typeof import('../lib/api')>('../lib/api')
     api.mockRejectedValue(new ApiError('Riseset isn’t set up yet.', 503))

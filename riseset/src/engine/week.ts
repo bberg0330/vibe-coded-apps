@@ -14,8 +14,8 @@
  *   recovery nights.
  * - Products of the same kind (two retinoids, say) take turns in that kind's
  *   nights; they never add a night.
- * - A product is only planned on nights from `startedOn` up to, not including,
- *   `retiredOn`, so changing the shelf never rewrites past nights.
+ * - Each night is planned from the shelf as it was on that date (`PlanDates`),
+ *   so changing the shelf never rewrites past nights.
  * - "As needed", "not scheduled" and retired products are never scheduled; anything left out
  *   gets a note saying why.
  *
@@ -26,6 +26,17 @@ import { isoDay } from '../lib/days.js'
 
 export type Step = 'cleanse' | 'treat' | 'moisturise' | 'protect' | 'other'
 export type ActiveClass = 'retinoid' | 'aha' | 'bha' | 'vitamin_c' | 'benzoyl_peroxide'
+/** When an item has been part of the plan. Days are YYYY-MM-DD. */
+export type PlanDates = {
+  /** First day `usage` applies; null means always. */
+  startedOn: string | null
+  /** First day it's no longer planned. */
+  retiredOn: string | null
+  /** How it was used before `startedOn`, so a change never rewrites past nights. */
+  earlier: EarlierUse[]
+}
+export type EarlierUse = { from: string | null; until: string; usage: Usage }
+
 export type Usage = 'auto' | 'morning' | 'night' | 'as_needed' | 'not_scheduled'
 type NightActiveClass = 'retinoid' | 'aha' | 'bha'
 
@@ -36,11 +47,7 @@ export type ShelfItem = {
   activeClass: ActiveClass | null
   usage: Usage
   inUse?: boolean
-  /** First day it can be planned (YYYY-MM-DD); empty means always. */
-  startedOn?: string | null
-  /** First day it's no longer planned (YYYY-MM-DD). */
-  retiredOn?: string | null
-}
+} & Partial<PlanDates>
 
 type NightActive = ShelfItem & { activeClass: NightActiveClass }
 
@@ -99,9 +106,20 @@ const plainProduct = (items: ShelfItem[], step: Step) => items.find((i) => i.ste
 export const isNightActive = <T extends Pick<ShelfItem, 'activeClass' | 'step'>>(i: T): i is T & { activeClass: NightActiveClass } =>
   !!i.activeClass && (NIGHT_ACTIVES as ActiveClass[]).includes(i.activeClass) && i.step !== 'cleanse'
 
-/** Is the product planned at all on this day? */
-const inUseOn = (i: ShelfItem, day: string) =>
-  (!i.startedOn || i.startedOn <= day) && (i.retiredOn ? day < i.retiredOn : i.inUse !== false)
+/** How the item was (or will be) used on a day; null when it's off the shelf. */
+function usageOn(i: ShelfItem, day: string): Usage | null {
+  const before = i.earlier?.find((e) => (!e.from || e.from <= day) && day < e.until)
+  if (before) return before.usage
+  const inUse = (!i.startedOn || i.startedOn <= day) && (i.retiredOn ? day < i.retiredOn : i.inUse !== false)
+  return inUse ? i.usage : null
+}
+
+/** The items in the plan on a day, each with that day's usage. */
+const plannedOn = (shelf: ShelfItem[], date: Date): ShelfItem[] =>
+  shelf.flatMap((i) => {
+    const usage = usageOn(i, isoDay(date))
+    return usage && isScheduled({ usage }) ? [{ ...i, usage }] : []
+  })
 
 /** Does this item join the routine on its own? */
 export const isScheduled = (i: Pick<ShelfItem, 'usage'>) => i.usage !== 'as_needed' && i.usage !== 'not_scheduled'
@@ -129,8 +147,7 @@ function activeFor(kinds: NightActive[][], turn: number, week: number): NightAct
 
 export function planWeek({ profile, shelf, weekStart, today = weekStart, skinCheckins = [] }: PlanInput): WeekPlan {
   const notes: string[] = []
-  const scheduled = shelf.filter(isScheduled)
-  const usable = scheduled.filter((i) => inUseOn(i, isoDay(today)))
+  const usable = plannedOn(shelf, today)
 
   for (const i of usable.filter((a) => isNightActive(a) && a.usage === 'morning')) {
     notes.push(`${i.name} is set to mornings, but it belongs at night, so it isn’t scheduled. Change it to night or automatic to use it.`)
@@ -152,7 +169,7 @@ export function planWeek({ profile, shelf, weekStart, today = weekStart, skinChe
   let lastWasSlot = false
   const nights: Night[] = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(weekStart, i)
-    const items = scheduled.filter((p) => inUseOn(p, isoDay(date)))
+    const items = plannedOn(shelf, date)
     const kinds = nightActiveKinds(items, profile.pregnant)
     const baseNight = [
       plainProduct(items, 'cleanse'),
