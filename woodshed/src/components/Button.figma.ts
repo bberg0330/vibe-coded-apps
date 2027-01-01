@@ -7,6 +7,7 @@ import figma from 'figma'
 const instance = figma.selectedInstance
 
 // Size has no prop: the CSS makes every button Compact on a phone held sideways.
+// Nor has `disabled` one in Figma, where screens draw it as 40% opacity.
 export default {
   id: 'Button',
   imports: ["import { Button } from '../components/Button'"],

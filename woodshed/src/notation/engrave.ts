@@ -78,6 +78,9 @@ export function engrave(target: SVGGElement, layout: Layout): void {
     }),
   )
 
+  // The formatter can't space a staff with nothing on it.
+  if (!layout.notes.length) return
+
   const notes = layout.notes.map(({ note, clef, sign }) => {
     const drawn = new StaveNote({
       keys: [keyOf(note.pitch)],
