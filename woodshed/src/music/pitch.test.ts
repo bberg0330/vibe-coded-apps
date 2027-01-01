@@ -1,4 +1,4 @@
-import { fromMidi, parsePitch, pitchId, pitchName, toMidi } from './pitch'
+import { fromMidi, parsePitch, pitchId, pitchName, spokenName, toMidi } from './pitch'
 
 test.each([
   ['C4', 60],
@@ -38,4 +38,8 @@ test('names use real music symbols and leave out the octave', () => {
 
 test.each(['', 'H4', 'e5', 'E', 'F##4', 'E5 '])('rejects %j', (text) => {
   expect(() => parsePitch(text)).toThrow('Not a pitch')
+})
+
+test('says signs in words', () => {
+  expect(['E4', 'F#4', 'Bb3'].map((text) => spokenName(parsePitch(text)))).toEqual(['E', 'F sharp', 'B flat'])
 })

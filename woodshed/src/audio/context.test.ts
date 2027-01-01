@@ -1,6 +1,6 @@
-import { audioContext } from './context'
+import { audioContext, wakeAudio } from './context'
 
-test('there is one context, and a tap wakes it after a phone call', () => {
+test('there is one context, and a tap or key wakes it after a phone call', () => {
   const resume = vi.fn(() => Promise.resolve())
   const fake = { state: 'running', resume }
   vi.stubGlobal(
@@ -15,5 +15,8 @@ test('there is one context, and a tap wakes it after a phone call', () => {
   fake.state = 'interrupted'
   document.dispatchEvent(new Event('pointerup'))
   expect(resume).toHaveBeenCalledOnce()
+  document.dispatchEvent(new Event('keydown'))
+  wakeAudio()
+  expect(resume).toHaveBeenCalledTimes(3)
   vi.unstubAllGlobals()
 })

@@ -7,7 +7,7 @@ export type NoteEvent = {
   velocity: number
   /** Seconds on the AudioContext's clock. */
   time: number
-  source: 'microphone'
+  source: 'microphone' | 'screen' | 'computer keyboard'
 }
 
 /** Anything that can play notes into the app. */

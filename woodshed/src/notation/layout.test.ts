@@ -212,3 +212,41 @@ describe('a grand staff', () => {
     expect(top - 2.04 * space).toBeGreaterThan(0)
   })
 })
+
+describe('room for notes that may come', () => {
+  const room = ['C4', 'C#4', 'D#6', 'E6'].map((pitch) => note(pitch))
+  const frame = { ...PHONE, heightPx: 140, spacePx: 14 }
+
+  test('keeps the staff where it is, whichever of them is shown', () => {
+    const places = [[], [note('C#4')], [note('G4')], [note('E6')]].map((measure) => {
+      const { space, top } = layOut({ staff: 'treble', measures: [measure], room }, frame)
+      return [space, top]
+    })
+    expect(new Set(places.map(String)).size).toBe(1)
+  })
+
+  test('fits the lowest and highest of them, with their signs', () => {
+    const { space, top } = layOut({ staff: 'treble', measures: [[]], room }, frame)
+    // C4 is five spaces below the top line, and D#6 two and a half above it.
+    expect(top + (5 + 1.4) * space).toBeLessThan(140)
+    expect(top - (2.5 + 1.4) * space).toBeGreaterThan(0)
+  })
+
+  test('counts on both staffs of a grand staff', () => {
+    const grandRoom = [
+      { ...note('C#2'), staff: 'bass' as const },
+      { ...note('C6'), staff: 'treble' as const },
+    ]
+    const grandFrame = { ...IPAD, widthPx: 652, heightPx: 462, spacePx: 23, paddingPx: 32 }
+    const { space, top } = layOut({ staff: 'grand', measures: [[]], room: grandRoom }, grandFrame)
+    expect(space).toBe(23)
+    expect(top + (9 + 6 + 1.4) * space).toBeLessThan(462)
+  })
+})
+
+test('an empty staff has its lines and clef, and no notes', () => {
+  const layout = layOut(treble([]), IPAD)
+  expect(layout.notes).toEqual([])
+  expect(layout.space).toBe(34)
+  expect(layout.lineEnd).toBe(1066)
+})
