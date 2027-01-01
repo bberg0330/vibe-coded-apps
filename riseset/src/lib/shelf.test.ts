@@ -48,4 +48,27 @@ describe('shelf', () => {
     expect(fit.activeNights.some((n) => n.name === 'Retinal serum' && n.change === 'new')).toBe(true)
     expect(fit.keptApartFrom?.name).toBe('BHA liquid')
   })
+
+  const active = (id: string, activeClass: ShelfRow['activeClass'], over: Partial<ShelfRow> = {}) => row({ id, step: 'treat', activeClass, ...over })
+
+  it('labels products waiting their turn, kept out of the week, or retired', () => {
+    const shelf = [...basics, active('a', 'retinoid'), active('b', 'retinoid'), active('c', 'retinoid'), active('bha', 'bha'), active('later', 'aha', { usage: 'not_scheduled' }), active('old', 'aha', { inUse: false })]
+    const s = schedules(shelf, false, mondayOf(now))
+    expect(['a', 'b', 'c'].map((id) => s.get(id)!.label).sort()).toEqual(['In 2 weeks', 'Next week', 'Tue'].sort())
+    expect(s.get('later')).toMatchObject({ label: 'Not scheduled', filters: [] })
+    expect(s.get('old')).toMatchObject({ label: 'Retired', filters: [] })
+  })
+
+  it('shows both nights for an active added midweek', () => {
+    const shelf = [...basics, active('retinal', 'retinoid', { startedOn: '2026-12-09' })]
+    expect(schedules(shelf, false, now).get('retinal')?.label).toBe('Tue · Fri')
+  })
+
+  it('shows next week when the week’s active nights have passed', () => {
+    const saturday = new Date(2026, 11, 12)
+    const added = active('retinal', 'retinoid', { startedOn: '2026-12-12' })
+    const fit = fitsYourWeek(basics, [...basics, added], 'retinal', false, saturday)
+    expect(fit).toMatchObject({ scheduled: true, weeksAhead: 1 })
+    expect(fit.days[0].date).toBe(14)
+  })
 })

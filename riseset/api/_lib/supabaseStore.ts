@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { CHECKIN_KINDS, type CheckinKind } from '../../src/lib/feedback.js'
-import type { Feeling, Product, Profile, RisesetStore, ShelfRow } from './store.js'
+import type { Feeling, Product, Profile, Retire, RisesetStore, ShelfRow } from './store.js'
 
 /** The service-role client. Server-only: the key never reaches the browser. */
 export function serviceClient(): SupabaseClient | null {
@@ -45,9 +45,11 @@ type ShelfDbRow = {
   custom_active_class: ShelfRow['activeClass']
   usage: ShelfRow['usage']
   in_use: boolean
+  started_on: string | null
+  retired_on: string | null
   products: Pick<ProductRow, 'brand' | 'name' | 'step' | 'active_class'> | null
 }
-const SHELF_COLUMNS = 'id, product_id, custom_name, custom_brand, custom_step, custom_active_class, usage, in_use, products(brand, name, step, active_class)'
+const SHELF_COLUMNS = 'id, product_id, custom_name, custom_brand, custom_step, custom_active_class, usage, in_use, started_on, retired_on, products(brand, name, step, active_class)'
 const toShelf = (r: ShelfDbRow): ShelfRow => ({
   id: r.id,
   productId: r.product_id,
@@ -57,12 +59,31 @@ const toShelf = (r: ShelfDbRow): ShelfRow => ({
   activeClass: r.products ? r.products.active_class : r.custom_active_class,
   usage: r.usage,
   inUse: r.in_use,
+  startedOn: r.started_on,
+  retiredOn: r.retired_on,
 })
 
 /** Escapes a search term for a PostgREST ilike pattern. */
 const likeTerm = (q: string) => `%${q.replace(/[\\%_,()*"]/g, ' ')}%`
 
 export function supabaseStore(db: SupabaseClient): RisesetStore {
+  /** Adds (no id) or changes an item and retires others, in one database transaction. */
+  async function saveShelfItem(userId: string, itemId: string | null, fields: Record<string, unknown>, retire?: Retire): Promise<ShelfRow | null> {
+    const saved = await db.rpc('riseset_save_shelf_item', {
+      p_user_id: userId,
+      p_item_id: itemId,
+      p_fields: fields,
+      p_retire: retire?.ids ?? [],
+      p_retire_on: retire?.on ?? null,
+    })
+    if (saved.error?.code === '22P02') return null
+    fail('save shelf item', saved.error)
+    if (!saved.data) return null
+    const { data, error } = await db.from('shelf_items').select(SHELF_COLUMNS).eq('user_id', userId).eq('id', saved.data).single()
+    fail('read saved shelf item', error)
+    return toShelf(data as unknown as ShelfDbRow)
+  }
+
   return {
     async getProfile(userId) {
       const { data, error } = await db.from('profiles').select('*').eq('user_id', userId).maybeSingle()
@@ -121,36 +142,27 @@ export function supabaseStore(db: SupabaseClient): RisesetStore {
       fail('list shelf', error)
       return ((data ?? []) as unknown as ShelfDbRow[]).map(toShelf)
     },
-    async addShelfItem(userId, item) {
-      const row: Record<string, unknown> =
+    async addShelfItem(userId, item, retire) {
+      const fields =
         'productId' in item
-          ? { user_id: userId, product_id: item.productId, usage: item.usage }
+          ? { product_id: item.productId }
           : {
-              user_id: userId,
               custom_name: item.custom.name,
               custom_brand: item.custom.brand ?? null,
               custom_step: item.custom.step,
               custom_active_class: item.custom.activeClass,
-              usage: item.usage,
             }
-      const { data, error } = await db.from('shelf_items').insert(row).select(SHELF_COLUMNS).single()
-      fail('add shelf item', error)
-      return toShelf(data as unknown as ShelfDbRow)
+      const saved = await saveShelfItem(userId, null, { ...fields, usage: item.usage, started_on: item.startedOn }, retire)
+      if (!saved) throw new Error('add shelf item: nothing was saved')
+      return saved
     },
-    async updateShelfItem(userId, itemId, patch) {
-      const update: Record<string, unknown> = {}
-      if (patch.usage) update.usage = patch.usage
-      if (patch.inUse !== undefined) update.in_use = patch.inUse
-      const { data, error } = await db
-        .from('shelf_items')
-        .update(update)
-        .eq('user_id', userId)
-        .eq('id', itemId)
-        .select(SHELF_COLUMNS)
-        .maybeSingle()
-      if (error?.code === '22P02') return null
-      fail('update shelf item', error)
-      return data ? toShelf(data as unknown as ShelfDbRow) : null
+    async updateShelfItem(userId, itemId, patch, retire) {
+      const fields: Record<string, unknown> = {}
+      if (patch.usage) fields.usage = patch.usage
+      if (patch.inUse !== undefined) fields.in_use = patch.inUse
+      if (patch.startedOn !== undefined) fields.started_on = patch.startedOn
+      if (patch.retiredOn !== undefined) fields.retired_on = patch.retiredOn
+      return saveShelfItem(userId, itemId, fields, retire)
     },
     async recentSkinCheckins(userId, since) {
       const { data, error } = await db

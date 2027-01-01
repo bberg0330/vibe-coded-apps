@@ -34,7 +34,14 @@ export type ShelfRow = {
   activeClass: ActiveClass | null
   usage: Usage
   inUse: boolean
+  /** First day it's planned (YYYY-MM-DD); null means always. */
+  startedOn: string | null
+  /** First day it's no longer planned. */
+  retiredOn: string | null
 }
+
+/** Other products to retire in the same transaction, from `on`. */
+export type Retire = { ids: string[]; on: string }
 
 export type NewShelfItem =
   | { productId: string; usage?: Usage }
@@ -57,8 +64,15 @@ export interface RisesetStore {
   searchProducts(query: string, limit: number): Promise<Product[]>
   getProduct(productId: string): Promise<Product | null>
   listShelf(userId: string): Promise<ShelfRow[]>
-  addShelfItem(userId: string, item: NewShelfItem & { usage: Usage }): Promise<ShelfRow>
-  updateShelfItem(userId: string, itemId: string, patch: { usage?: Usage; inUse?: boolean }): Promise<ShelfRow | null>
+  /** Adds an item and retires others: both happen or neither does. */
+  addShelfItem(userId: string, item: NewShelfItem & { usage: Usage; startedOn: string }, retire?: Retire): Promise<ShelfRow>
+  /** Changes an item and retires others: both happen or neither does. */
+  updateShelfItem(
+    userId: string,
+    itemId: string,
+    patch: { usage?: Usage; inUse?: boolean; startedOn?: string | null; retiredOn?: string | null },
+    retire?: Retire,
+  ): Promise<ShelfRow | null>
   /** Skin check-ins on or after `since` (YYYY-MM-DD). */
   recentSkinCheckins(userId: string, since: string): Promise<{ day: string; feeling: Feeling }[]>
   addSkinCheckin(userId: string, day: string, feeling: Feeling): Promise<void>

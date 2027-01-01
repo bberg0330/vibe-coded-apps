@@ -32,6 +32,7 @@ Every table has RLS on and **no policies**: only the server (service role) reads
 4. `supabase/migrations/20261203024544_product_default_usage.sql`: `products.default_usage`.
 5. `supabase/migrations/20261203041812_seed_products.sql`: the 307-product catalogue, generated from `supabase/seed/products.csv`.
 6. `supabase/migrations/20261231192501_feedback_topic_context.sql`: `feedback.topic` and `feedback.context` for Send feedback.
+7. `supabase/migrations/20270101153000_shelf_item_dates.sql`: start and retire dates on shelf items, `not_scheduled`, and the `riseset_save_shelf_item` function (server only).
 
 All are applied to the Riseset project.
 
@@ -54,7 +55,7 @@ Every route needs `Authorization: Bearer <Supabase access token>` and answers JS
 |---|---|
 | `GET /api/me` / `PUT /api/me` | Profile (quiz answers, reminders, theme, time zone), shelf, and the week 1 / week 4 check-ins (start day, which are answered) |
 | `GET /api/products?q=` | Search the catalogue |
-| `POST /api/shelf` / `PATCH /api/shelf?id=` | Add a product (catalogue or by name); change usage or retire it |
+| `POST /api/shelf` / `PATCH /api/shelf?id=` | Add a product (catalogue or by name); change usage, retire or restore it. `retire: [ids]` swaps out products of the same kind in the same step. Changes to night actives start tonight, or tomorrow if tonight's active is ticked |
 | `GET /api/week` | This week's plan from Monday in the user's time zone, plus today's ticks |
 | `POST /api/checks` | Tick or untick a routine step |
 | `POST /api/skin` | "How does your skin feel?"; red or tight pauses actives |

@@ -12,15 +12,21 @@
  * - Pregnancy removes retinoids.
  * - A "red" or "tight" skin check-in turns that night and the next two into
  *   recovery nights.
- * - "As needed" and retired products are never scheduled; anything left out
+ * - Products of the same kind (two retinoids, say) take turns in that kind's
+ *   nights; they never add a night.
+ * - A product is only planned on nights from `startedOn` up to, not including,
+ *   `retiredOn`, so changing the shelf never rewrites past nights.
+ * - "As needed", "not scheduled" and retired products are never scheduled; anything left out
  *   gets a note saying why.
  *
  * Dates are local calendar days (construct them with `new Date(y, m, d)`).
  */
+import { isoDay } from '../lib/days.js'
+
 
 export type Step = 'cleanse' | 'treat' | 'moisturise' | 'protect' | 'other'
 export type ActiveClass = 'retinoid' | 'aha' | 'bha' | 'vitamin_c' | 'benzoyl_peroxide'
-export type Usage = 'auto' | 'morning' | 'night' | 'as_needed'
+export type Usage = 'auto' | 'morning' | 'night' | 'as_needed' | 'not_scheduled'
 type NightActiveClass = 'retinoid' | 'aha' | 'bha'
 
 export type ShelfItem = {
@@ -30,6 +36,10 @@ export type ShelfItem = {
   activeClass: ActiveClass | null
   usage: Usage
   inUse?: boolean
+  /** First day it can be planned (YYYY-MM-DD); empty means always. */
+  startedOn?: string | null
+  /** First day it's no longer planned (YYYY-MM-DD). */
+  retiredOn?: string | null
 }
 
 type NightActive = ShelfItem & { activeClass: NightActiveClass }
@@ -58,6 +68,8 @@ export type PlanInput = {
   profile: Profile
   shelf: ShelfItem[]
   weekStart: Date
+  /** The day whose products make the morning routine and notes; the week's first day by default. */
+  today?: Date
   skinCheckins?: SkinCheckin[]
 }
 
@@ -84,46 +96,75 @@ const LABELS: Record<NightActiveClass, string> = {
 const plainProduct = (items: ShelfItem[], step: Step) => items.find((i) => i.step === step && !i.activeClass)
 
 /** Leave-on night actives; acid cleansers are washed off, so they never count. */
-const isNightActive = (i: ShelfItem): i is NightActive =>
+export const isNightActive = <T extends Pick<ShelfItem, 'activeClass' | 'step'>>(i: T): i is T & { activeClass: NightActiveClass } =>
   !!i.activeClass && (NIGHT_ACTIVES as ActiveClass[]).includes(i.activeClass) && i.step !== 'cleanse'
 
-export function planWeek({ profile, shelf, weekStart, skinCheckins = [] }: PlanInput): WeekPlan {
-  const notes: string[] = []
-  const usable = shelf.filter((i) => i.inUse !== false && i.usage !== 'as_needed')
+/** Is the product planned at all on this day? */
+const inUseOn = (i: ShelfItem, day: string) =>
+  (!i.startedOn || i.startedOn <= day) && (i.retiredOn ? day < i.retiredOn : i.inUse !== false)
 
-  let nightActives = usable.filter(isNightActive)
-  for (const i of nightActives.filter((a) => a.usage === 'morning')) {
+/** Does this item join the routine on its own? */
+export const isScheduled = (i: Pick<ShelfItem, 'usage'>) => i.usage !== 'as_needed' && i.usage !== 'not_scheduled'
+
+/** Weeks counted from a fixed Monday, so turns carry on across New Year. */
+const weekNumber = (weekStart: Date) => Math.floor((dayNumber(weekStart) + 3) / 7)
+
+/** Night actives grouped by kind, in rotation order; each group keeps shelf order. */
+const nightActiveKinds = (items: ShelfItem[], pregnant: boolean): NightActive[][] =>
+  NIGHT_ACTIVES.filter((cls) => !(pregnant && cls === 'retinoid'))
+    .map((cls) => items.filter(isNightActive).filter((i) => i.activeClass === cls && i.usage !== 'morning'))
+    .filter((group) => group.length > 0)
+
+/**
+ * The active for this week's `turn`-th active night. Kinds alternate within the
+ * week; products of one kind take turns, carrying on from week to week.
+ */
+function activeFor(kinds: NightActive[][], turn: number, week: number): NightActive {
+  const kind = turn % kinds.length
+  const group = kinds[kind]
+  const nightsPerWeek = Math.ceil((MAX_ACTIVE_NIGHTS - kind) / kinds.length)
+  const turnOfKind = Math.floor(turn / kinds.length)
+  return group[(week * nightsPerWeek + turnOfKind) % group.length]
+}
+
+export function planWeek({ profile, shelf, weekStart, today = weekStart, skinCheckins = [] }: PlanInput): WeekPlan {
+  const notes: string[] = []
+  const scheduled = shelf.filter(isScheduled)
+  const usable = scheduled.filter((i) => inUseOn(i, isoDay(today)))
+
+  for (const i of usable.filter((a) => isNightActive(a) && a.usage === 'morning')) {
     notes.push(`${i.name} is set to mornings, but it belongs at night, so it isn’t scheduled. Change it to night or automatic to use it.`)
   }
-  nightActives = nightActives.filter((a) => a.usage !== 'morning')
-  if (profile.pregnant && nightActives.some((i) => i.activeClass === 'retinoid')) {
-    nightActives = nightActives.filter((i) => i.activeClass !== 'retinoid')
+  if (profile.pregnant && usable.some((i) => isNightActive(i) && i.activeClass === 'retinoid' && i.usage !== 'morning')) {
     notes.push('Retinoids are left out while you’re pregnant. Check with your doctor before using them again.')
   }
-  const rotation = NIGHT_ACTIVES.map((cls) => nightActives.find((i) => i.activeClass === cls)).filter(
-    (i): i is NightActive => !!i,
-  )
 
   const morning = buildMorning(usable, notes)
 
-  const nightCleanser = plainProduct(usable, 'cleanse')
-  if (!nightCleanser && usable.some((i) => i.step === 'cleanse')) {
+  if (!plainProduct(usable, 'cleanse') && usable.some((i) => i.step === 'cleanse')) {
     notes.push('Your cleanser has an active in it, so it’s kept to mornings. Add a gentle cleanser for nights.')
   }
-  const nightExtras = usable.filter((i) => i.step === 'treat' && !i.activeClass && i.usage === 'night')
-  const baseNight = [nightCleanser, ...nightExtras, plainProduct(usable, 'moisturise')].filter(
-    (i): i is ShelfItem => !!i,
-  )
 
   const pausedUntil = irritationPauseEnd(skinCheckins)
-  const slots = rotation.length ? ACTIVE_SLOTS[MAX_ACTIVE_NIGHTS] : []
+  const week = weekNumber(weekStart)
 
   let activeCount = 0
+  let lastWasSlot = false
   const nights: Night[] = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(weekStart, i)
+    const items = scheduled.filter((p) => inUseOn(p, isoDay(date)))
+    const kinds = nightActiveKinds(items, profile.pregnant)
+    const baseNight = [
+      plainProduct(items, 'cleanse'),
+      ...items.filter((p) => p.step === 'treat' && !p.activeClass && p.usage === 'night'),
+      plainProduct(items, 'moisturise'),
+    ].filter((p): p is ShelfItem => !!p)
     const paused = pausedUntil !== null && dayNumber(date) <= pausedUntil
-    if (slots.includes(i) && !paused) {
-      const active = rotation[activeCount++ % rotation.length]
+    const isSlot = kinds.length > 0 && ACTIVE_SLOTS[MAX_ACTIVE_NIGHTS].includes(i)
+    const afterSlot = lastWasSlot
+    lastWasSlot = isSlot
+    if (isSlot && !paused) {
+      const active = activeFor(kinds, activeCount++, week)
       return {
         date,
         kind: 'active',
@@ -134,10 +175,10 @@ export function planWeek({ profile, shelf, weekStart, skinCheckins = [] }: PlanI
     }
     const reason = paused
       ? 'Recovery night: your skin needs a break after feeling irritated, so tonight is just cleanser and moisturiser.'
-      : !slots.length
-        ? 'Gentle night: cleanser and moisturiser keep your skin barrier healthy.'
-        : i > 0 && slots.includes(i - 1)
-          ? 'Recovery night after last night’s active. Cleanser and moisturiser help your barrier rebuild.'
+      : afterSlot
+        ? 'Recovery night after last night’s active. Cleanser and moisturiser help your barrier rebuild.'
+        : !kinds.length
+          ? 'Gentle night: cleanser and moisturiser keep your skin barrier healthy.'
           : 'Recovery night. Keeping it simple between active nights gives your skin time to adjust.'
     return { date, kind: 'recovery', active: null, steps: baseNight, reason }
   })

@@ -167,4 +167,62 @@ describe('planWeek', () => {
     const plan = planWeek({ profile, shelf: [...basics, retinal, bha], weekStart: monday })
     for (const night of plan.nights) expect(night.reason.length).toBeGreaterThan(10)
   })
+
+  describe('products of the same kind', () => {
+    const second = item('crystal', 'treat', 'retinoid')
+    const third = item('retinol', 'treat', 'retinoid')
+    const weekStart = (w: number) => new Date(2026, 11, 7 + w * 7)
+    const ids = (shelf: ShelfItem[], w: number) => planWeek({ profile, shelf, weekStart: weekStart(w) }).nights.flatMap((n) => (n.active ? [n.active.id] : []))
+
+    it('gives two retinoids one night each', () => {
+      for (let w = 0; w < 4; w++) expect(ids([...basics, retinal, second], w).sort()).toEqual(['crystal', 'retinal'])
+    })
+
+    it('swaps the retinoid week by week beside a BHA, across New Year too', () => {
+      const weeks = Array.from({ length: 6 }, (_, w) => ids([...basics, retinal, second, bha], w))
+      expect(weeks.every((w) => w[1] === 'bha')).toBe(true)
+      for (let w = 1; w < 6; w++) expect(weeks[w][0]).not.toBe(weeks[w - 1][0])
+    })
+
+    it('gives all three of a kind a turn', () => {
+      const three = [...basics, retinal, second, third]
+      const turns = [0, 1, 2].flatMap((w) => ids(three, w))
+      for (const id of ['retinal', 'crystal', 'retinol']) expect(turns.filter((t) => t === id)).toHaveLength(2)
+    })
+
+    it('keeps every safety rule for any mix, with or without a pause', () => {
+      const many = (cls: 'retinoid' | 'bha' | 'aha', n: number) => Array.from({ length: n }, (_, i) => item(`${cls}-${i}`, 'treat', cls))
+      for (let r = 0; r <= 3; r++) for (let b = 0; b <= 3; b++) for (let a = 0; a <= 3; a++) for (let w = 0; w < 8; w++) for (const pregnant of [false, true]) for (const paused of [false, true]) {
+        const start = weekStart(w)
+        const skinCheckins = paused ? [{ day: start, feeling: 'red' as const }] : []
+        const { nights } = planWeek({ profile: { pregnant }, shelf: [...basics, ...many('retinoid', r), ...many('bha', b), ...many('aha', a)], weekStart: start, skinCheckins })
+        const active = nights.flatMap((n, i) => (n.active ? [i] : []))
+        expect(active.length).toBeLessThanOrEqual(2)
+        for (const i of active) if (i < 6) expect(nights[i + 1].kind).toBe('recovery')
+        expect(nights[0].active).toBeNull()
+        for (const n of nights) expect(n.steps.filter((s) => s.activeClass)).toHaveLength(n.active ? 1 : 0)
+        if (pregnant) expect(nights.some((n) => n.active?.activeClass === 'retinoid')).toBe(false)
+        if (paused) expect(active.every((i) => i > 2)).toBe(true)
+      }
+    })
+  })
+
+  it('only plans a product between its start and retire dates', () => {
+    const shelf: ShelfItem[] = [...basics, { ...retinal, inUse: false, retiredOn: '2026-12-09' }, { ...item('crystal', 'treat', 'retinoid'), startedOn: '2026-12-09' }]
+    const { nights } = planWeek({ profile, shelf, weekStart: monday })
+    expect(nights[1].active?.id).toBe('retinal')
+    expect(nights[4].active?.id).toBe('crystal')
+  })
+
+  it('builds the morning from the products in use today', () => {
+    const serum: ShelfItem = { ...vitaminC, startedOn: '2026-12-10' }
+    const names = (today: Date) => planWeek({ profile, shelf: [...basics, serum], weekStart: monday, today }).morning.map((i) => i.id)
+    expect(names(new Date(2026, 11, 9))).not.toContain('vitc')
+    expect(names(new Date(2026, 11, 10))).toContain('vitc')
+  })
+
+  it('leaves out products the user hasn’t scheduled yet', () => {
+    const plan = planWeek({ profile, shelf: [...basics, { ...retinal, usage: 'not_scheduled' }], weekStart: monday })
+    expect(activeNights(plan)).toEqual([])
+  })
 })

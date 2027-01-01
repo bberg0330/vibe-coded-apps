@@ -232,15 +232,16 @@ function ByName({ saving, error, onBack, onAdd }: { saving: boolean; error: stri
 }
 
 /** "Added to your shelf": where a new night active lands in the week. */
-function Fits({ days, activeNights, keptApartFrom, othersMoved, onDone }: ReturnType<typeof fitsYourWeek> & { onDone: () => void }) {
+function Fits({ days, activeNights, keptApartFrom, othersMoved, weeksAhead, onDone }: ReturnType<typeof fitsYourWeek> & { onDone: () => void }) {
+  const starts = weeksAhead === 0 ? 'Here’s where it fits.' : weeksAhead === 1 ? 'It starts next week.' : `It starts in ${weeksAhead} weeks.`
   return (
     <main className="screen screen--nav">
       <NavBar left={null} />
       <div className="stack stack--tight fits__header">
         <h1 className="large-title">Added to your shelf</h1>
-        <p className="callout secondary">{othersMoved ? 'Here’s where it fits. Your other active nights moved to make room.' : 'Here’s where it fits. Nothing else changes.'}</p>
+        <p className="callout secondary">{starts} {othersMoved ? 'Your other active nights moved to make room.' : 'Nothing else changes.'}</p>
       </div>
-      <ul className="week-strip" aria-label="This week">
+      <ul className="week-strip" aria-label={weeksAhead === 0 ? 'This week' : 'The week it starts'}>
         {days.map((d) => <DayChip key={d.day} {...d} />)}
       </ul>
       <section className="list-section" aria-label="Your active nights">
