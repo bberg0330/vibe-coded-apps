@@ -109,4 +109,21 @@ describe('Today', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add products' }))
     expect(onAddProducts).toHaveBeenCalled()
   })
+
+  it('shows the week 1 check-in card on day 7 and hides it until tomorrow on Not now', () => {
+    localStorage.clear()
+    const checkins = { startedOn: '2026-12-02', answered: [] }
+    const { unmount } = render(<Today week={week()} now={morning} checkins={checkins} {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
+    expect(screen.queryByRole('heading', { name: /One week in/ })).not.toBeInTheDocument()
+    unmount()
+    render(<Today week={week()} now={morning} checkins={checkins} {...props} />)
+    expect(screen.queryByRole('heading', { name: /One week in/ })).not.toBeInTheDocument()
+    localStorage.clear()
+  })
+
+  it('shows no check-in card once it is answered', () => {
+    render(<Today week={week()} now={night} checkins={{ startedOn: '2026-12-02', answered: ['week1'] }} {...props} />)
+    expect(screen.queryByRole('heading', { name: /weeks? in/ })).not.toBeInTheDocument()
+  })
 })
