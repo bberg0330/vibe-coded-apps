@@ -27,3 +27,11 @@ The CSS tokens in `src/styles.css` mirror the Figma variables by name (`accent/s
 ## v1 scope
 
 Friends-and-family test (15–30 people). In scope: onboarding quiz → results → first week, Today (Morning/Night) with Why sheet, Week + Adjust, Shelf + add by search/name, Learn (~8 articles), missed-night note, Send feedback. Out of scope until v2: web-push reminders (held while Riseset is a web app; the unused `push_subscriptions` table stays), barcode scanner, duplicate-product flow, affiliate links, landing page.
+
+## v2 order
+
+1. "You already have one": choose what happens when a new night active is the same kind as one already scheduled, and retire or bring back products. Ships during the friends-and-family test.
+2. Barcode scanner. Needs barcode data first: no catalogue product has one yet.
+3. Landing page, for a public launch.
+
+The scanner and landing page wait for the week 1 check-in answers, which can change the order. Affiliate links wait until after public launch. Web-push reminders stay on hold.
