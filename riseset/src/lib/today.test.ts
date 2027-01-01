@@ -69,6 +69,10 @@ describe('today', () => {
     const recovery = week({ lastNight: { date: '2026-12-08', kind: 'recovery', active: null, steps: [], reason: '', activeName: null, activeDone: false } })
     expect(askCheckin(recovery)).toBe(false)
     expect(missedLastNight(recovery)).toBe(false)
+    // Neither shows while skin is resting: tonight isn't "as planned", and they've just told us how it feels.
+    const resting = { through: '2026-12-11', canUndo: false }
+    expect(askCheckin({ ...used, recovery: resting })).toBe(false)
+    expect(missedLastNight(week({ recovery: resting }))).toBe(false)
   })
 
   it('thanks the user and says how long recovery lasts', () => {

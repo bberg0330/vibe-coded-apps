@@ -102,16 +102,16 @@ export function routineView(week: Week, routine: Routine, day: string): RoutineV
 /** True when every step is ticked (and there is at least one). */
 export const allDone = (v: RoutineView) => v.steps.length > 0 && v.steps.every((s) => v.done.has(s.id))
 
-/** Ask "How's your skin?" the morning after an active night that was used, once. */
-export const askCheckin = (week: Week) => week.lastNight.kind === 'active' && week.lastNight.activeDone && week.checkinToday === null
+/** Ask "How's your skin?" the morning after an active night that was used, once, unless skin is already resting. */
+export const askCheckin = (week: Week) => !week.recovery && week.lastNight.kind === 'active' && week.lastNight.activeDone && week.checkinToday === null
 
-/** Last night was an active night and its active wasn't ticked. */
-export const missedLastNight = (week: Week) => week.lastNight.kind === 'active' && !week.lastNight.activeDone
+/** Last night was an active night and its active wasn't ticked; skin that is resting has nothing to catch up on. */
+export const missedLastNight = (week: Week) => !week.recovery && week.lastNight.kind === 'active' && !week.lastNight.activeDone
 
-/** "Thanks. Recovery nights through Friday." The engine keeps today and the next two nights as recovery. */
-export function checkinThanks(feeling: Feeling, today: string) {
+/** "Thanks. Recovery nights through Friday." Recovery starts on `from`, the next open night (`week.changesOn`). */
+export function checkinThanks(feeling: Feeling, from: string) {
   if (!isIrritated(feeling)) return 'Thanks.'
-  return `Thanks. Recovery nights through ${weekdayName(addDays(today, IRRITATION_PAUSE_NIGHTS - 1))}.`
+  return `Thanks. Recovery nights through ${weekdayName(addDays(from, IRRITATION_PAUSE_NIGHTS - 1))}.`
 }
 
 /** The Why sheet for one step: what it does, why it's in this routine, how to apply, and any caution. */

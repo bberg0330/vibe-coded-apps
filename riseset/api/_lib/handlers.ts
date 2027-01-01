@@ -110,10 +110,10 @@ async function nextOpenNight(store: RisesetStore, userId: string, shelf: ShelfRo
   return openNight(await store.stepChecksBetween(userId, today, today), shelf, today)
 }
 
-/** Tonight, or tomorrow once one of tonight's night actives is ticked. */
-function openNight(checks: { day: string; routine: string; shelfItemId: string }[], shelf: ShelfRow[], today: string): string {
-  const used = checks.some((c) => c.day === today && c.routine === 'night' && shelf.some((s) => s.id === c.shelfItemId && isNightActive(s)))
-  return used ? addDays(today, 1) : today
+/** That night, or the next once one of its night actives is ticked. */
+function openNight(checks: { day: string; routine: string; shelfItemId: string }[], shelf: ShelfRow[], day: string): string {
+  const used = checks.some((c) => c.day === day && c.routine === 'night' && shelf.some((s) => s.id === c.shelfItemId && isNightActive(s)))
+  return used ? addDays(day, 1) : day
 }
 
 /** Today in the user's time zone, plus their shelf: what every shelf change needs. */
@@ -218,9 +218,11 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
   const weekday = weekdayIndex(parseDay(today))
   const weekStart = addDays(today, -weekday)
   const yesterday = addDays(today, -1)
+  // Far enough back for any pause that reaches last night, with the ticks that decide when it began.
+  const since = addDays(weekStart, -9)
   const [checkins, checks] = await Promise.all([
-    store.recentSkinCheckins(userId, addDays(weekStart, -9)),
-    store.stepChecksBetween(userId, weekday === 0 ? yesterday : weekStart, today),
+    store.recentSkinCheckins(userId, since),
+    store.stepChecksBetween(userId, since, today),
   ])
   const items: ShelfItem[] = shelf.map((s) => ({
     id: s.id,
@@ -233,7 +235,9 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
     retiredOn: s.retiredOn,
     earlier: s.earlier,
   }))
-  const skinCheckins = checkins.map((c) => ({ day: parseDay(c.day), feeling: c.feeling }))
+  // Irritated skin rests from that night, or from the next one if that night's active was already used.
+  const irritated = checkins.filter((c) => isIrritated(c.feeling)).map((c) => ({ day: openNight(checks, shelf, c.day), feeling: c.feeling }))
+  const skinCheckins = irritated.map((c) => ({ ...c, day: parseDay(c.day) }))
   const planFrom = (start: string) =>
     planWeek({ profile: { pregnant: p.pregnant }, shelf: items, weekStart: parseDay(start), today: parseDay(today), skinCheckins })
   const plan = planFrom(weekStart)
@@ -247,9 +251,9 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
   }
   // Last night may sit in the previous week (on a Monday).
   const last = weekday === 0 ? planFrom(addDays(weekStart, -7)).nights[6] : plan.nights[weekday - 1]
-  // Same rule as the engine: an irritated check-in plus the next nights stay recovery.
-  const irritated = checkins.filter((c) => isIrritated(c.feeling)).map((c) => c.day).sort()
-  const through = irritated.length ? addDays(irritated[irritated.length - 1], IRRITATION_PAUSE_NIGHTS - 1) : null
+  // Same rule as the engine: the last pause's first night plus the next ones stay recovery.
+  const lastPause = irritated.map((c) => c.day).sort().at(-1)
+  const through = lastPause ? addDays(lastPause, IRRITATION_PAUSE_NIGHTS - 1) : null
   // Several answers on one day: an irritated one wins, since it is the one that changed the plan.
   const todays = checkins.filter((c) => c.day === today).map((c) => c.feeling)
   const checkinToday = todays.find(isIrritated) ?? todays[0] ?? null
