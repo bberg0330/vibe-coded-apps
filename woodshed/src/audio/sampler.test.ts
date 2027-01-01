@@ -2,13 +2,14 @@ import { createSampler, toSample } from './sampler'
 
 const RATE = 1000
 
-/** A buffer with silence, then a steady note that is fainter in the left channel. */
+/** A buffer with silence, then a steady note. Its left channel is fainter, but opens with a click that peaks higher. */
 function recorded({ silence = 0, volume = 0.5, seconds = 2 }) {
-  const channel = (loudness: number) =>
+  const begin = silence * RATE
+  const channel = (loudness: number, click: number) =>
     Float32Array.from({ length: seconds * RATE }, (_, i) =>
-      i < silence * RATE ? 0 : i % 2 ? loudness : -loudness,
+      i < begin ? 0 : i === begin ? click : i % 2 ? loudness : -loudness,
     )
-  const channels = [channel(volume / 5), channel(volume)]
+  const channels = [channel(volume / 5, volume * 1.5), channel(volume, volume)]
   return {
     sampleRate: RATE,
     duration: seconds,
@@ -97,11 +98,20 @@ test('is silent until loaded, and a failed recording can be tried again', async 
   expect(fetched.mock.calls.flat()).toEqual(['C4', 'Ds4', 'C4'])
 })
 
-test('quiet and loud recordings come out equally loud, but hiss is not turned up', () => {
+test('letting go twice, as a key and a closing screen might, is harmless', async () => {
+  const { sampler, sources } = setUp()
+  await sampler.load(60, 60)
+  const sound = sampler.play(60)!
+  sound.stop()
+  expect(sound.stop).not.toThrow()
+  expect(sources).toHaveLength(1)
+})
+
+test('every recording is set to one loudness by its louder channel, turned up only so far', () => {
   const sampleOf = (volume: number) =>
     toSample(recorded({ volume }), { createBuffer } as unknown as BaseAudioContext)
-  const heard = (volume: number) => sampleOf(volume).volume * volume
-  expect(heard(0.1)).toBeCloseTo(heard(0.5))
-  expect(sampleOf(0.001).volume).toBe(4)
-  expect(sampleOf(0)).toMatchObject({ start: 0, volume: 1 })
+  expect(sampleOf(0.5).gain * 0.5).toBeCloseTo(0.07)
+  expect(sampleOf(0.1).gain * 0.1).toBeCloseTo(0.07)
+  expect(sampleOf(0.001).gain).toBe(4)
+  expect(sampleOf(0)).toMatchObject({ start: 0, gain: 1 })
 })

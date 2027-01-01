@@ -3,7 +3,7 @@ import { audioContext } from './context'
 import type { Instrument } from './instrument'
 import { createSampler, type Recording } from './sampler'
 
-/** Every third note was recorded, so none is shifted by more than a semitone. */
+/** Every third note was recorded, so from C2 to E6 none is shifted by more than a semitone. */
 const STEP = 3
 const LOWEST = toMidi(parsePitch('C2'))
 const HIGHEST = toMidi(parsePitch('D#6'))
@@ -19,7 +19,7 @@ export const PIANO_RECORDINGS: readonly Recording[] = Array.from(
 
 let shared: Instrument | null = null
 
-/** The app's one piano, so that its recordings load once. It plays C2 to E6. */
+/** The app's one piano, so that its recordings load once. Made for C2 to E6. Ask for it first in a tap, like `audioContext`. */
 export function piano(): Instrument {
   shared ??= createSampler(audioContext(), PIANO_RECORDINGS)
   return shared
