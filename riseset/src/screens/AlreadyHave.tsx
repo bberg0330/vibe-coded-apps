@@ -1,0 +1,96 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ActiveClass, NightActiveClass, Usage } from '../engine/week'
+import { Button, TextButton } from '../components/Button'
+import { DayChip } from '../components/DayChip'
+import { ProductRow } from '../components/ProductRow'
+import { QuizOption } from '../components/QuizOption'
+import { schedules, turnsPreview, type PlanContext, type ShelfRow } from '../lib/shelf'
+
+/** The product being added, before it is saved. */
+export type NewProduct = Pick<ShelfRow, 'name' | 'brand' | 'step' | 'activeClass' | 'usage'>
+
+type Choice = 'swap' | 'alternate' | 'later'
+
+const KIND: Record<NightActiveClass, { one: string; many: string }> = {
+  retinoid: { one: 'a retinoid', many: 'retinoids' },
+  aha: { one: 'an AHA', many: 'AHAs' },
+  bha: { one: 'a BHA', many: 'BHAs' },
+}
+const kindOf = (c: ActiveClass | null) => KIND[c as NightActiveClass]
+
+/** Stands in for the id the product gets once it is saved. */
+const NEW_ID = 'new-product'
+
+type Props = {
+  product: NewProduct
+  /** The same kind of products already in the routine; never empty. */
+  owned: ShelfRow[]
+  shelf: ShelfRow[]
+  plan: PlanContext
+  saving: boolean
+  failed: boolean
+  /** Called with what the choice adds to the save. */
+  onSave: (choice: { retire?: string[]; usage?: Usage }) => void
+  onCancel: () => void
+}
+
+/** Choose how to use two night actives of the same kind (Figma "Already have one — …"). Nothing is saved until Continue. */
+export function AlreadyHave({ product, owned, shelf, plan, saving, failed, onSave, onCancel }: Props) {
+  const [choice, setChoice] = useState<Choice>('swap')
+  const schedule = useMemo(() => schedules(shelf, plan), [shelf, plan])
+  const { days, turns } = useMemo(() => {
+    const added: ShelfRow = { ...product, id: NEW_ID, productId: null, inUse: true, startedOn: plan.changesOn }
+    return turnsPreview([...shelf, added], NEW_ID, plan)
+  }, [shelf, product, plan])
+  // It opens from the end of a long form, so start at the top and let screen readers announce it.
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { heading.current?.focus() }, [])
+  const kind = kindOf(product.activeClass)
+  const withBrand = (brand: string | null, status: string) => (brand ? `${brand} · ${status}` : status)
+
+  const option = (value: Choice, label: string) => (
+    <QuizOption label={label} selected={choice === value} disabled={saving} onSelect={() => setChoice(value)} />
+  )
+  const save = () => onSave(choice === 'swap' ? { retire: owned.map((i) => i.id) } : choice === 'later' ? { usage: 'not_scheduled' } : {})
+
+  return (
+    <main className="screen already-have">
+      <div className="already-have__body">
+        <header className="already-have__header">
+          <h1 ref={heading} tabIndex={-1} className="large-title">You already have {owned.length === 1 ? kind.one : `${owned.length} ${kind.many}`}</h1>
+          <p className="callout secondary">We never use two {kind.many} on the same night. Choose how to use them.</p>
+        </header>
+        <ul className="list" aria-label="The products">
+          {owned.map((i) => {
+            const when = schedule.get(i.id)!
+            return <ProductRow key={i.id} name={i.name} brand={withBrand(i.brand, 'in use')} schedule={when.label} tone={when.tone} />
+          })}
+          <ProductRow name={product.name} brand={withBrand(product.brand, 'adding now')} schedule="New" tone="night" />
+        </ul>
+        <div className="options" role="radiogroup" aria-label="How to use them">
+          {option('swap', owned.length === 1 ? 'Use the new one, retire the old one' : 'Use the new one, retire the others')}
+          {option('alternate', 'Alternate them on active nights')}
+          {choice === 'alternate' && (
+            <div className="turns">
+              <ul className="week-strip week-strip--compact" aria-label="This week">
+                {days.map((d) => <DayChip key={d.day} {...d} />)}
+              </ul>
+              <ul className="turns__list footnote secondary" aria-label="Whose turn it is">
+                {turns.map((t) => <li key={t.when}>{t.when} · {t.name}</li>)}
+              </ul>
+            </div>
+          )}
+          {option('later', 'Add it, but don’t schedule it yet')}
+        </div>
+        {choice === 'later'
+          ? <p className="tip">It stays on your shelf as Not scheduled. Your week doesn’t change.</p>
+          : <p className="tip tip--caution">New to your skin? Go gently. We’ll keep it to two active nights a week, with a rest night after each.</p>}
+      </div>
+      <div className="footer footer--sticky">
+        {failed && !saving && <p role="alert" className="save-error">Couldn’t save that. Nothing has changed, so try again.</p>}
+        <Button disabled={saving} onClick={save}>{saving ? 'Saving…' : failed ? 'Try again' : 'Continue'}</Button>
+        <TextButton disabled={saving} onClick={onCancel}>Cancel</TextButton>
+      </div>
+    </main>
+  )
+}

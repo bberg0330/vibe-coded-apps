@@ -25,6 +25,10 @@ export type Week = {
   /** Last night in full (it may sit in the previous week), plus whether its active was ticked. */
   lastNight: WeekNight & { activeName: string | null }
   checkinToday: Feeling | null
+  /** The last night an irritated check-in made recovery, even if it has passed (it still moves later turns). */
+  pausedThrough: string | null
+  /** The first night a change to the night actives applies: tonight, or tomorrow once tonight's is ticked. */
+  changesOn: string
   /** A skin check-in has made nights recovery through `through`; `canUndo` while that check-in is today's. */
   recovery: { through: string; canUndo: boolean } | null
   shelfHasNightActives: boolean

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError } from './lib/api'
 import { supabase } from './lib/supabase'
 import { Button } from './components/Button'
@@ -11,7 +11,8 @@ import { SignIn } from './screens/SignIn'
 import { YourSkin } from './screens/YourSkin'
 import { Shelf } from './screens/Shelf'
 import { AddProduct } from './screens/AddProduct'
-import type { ShelfRow } from './lib/shelf'
+import { isoDay } from './lib/days'
+import { planContext, type ShelfRow } from './lib/shelf'
 import type { Week } from './lib/today'
 import { Today } from './screens/Today'
 import { WeekCheckinSheet } from './components/WeekCheckin'
@@ -98,8 +99,11 @@ export default function App() {
     return () => { cancelled = true }
   }, [userId, checkinVersion])
 
-  // The week's plan: loaded when Today or Week opens and again after anything that changes it.
+  // The week's plan: loaded once the app is past the quiz and again after anything that changes it.
+  // Shelf and Add product use its date, tonight's tick and any recovery pause.
   const [week, setWeek] = useState<Week | null>(null)
+  // The device's date when it loaded: after midnight, or a failed reload, it no longer says what today is.
+  const [weekLoadedOn, setWeekLoadedOn] = useState<string | null>(null)
   const [weekError, setWeekError] = useState<string | null>(null)
   const [weekVersion, setWeekVersion] = useState(0)
   // Add product returns to the tab it was opened from.
@@ -111,14 +115,16 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
   useEffect(() => {
-    if (!isTab(stage)) return
+    if (!isTab(stage) && stage !== 'shelf' && stage !== 'add') return
     let cancelled = false
     setWeekError(null)
     api<Week>('week')
-      .then((w) => { if (!cancelled) setWeek(w) })
+      .then((w) => { if (!cancelled) { setWeek(w); setWeekLoadedOn(isoDay(new Date())) } })
       .catch((e: Error) => { if (!cancelled) setWeekError(e.message) })
     return () => { cancelled = true }
   }, [stage, weekVersion, shelf])
+  const deviceDay = isoDay(new Date())
+  const plan = useMemo(() => planContext(weekLoadedOn === deviceDay ? week : null, pregnant), [week, weekLoadedOn, deviceDay, pregnant])
 
   async function finishQuiz(a: QuizAnswers) {
     setSaving(true)
@@ -159,8 +165,8 @@ export default function App() {
   if (stage === 'add') return (
     <AddProduct
       shelf={shelf}
-      pregnant={pregnant}
-      onAdded={(item) => setShelf((items) => [...items, item])}
+      plan={plan}
+      onAdded={setShelf}
       onClose={() => setStage(addFrom)}
     />
   )
@@ -230,7 +236,7 @@ export default function App() {
   return (
     <div className="tabbed">
       <div className="tabbed__page">
-        <Shelf shelf={shelf} pregnant={pregnant} onAdd={() => { setAddFrom('shelf'); setStage('add') }} />
+        <Shelf shelf={shelf} plan={plan} onAdd={() => { setAddFrom('shelf'); setStage('add') }} />
         {tabs}
       </div>
       {checkinSheet}

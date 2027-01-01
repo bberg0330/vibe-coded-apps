@@ -107,8 +107,12 @@ export async function searchProducts(store: RisesetStore, q: unknown): Promise<R
  * tomorrow once tonight's active is ticked.
  */
 async function nextOpenNight(store: RisesetStore, userId: string, shelf: ShelfRow[], today: string): Promise<string> {
-  const checks = await store.stepChecksBetween(userId, today, today)
-  const used = checks.some((c) => c.routine === 'night' && shelf.some((s) => s.id === c.shelfItemId && isNightActive(s)))
+  return openNight(await store.stepChecksBetween(userId, today, today), shelf, today)
+}
+
+/** Tonight, or tomorrow once one of tonight's night actives is ticked. */
+function openNight(checks: { day: string; routine: string; shelfItemId: string }[], shelf: ShelfRow[], today: string): string {
+  const used = checks.some((c) => c.day === today && c.routine === 'night' && shelf.some((s) => s.id === c.shelfItemId && isNightActive(s)))
   return used ? addDays(today, 1) : today
 }
 
@@ -268,6 +272,8 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
     checkedYesterday: ticksOn(yesterday),
     lastNight: { ...last, date: yesterday, activeName: last.active?.name ?? null, activeDone: activeDone(last, yesterday) },
     checkinToday,
+    pausedThrough: through,
+    changesOn: openNight(checks, shelf, today),
     recovery: through && through >= today
       ? { through, canUndo: checkinToday !== null && isIrritated(checkinToday) }
       : null,

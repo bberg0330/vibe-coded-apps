@@ -1,5 +1,5 @@
 /**
- * One day in the week strip (Figma "Day Chip"), 44x80pt. Active nights are
+ * One day in the week strip (Figma "Day Chip"), 44x80pt (40x72 in a compact strip). Active nights are
  * filled amber and today is filled accent; the dot shows the night type (active or recovery) so the
  * state never relies on fill colour alone. CSS class: .day-chip
  */

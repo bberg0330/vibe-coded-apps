@@ -2,7 +2,7 @@ import { SendFeedback } from '../components/SendFeedback'
 import { useMemo, useState } from 'react'
 import { Button } from '../components/Button'
 import { ProductRow } from '../components/ProductRow'
-import { schedules, sections, type ShelfRow } from '../lib/shelf'
+import { schedules, sections, type PlanContext, type ShelfRow } from '../lib/shelf'
 
 type Filter = 'all' | 'morning' | 'night' | 'addon'
 const FILTERS: { value: Filter; label: string }[] = [
@@ -13,10 +13,9 @@ const FILTERS: { value: Filter; label: string }[] = [
 ]
 
 /** The user's products, grouped by step (Figma "Shelf — Your products" and "Shelf — Empty"). */
-export function Shelf({ shelf, pregnant, now, onAdd }: { shelf: ShelfRow[]; pregnant: boolean; now?: Date; onAdd: () => void }) {
+export function Shelf({ shelf, plan, onAdd }: { shelf: ShelfRow[]; plan: PlanContext; onAdd: () => void }) {
   const [filter, setFilter] = useState<Filter>('all')
-  const [today] = useState(() => now ?? new Date())
-  const schedule = useMemo(() => schedules(shelf, pregnant, today), [shelf, pregnant, today])
+  const schedule = useMemo(() => schedules(shelf, plan), [shelf, plan])
   const inUse = shelf.filter((i) => i.inUse)
 
   if (!inUse.length) {

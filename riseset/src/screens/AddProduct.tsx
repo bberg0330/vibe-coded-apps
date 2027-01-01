@@ -9,46 +9,84 @@ import {
   ACTIVE_OPTIONS,
   activeHint,
   fitsYourWeek,
+  sameKindScheduled,
   STEP_OPTIONS,
   USAGE_OPTIONS,
+  withRetired,
+  type PlanContext,
   type Product,
   type ShelfRow,
 } from '../lib/shelf'
+import { AlreadyHave, type NewProduct } from './AlreadyHave'
 
 export const SEARCH_DELAY_MS = 250
 
-type View = { kind: 'search' } | { kind: 'confirm'; product: Product } | { kind: 'byName' } | { kind: 'fits'; added: ShelfRow; before: ShelfRow[] }
+type View = { kind: 'search' } | { kind: 'confirm'; product: Product } | { kind: 'byName' }
+  | { kind: 'alreadyHave'; body: AddBody; product: NewProduct; owned: ShelfRow[] }
+  | { kind: 'fits'; added: ShelfRow; before: ShelfRow[]; after: ShelfRow[] }
+
+/** What `POST /api/shelf` takes. */
+type AddBody = ({ productId: string } | { custom: Custom }) & { usage?: Usage; retire?: string[] }
 
 type Props = {
   shelf: ShelfRow[]
-  pregnant: boolean
-  now?: Date
-  /** Called with the new item as soon as it is saved. */
-  onAdded: (item: ShelfRow) => void
+  plan: PlanContext
+  /** Called with the new shelf as soon as the product is saved. */
+  onAdded: (shelf: ShelfRow[]) => void
   /** Leave the flow (cancel, or done after adding). */
   onClose: () => void
 }
 
 /** Add a product by search or by name (Figma "Add product — …" screens). */
-export function AddProduct({ shelf, pregnant, now: nowProp, onAdded, onClose }: Props) {
-  const [now] = useState(() => nowProp ?? new Date())
+export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
   const [view, setView] = useState<View>({ kind: 'search' })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function add(body: unknown) {
+  /** Asks how to use the products together if one of this kind is already scheduled; otherwise adds it. */
+  function add(body: AddBody, product: NewProduct) {
+    setError(null)
+    const owned = sameKindScheduled(shelf, product, plan)
+    if (owned.length) setView({ kind: 'alreadyHave', body, product, owned })
+    else void save(body)
+  }
+
+  /**
+   * Before a second try, checks what the first one did: its answer may have been
+   * lost after it saved, or another device may have retired a product since.
+   */
+  async function saveAgain(body: AddBody, product: NewProduct) {
+    setSaving(true)
+    try {
+      const me = await api<{ shelf?: ShelfRow[] }>('me')
+      const current = Array.isArray(me?.shelf) ? me.shelf : shelf
+      const saved = current.find((i) => i.inUse && i.name === product.name && i.activeClass === product.activeClass && !shelf.some((s) => s.id === i.id))
+      const retire = body.retire?.filter((id) => current.some((i) => i.id === id && i.inUse))
+      if (saved) finish(saved, body.retire)
+      else await save({ ...body, ...(retire && { retire }) }, body.retire)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /** Shows the saved product; `retired` are the products it replaced. */
+  function finish(item: ShelfRow, retired: string[] = []) {
+    const after = [...withRetired(shelf, retired, item.startedOn ?? plan.changesOn), item]
+    onAdded(after)
+    // Only a night active moves the week around; anything else goes straight back.
+    if (isNightActive(item) && fitsYourWeek(shelf, after, item.id, plan).scheduled) setView({ kind: 'fits', added: item, before: shelf, after })
+    else onClose()
+  }
+
+  async function save(body: AddBody, retired = body.retire) {
     setSaving(true)
     setError(null)
     try {
       const { item } = await api<{ item?: ShelfRow }>('shelf', { method: 'POST', body })
       if (!item || typeof item.id !== 'string') throw new Error('We couldn’t add it. Try again in a moment.')
-      onAdded(item)
-      // Only a night active moves the week around; anything else goes straight back.
-      if (isNightActive(item) && fitsYourWeek(shelf, [...shelf, item], item.id, pregnant, now).scheduled) {
-        setView({ kind: 'fits', added: item, before: shelf })
-      } else {
-        onClose()
-      }
+      finish(item, retired)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -62,11 +100,24 @@ export function AddProduct({ shelf, pregnant, now: nowProp, onAdded, onClose }: 
     case 'search':
       return <Search shelf={shelf} onCancel={onClose} onPick={(product) => setView({ kind: 'confirm', product })} onByName={() => setView({ kind: 'byName' })} />
     case 'confirm':
-      return <Confirm product={view.product} saving={saving} error={error} onBack={back} onAdd={(usage) => void add({ productId: view.product.id, usage })} />
+      return <Confirm product={view.product} saving={saving} error={error} onBack={back} onAdd={(usage) => add({ productId: view.product.id, usage }, { ...view.product, usage })} />
     case 'byName':
-      return <ByName saving={saving} error={error} onBack={back} onAdd={(custom) => void add({ custom })} />
+      return <ByName saving={saving} error={error} onBack={back} onAdd={(custom) => add({ custom }, { ...custom, brand: custom.brand ?? null, usage: 'auto' })} />
+    case 'alreadyHave':
+      return (
+        <AlreadyHave
+          product={view.product}
+          owned={view.owned}
+          shelf={shelf}
+          plan={plan}
+          saving={saving}
+          failed={error !== null}
+          onSave={(choice) => void (error === null ? save({ ...view.body, ...choice }) : saveAgain({ ...view.body, ...choice }, view.product))}
+          onCancel={onClose}
+        />
+      )
     case 'fits':
-      return <Fits {...fitsYourWeek(view.before, [...view.before, view.added], view.added.id, pregnant, now)} onDone={onClose} />
+      return <Fits {...fitsYourWeek(view.before, view.after, view.added.id, plan)} onDone={onClose} />
   }
 }
 
