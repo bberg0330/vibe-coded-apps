@@ -21,7 +21,7 @@ const MAX_MISMATCH = 0.15
  */
 const NEARLY_BEST = 0.04
 /** Quieter than this is treated as silence. */
-const SILENCE = 0.003
+export const SILENCE = 0.003
 
 export type PitchDetector = {
   /** How many samples `detect` needs. */
