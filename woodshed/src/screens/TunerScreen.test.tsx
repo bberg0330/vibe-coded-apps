@@ -119,6 +119,27 @@ test('does not take its own sound for the string', async () => {
   expect(screen.getByRole('button', { name: 'E, 6th string, in tune' })).toBeInTheDocument()
 })
 
+test('a string heard again after it was tuned is the one to match', async () => {
+  await openTuner()
+  pluck(E2)
+  await tap('Hear this stringit')
+  expect(screen.getByRole('heading', { name: '6th string, E' })).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('This is E')
+  now = 5
+  pluck(E2)
+  expect(screen.getByRole('button', { name: 'E, 6th string, in tune' })).toBeInTheDocument()
+})
+
+test('the last string can be heard again once the whole guitar is in tune', async () => {
+  await openTuner()
+  for (const midi of [E2, A2, D3, 55, 59, 64]) pluck(midi)
+  await tap('Hear this stringit')
+  expect(screen.getByRole('status')).toHaveTextContent('This is EListen, then match the 1st string to it.')
+  now += 3
+  pluck(64)
+  expect(screen.getByRole('status')).toHaveTextContent('All six are in tune')
+})
+
 test('picking another string stops the sound of the last one', async () => {
   await openTuner()
   await tap('Hear this stringit')

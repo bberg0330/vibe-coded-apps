@@ -1,6 +1,6 @@
 import { midiToFrequency } from '../music/frequency'
 import { openMidi, STANDARD_TUNING } from '../music/tuning'
-import { chooseString, hear, pluck, startOver, startTuning, verdictOn, type TunerState } from './tuner'
+import { chooseString, hear, pluck, startTuning, verdictOn, type TunerState } from './tuner'
 
 const [sixth, fifth, fourth, , second, first] = STANDARD_TUNING
 
@@ -102,12 +102,6 @@ test('a string that stops before it is sure asks for another pluck', () => {
   const held = play(startTuning(STANDARD_TUNING), sixth, 0, 0.3)
   expect(verdictOn(hear(held, { frequency: null, time: 0.35 }))).toBe('holding')
   expect(verdictOn(hear(held, silence))).toBe('stopped too soon')
-})
-
-test('starting over waits for a new pluck', () => {
-  const again = startOver(play(startTuning(STANDARD_TUNING)))
-  expect(again).toMatchObject({ current: fifth, tuned: [6] })
-  expect(verdictOn(ring(again, sixth))).toBe('waiting')
 })
 
 test('the needle stays put while the string fades, and one odd reading does not move it', () => {

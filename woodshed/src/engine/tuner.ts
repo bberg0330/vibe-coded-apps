@@ -73,15 +73,10 @@ const UNHEARD = {
   inTuneSince: null,
 } as const
 
-/** Goes to the string the learner picked, tuned or not. */
+/** Goes to the string the learner picked, tuned or not, and waits for it to be plucked afresh. */
 export function chooseString(state: TunerState, string: GuitarString): TunerState {
   const tuned = state.tuned.filter((number) => number !== string.number)
-  return { ...startOver(state), current: string, tuned }
-}
-
-/** Waits for the current string to be plucked afresh. */
-export function startOver(state: TunerState): TunerState {
-  return { ...state, justTuned: null, ...UNHEARD }
+  return { ...state, current: string, tuned, justTuned: null, ...UNHEARD }
 }
 
 /** A string was plucked, whichever it was. */
