@@ -98,13 +98,15 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - The practice view shows the exercise, the instrument, tempo and progress. Everything else waits until the exercise ends.
 - **`notation/layout.ts` decides where things go; VexFlow only draws them there.** Its rules are in staff spaces, so they serve every size, and it returns plain numbers to unit-test. VexFlow measures text through canvas, which jsdom lacks, so check `notation/engrave.ts` in headless Chromium.
 - **A staff is sized by CSS.** A screen gives `Staff` its height and may set `--staff-space`; music that doesn't fit shrinks. VexFlow and Bravura load with the first staff shown.
+- **A grand staff takes one note at a time, on either staff.** Each note names its staff, because middle C can be written on both. Write a note on the staff it is nearer, so that it stays out of the gap, where lessons print note names. Two hands at once comes in Phase 4; its screens are already designed.
+- **The grand staff is twice as tall, so phones drop the on-screen piano for it.** Held sideways, the paper fills the screen below the top bar, which then carries the feedback (Figma's Feedback bar). "Show me where" shows the key instead.
 
 ## Figma
 
 File `AyqatTUabGSfuEqwxhRQB1` (Woodshed — App Design, Framebridge workspace). The CSS tokens in `src/styles.css` mirror its variables by name (`paper/ink` becomes `--paper-ink`). The repo-root "Design first" rule applies to every screen.
 
 - `01 Foundations`: Color (one mode, **Green felt**) and Layout variables, and text styles (Caprasimo for display, Instrument Sans for UI).
-- `02 Components`: Button, Lesson Row, String Button, Feedback. Button and Feedback have a Compact size: Feedback's is for every phone, Button's for a phone held sideways. Code Connect publishes from `figma.config.json` here.
+- `02 Components`: Button, Lesson Row, String Button, Feedback. Button and Feedback have a Compact size: Feedback's is for every phone, Button's for a phone held sideways. Feedback bar is for the grand staff drill on a phone held sideways; its React component comes with that drill. Code Connect publishes from `figma.config.json` here.
 - The staffs in the screens are hand-drawn stand-ins for what `Staff` draws: match their sizes, marks and spacing, not each note's exact pixel.
 - `03 Screens`: iPad and Mac, iPhone landscape, iPhone portrait.
 - `04 Flows`: the order of the first-notes screens.
