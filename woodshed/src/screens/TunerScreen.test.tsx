@@ -6,7 +6,7 @@ import { midiToFrequency } from '../music/frequency'
 import { TunerScreen } from './TunerScreen'
 
 vi.mock('../audio/context', () => ({ audioContext: () => ({ currentTime: now }) }))
-vi.mock('../audio/pluck', () => ({ playPluck: () => ({ end: now + 2.5, stop: stopSound }) }))
+vi.mock('../audio/guitar', () => ({ guitar: () => ({ load, play }) }))
 vi.mock('../input/microphone', async (original) => ({
   ...(await original<typeof import('../input/microphone')>()),
   openMicrophone: vi.fn(),
@@ -15,6 +15,8 @@ vi.mock('../input/microphone', async (original) => ({
 const [E2, A2, D3, G3, B3, E4] = [40, 45, 50, 55, 59, 64]
 const close = vi.fn()
 const stopSound = vi.fn()
+const load = vi.fn()
+const play = vi.fn(() => ({ end: now + 2.5, stop: stopSound }))
 let now = 0
 let hear: (reading: PitchReading) => void
 let noteOn: (event: NoteEvent) => void
@@ -38,8 +40,13 @@ const fakeMicrophone = {
 
 /** Plucks a string so many cents out of tune, and lets it ring. */
 function pluck(midi: number, cents = 0, seconds = 1) {
+  act(() => noteOn({ type: 'on', midi, velocity: 1, source: 'microphone', time: now }))
+  ring(midi, cents, seconds)
+}
+
+/** Goes on hearing a string that was plucked before. */
+function ring(midi: number, cents = 0, seconds = 1) {
   act(() => {
-    noteOn({ type: 'on', midi, velocity: 1, source: 'microphone', time: now })
     for (const end = now + seconds; now < end; now += 0.02) {
       hear({ frequency: midiToFrequency(midi + cents / 100), level: 0.1, time: now })
     }
@@ -63,6 +70,9 @@ beforeEach(() => {
   now = 0
   close.mockClear()
   onDone.mockClear()
+  stopSound.mockClear()
+  play.mockClear()
+  load.mockReset().mockResolvedValue(undefined)
   vi.mocked(openMicrophone).mockReset().mockResolvedValue(fakeMicrophone)
 })
 
@@ -115,6 +125,7 @@ test('says when the whole guitar is in tune', async () => {
 test('does not take its own sound for the string', async () => {
   await openTuner()
   await tap('Hear this stringit')
+  expect(play).toHaveBeenCalledWith(E2)
   pluck(E2, 0, 2)
   expect(screen.getByRole('status')).toHaveTextContent('This is E')
   expect(screen.queryByRole('button', { name: /in tune/ })).not.toBeInTheDocument()
@@ -150,6 +161,79 @@ test('picking another string stops the sound of the last one', async () => {
   await tap('A, 5th string')
   expect(stopSound).toHaveBeenCalled()
   expect(screen.getByRole('status')).toHaveTextContent('Pluck the 5th string')
+})
+
+test('says so when the sound can’t load, keeps tuning, and tries again', async () => {
+  load.mockRejectedValue(new Error('offline'))
+  await openTuner()
+  await tap('Hear this stringit')
+  // The microphone reports all the time, in silence too.
+  act(() => hear({ frequency: null, level: 0, time: now }))
+  expect(screen.getByRole('status')).toHaveTextContent('The sound didn’t load')
+  expect(play).not.toHaveBeenCalled()
+  pluck(E2, -20)
+  expect(screen.getByRole('status')).toHaveTextContent('A little low')
+  load.mockResolvedValue(undefined)
+  await tap('Hear this stringit')
+  expect(screen.getByRole('status')).toHaveTextContent('This is E')
+})
+
+test('a sound that can’t load does not interrupt a string that is ringing', async () => {
+  load.mockRejectedValue(new Error('offline'))
+  await openTuner()
+  pluck(E2, -20)
+  await tap('Hear this stringit')
+  ring(E2)
+  expect(screen.getByRole('button', { name: 'E, 6th string, in tune' })).toBeInTheDocument()
+})
+
+test('nothing plays once the tuner is left, even if it was still loading', async () => {
+  const { unmount } = await openTuner()
+  await tap('Hear this stringit')
+  let arrive: () => void
+  load.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)))
+  await tap('Hear this stringit')
+  unmount()
+  expect(stopSound).toHaveBeenCalled()
+  await act(async () => arrive())
+  expect(play).toHaveBeenCalledTimes(1)
+})
+
+test('a string that loads too late is not played over the next one', async () => {
+  await openTuner()
+  let arrive: () => void
+  load.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)))
+  await tap('Hear this stringit')
+  await tap('A, 5th string')
+  await act(async () => arrive())
+  expect(play).not.toHaveBeenCalled()
+  expect(screen.getByRole('status')).toHaveTextContent('Pluck the 5th string')
+})
+
+test('a string that loads too late does not pull the learner back from the next one', async () => {
+  await openTuner()
+  let arrive: () => void
+  load.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)))
+  await tap('Hear this stringit')
+  pluck(E2)
+  pluck(A2, -20)
+  await act(async () => arrive())
+  expect(play).not.toHaveBeenCalled()
+  expect(screen.getByRole('status')).toHaveTextContent('A little low')
+})
+
+test('picking a string stops a sound that started only just before', async () => {
+  await openTuner()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Hear this stringit' }))
+    await vi.waitFor(() => expect(play).toHaveBeenCalled())
+    // Nothing is drawn again before this.
+    fireEvent.click(screen.getByRole('button', { name: 'A, 5th string' }))
+  })
+  expect(stopSound).toHaveBeenCalled()
+  now = 1
+  pluck(A2, -20)
+  expect(screen.getByRole('status')).toHaveTextContent('A little low')
 })
 
 test('says how to allow the microphone in Safari', async () => {

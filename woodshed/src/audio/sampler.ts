@@ -14,7 +14,7 @@ type Sample = {
   gain: number
 }
 
-/** How loud a note is over its first half second. Leaves room for a handful of notes at once before they distort. */
+/** How loud a note is over its first half second, unless told otherwise. Leaves room for a handful of notes at once before they distort. */
 const LOUDNESS = 0.07
 const LOUDNESS_SECONDS = 0.5
 /** A quiet recording is turned up no further than this, or its hiss would be heard. */
@@ -27,7 +27,11 @@ const LEAD = 0.001
 const RELEASE = 0.08
 
 /** An instrument made of recordings of some of its notes. The notes in between are the nearest one, sped up or slowed down. */
-export function createSampler(context: AudioContext, recordings: readonly Recording[]): Instrument {
+export function createSampler(
+  context: AudioContext,
+  recordings: readonly Recording[],
+  loudness = LOUDNESS,
+): Instrument {
   const loading = new Map<Recording, Promise<void>>()
   const samples = new Map<Recording, Sample>()
 
@@ -40,7 +44,10 @@ export function createSampler(context: AudioContext, recordings: readonly Record
   async function loadSample(recording: Recording) {
     const response = await fetch(recording.url)
     if (!response.ok) throw new Error(`${recording.url}: ${response.status}`)
-    samples.set(recording, toSample(await context.decodeAudioData(await response.arrayBuffer()), context))
+    samples.set(
+      recording,
+      toSample(await context.decodeAudioData(await response.arrayBuffer()), context, loudness),
+    )
   }
 
   function loadOnce(recording: Recording): Promise<void> {
@@ -90,7 +97,7 @@ export function createSampler(context: AudioContext, recordings: readonly Record
  * louder of a stereo recording's two microphones: mixed together, as a phone's
  * speaker does, some notes partly cancel out and sound half as loud as others.
  */
-export function toSample(recorded: AudioBuffer, context: BaseAudioContext): Sample {
+export function toSample(recorded: AudioBuffer, context: BaseAudioContext, wantedLoudness: number): Sample {
   const { wave, onset, loudness } = Array.from({ length: recorded.numberOfChannels }, (_, index) =>
     measure(recorded.getChannelData(index), recorded.sampleRate),
   ).reduce((best, next) => (next.loudness > best.loudness ? next : best))
@@ -99,7 +106,7 @@ export function toSample(recorded: AudioBuffer, context: BaseAudioContext): Samp
   return {
     buffer,
     start: Math.max(0, onset / recorded.sampleRate - LEAD),
-    gain: loudness > 0 ? Math.min(LOUDNESS / loudness, MAX_GAIN) : 1,
+    gain: loudness > 0 ? Math.min(wantedLoudness / loudness, MAX_GAIN) : 1,
   }
 }
 
