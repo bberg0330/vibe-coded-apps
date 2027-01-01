@@ -15,8 +15,8 @@ type Props = {
 /**
  * Sheet music on its paper, on one staff or a grand staff, with a check,
  * pointer or ✕ on the notes that have one. Give it a height; the music shrinks
- * if it doesn't fit. CSS classes: .staff, which sets how large the music is,
- * and .staff--grand.
+ * if it doesn't fit. CSS classes: .staff, .staff--grand and
+ * .staff--edge-to-edge, which set how large the music is.
  */
 export function Staff({ score, label, isEdgeToEdge = false }: Props) {
   const paper = useRef<HTMLDivElement>(null)
@@ -96,14 +96,13 @@ function Marks({ layout: { notes, space, markRow, labelMiddle } }: { layout: Lay
 }
 
 /** Which hand plays each staff of a grand staff, each name on two lines. */
-function Hands({ layout: { staffs, space, handsLeft } }: { layout: Layout }) {
-  if (handsLeft === null) return null
-  return staffs.map(({ clef, top }) => (
-    <text key={clef} className="staff__hand" y={top + 2 * space}>
-      <tspan x={handsLeft} dy="-0.67em">
-        {clef === 'treble' ? 'Right' : 'Left'}
+function Hands({ layout: { hands } }: { layout: Layout }) {
+  return hands.map(({ name, left, middle }) => (
+    <text key={name} className="staff__hand" y={middle}>
+      <tspan x={left} dy="-0.67em">
+        {name}
       </tspan>
-      <tspan x={handsLeft} dy="1.33em">
+      <tspan x={left} dy="1.33em">
         hand
       </tspan>
     </text>

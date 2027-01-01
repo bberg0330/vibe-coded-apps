@@ -424,8 +424,12 @@ button {
   text-anchor: middle;
 }
 
-.staff__hand {
+.staff__hand,
+.staff__hand tspan {
   dominant-baseline: central;
+}
+
+.staff__hand {
   font: var(--type-label);
 }
 
@@ -450,8 +454,9 @@ button {
     border-radius: 0;
   }
 
-  /* Tall enough to reach the bottom of the screen, where the home bar is. */
-  .staff--edge-to-edge.staff--grand {
+  /* Tall enough to reach the bottom of the screen, where the home bar is.
+     :where() so that a screen's own --staff-space still wins. */
+  .staff--edge-to-edge:where(.staff--grand) {
     --staff-space: 16px;
 
     padding-bottom: max(var(--space-20), var(--safe-bottom));

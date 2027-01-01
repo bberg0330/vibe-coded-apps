@@ -98,7 +98,7 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - The practice view shows the exercise, the instrument, tempo and progress. Everything else waits until the exercise ends.
 - **`notation/layout.ts` decides where things go; VexFlow only draws them there.** Its rules are in staff spaces, so they serve every size, and it returns plain numbers to unit-test. VexFlow measures text through canvas, which jsdom lacks, so check `notation/engrave.ts` in headless Chromium.
 - **A staff is sized by CSS.** A screen gives `Staff` its height and may set `--staff-space`; music that doesn't fit shrinks. VexFlow and Bravura load with the first staff shown.
-- **A grand staff takes one note at a time, on either staff.** Each note names its staff, because middle C can be written on both. Write a note on the staff it is nearer, so that it stays out of the gap, where lessons print note names. Two hands at once comes in Phase 4; its screens are already designed.
+- **A grand staff takes one note at a time, on either staff.** Each note names its staff, because middle C can be written on both. Go no lower than B3 on the treble staff and no higher than D4 on the bass: past that a note runs into the names lessons print between the staffs. Two hands at once comes in Phase 4; its screens are already designed.
 - **The grand staff is twice as tall, so phones drop the on-screen piano for it.** Held sideways, the paper fills the screen below the top bar, which then carries the feedback (Figma's Feedback bar). "Show me where" shows the key instead.
 
 ## Figma

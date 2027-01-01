@@ -37,12 +37,12 @@ export type Layout = {
   staffs: readonly StaffPlace[]
   /** Joins the two staffs of a grand staff. */
   brace: { left: number; width: number } | null
-  /** Where the names of the hands start, or null for none. */
-  handsLeft: number | null
+  /** The names of the hands that play each staff, if they are shown. */
+  hands: readonly { name: 'Right' | 'Left'; left: number; middle: number }[]
   lineStart: number
   lineEnd: number
   clefLeft: number
-  /** Between measures, and at both ends of a staff that has them. */
+  /** Between measures, and at the ends of the staff that are on the paper. */
   barlines: readonly number[]
   /** In the order of the score's notes. */
   notes: readonly NotePlace[]
@@ -106,7 +106,7 @@ const LABEL_GAP = 0.7
 const LABEL_STEM_GAP = 0.15
 const COLUMN_WIDTH = 2.6
 const COLUMN_PADDING = 0.56
-/** Below a single staff. A grand staff is tall enough to have none to spare. */
+/** How far the highlight goes on below a single staff. A grand staff fills its paper, so it gets no extra. */
 const COLUMN_BELOW = 2
 /** From the middle of a notehead to the middle of the ✕ beside it. */
 const WRONG_RIGHT = 0.95
@@ -114,7 +114,7 @@ const WRONG_RIGHT = 0.95
 export function layOut(score: Score, frame: Frame): Layout {
   const isGrand = score.staff === 'grand'
   const staffs = staffsOf(score)
-  const notes = clefsOf(score).flatMap(withSigns)
+  const notes = placeOnStaffs(score).flatMap(withSigns)
   const handsPx = isGrand && score.showsHands ? frame.handsPx : 0
   const left = frame.paddingPx + handsPx
   const right = frame.widthPx - frame.paddingPx
@@ -122,11 +122,11 @@ export function layOut(score: Score, frame: Frame): Layout {
 
   const ink = notes.map(({ note, clef, sign }) => {
     const { top, bottom } = inkOf(staffStep(note.pitch, clef), sign)
-    return { top: staffTop(clef) + top, bottom: staffTop(clef) + bottom }
+    return { top: offsetOf(clef) + top, bottom: offsetOf(clef) + bottom }
   })
-  const clefTop = Math.min(...staffs.map(({ clef, top }) => top + CLEF_INK[clef].top))
-  const clefBottom = Math.max(...staffs.map(({ clef, top }) => top + CLEF_INK[clef].bottom))
-  const bottomLine = staffs.at(-1)!.top + BOTTOM_LINE
+  const clefTop = Math.min(...staffs.map(({ clef, offset }) => offset + CLEF_INK[clef].top))
+  const clefBottom = Math.max(...staffs.map(({ clef, offset }) => offset + CLEF_INK[clef].bottom))
+  const bottomLine = staffs.at(-1)!.offset + BOTTOM_LINE
   const highest = Math.min(clefTop, ...ink.map(({ top }) => top))
   const lowest = Math.max(bottomLine, ...ink.map(({ bottom }) => bottom))
 
@@ -175,9 +175,15 @@ export function layOut(score: Score, frame: Frame): Layout {
   return {
     space,
     top,
-    staffs: staffs.map((staff) => ({ clef: staff.clef, top: top + staff.top * space })),
+    staffs: staffs.map(({ clef, offset }) => ({ clef, top: top + offset * space })),
     brace: isGrand ? { left, width: BRACE_WIDTH * space } : null,
-    handsLeft: handsPx ? frame.paddingPx : null,
+    hands: handsPx
+      ? staffs.map(({ clef, offset }) => ({
+          name: clef === 'treble' ? 'Right' : 'Left',
+          left: frame.paddingPx,
+          middle: top + (offset + BOTTOM_LINE / 2) * space,
+        }))
+      : [],
     ...ends,
     clefLeft: staffLeft + CLEF_LEFT * space,
     notes: notes.map(({ note, clef, sign }, index) => {
@@ -193,14 +199,15 @@ export function layOut(score: Score, frame: Frame): Layout {
     },
   }
 
-  function staffTop(clef: Clef): number {
-    return staffs.find((staff) => staff.clef === clef)!.top
+  function offsetOf(clef: Clef): number {
+    return staffs.find((staff) => staff.clef === clef)!.offset
   }
 
   function wrongPlace({ playedInstead }: StaffNote, clef: Clef, x: number) {
     if (!playedInstead) return null
     const y = top + playedHeight(playedInstead, clef) * space
     // A note far from the one asked for would be outside the paper, so its ✕ stops at the edge.
+    // Until then it keeps its height, even in the padding: higher up it would mark another note.
     const edge = HEAD_HALF * space
     return { x: x + WRONG_RIGHT * space, y: Math.min(Math.max(y, edge), frame.heightPx - edge) }
   }
@@ -211,7 +218,7 @@ export function layOut(score: Score, frame: Frame): Layout {
    * would land among lines where it reads as a different note.
    */
   function playedHeight(played: Pitch, clef: Clef): number {
-    const heightOn = (on: Clef) => staffTop(on) + heightOf(staffStep(played, on))
+    const heightOn = (on: Clef) => offsetOf(on) + heightOf(staffStep(played, on))
     const height = heightOn(clef)
     if (!isGrand) return height
     if (clef === 'treble') return height > GAP_MIDDLE ? heightOn('bass') : height
@@ -221,16 +228,17 @@ export function layOut(score: Score, frame: Frame): Layout {
 
 type NoteOnStaff = { note: StaffNote; clef: Clef }
 
-function staffsOf({ staff }: Score): { clef: Clef; top: number }[] {
-  if (staff !== 'grand') return [{ clef: staff, top: 0 }]
+/** The staffs, and how many spaces each starts below the top of the music. */
+function staffsOf({ staff }: Score): { clef: Clef; offset: number }[] {
+  if (staff !== 'grand') return [{ clef: staff, offset: 0 }]
   return [
-    { clef: 'treble', top: 0 },
-    { clef: 'bass', top: BASS_TOP },
+    { clef: 'treble', offset: 0 },
+    { clef: 'bass', offset: BASS_TOP },
   ]
 }
 
 /** The measures, with the staff each note is on. */
-function clefsOf(score: Score): NoteOnStaff[][] {
+function placeOnStaffs(score: Score): NoteOnStaff[][] {
   if (score.staff === 'grand') {
     return score.measures.map((measure) => measure.map((note) => ({ note, clef: note.staff })))
   }

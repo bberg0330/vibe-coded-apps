@@ -189,9 +189,13 @@ describe('a grand staff', () => {
 
   test('makes room on the left for the names of the hands', () => {
     const measures = [[on('treble', 'C4')]]
-    expect(layOut({ staff: 'grand', measures }, GRAND).handsLeft).toBeNull()
+    expect(layOut({ staff: 'grand', measures }, GRAND).hands).toEqual([])
     const named = layOut({ staff: 'grand', measures, showsHands: true }, GRAND)
-    expect(named.handsLeft).toBe(32)
+    expect(named.hands.map(({ name, left }) => [name, left])).toEqual([
+      ['Right', 32],
+      ['Left', 32],
+    ])
+    expect(named.hands.map(({ middle }) => spacesDown(named, middle))).toEqual([2, expect.closeTo(11)])
     expect(named.brace!.left).toBe(32 + 46)
   })
 

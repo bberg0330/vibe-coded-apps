@@ -53,14 +53,14 @@ export function engrave(target: SVGGElement, layout: Layout): void {
   context.setFillStyle(INK.fillStyle).setStrokeStyle(INK.strokeStyle)
 
   // VexFlow would draw the lines half a unit below where it puts the notes, so they are drawn here.
-  const heightOf = (staff: StaffPlace) => place(staff.top - layout.top)
+  const topOf = (staff: StaffPlace) => place(staff.top - layout.top)
   for (const staff of layout.staffs) {
     for (let line = 0; line < 5; line++) {
-      const y = heightOf(staff) + line * SPACE - LINE_WIDTH / 2
+      const y = topOf(staff) + line * SPACE - LINE_WIDTH / 2
       context.fillRect(place(layout.lineStart), y, place(layout.lineEnd - layout.lineStart), LINE_WIDTH)
     }
   }
-  const bottomLine = heightOf(layout.staffs.at(-1)!) + 4 * SPACE
+  const bottomLine = topOf(layout.staffs.at(-1)!) + 4 * SPACE
   for (const x of layout.barlines) {
     context.fillRect(place(x) - BARLINE_WIDTH / 2, -LINE_WIDTH / 2, BARLINE_WIDTH, bottomLine + LINE_WIDTH)
   }
@@ -71,7 +71,7 @@ export function engrave(target: SVGGElement, layout: Layout): void {
   const staves = new Map(
     layout.staffs.map((staff) => {
       const options = { spaceAboveStaffLn: 0 }
-      const stave = new Stave(0, heightOf(staff), place(layout.lineEnd), options).setContext(context)
+      const stave = new Stave(0, topOf(staff), place(layout.lineEnd), options).setContext(context)
       const clef = new Clef(staff.clef).setStave(stave)
       clef.setX(place(layout.clefLeft)).setContext(context).drawWithStyle()
       return [staff.clef, stave]
@@ -105,7 +105,6 @@ function drawBrace(left: number, width: number, bottom: number): SVGTextElement 
   const brace = document.createElementNS('http://www.w3.org/2000/svg', 'text')
   const scaleX = width / (BRACE.width * SPACE)
   const scaleY = bottom / (BRACE.height * SPACE)
-  brace.setAttribute('class', 'vf-brace')
   brace.setAttribute('transform', `translate(${left} ${bottom}) scale(${scaleX} ${scaleY})`)
   brace.setAttribute('font-family', 'Bravura')
   brace.setAttribute('font-size', `${FONT_SIZE}px`)
