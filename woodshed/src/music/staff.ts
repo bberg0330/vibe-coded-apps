@@ -14,3 +14,20 @@ const BOTTOM_LINE: Record<Clef, number> = { treble: 4 * 7 + 2, bass: 2 * 7 + 4 }
 export function staffStep({ letter, octave }: Pitch, clef: Clef): number {
   return octave * 7 + STEPS_ABOVE_C[letter] - BOTTOM_LINE[clef]
 }
+
+/** A sharp, flat or natural printed in front of a note. */
+export type AccidentalSign = '#' | 'b' | 'n'
+
+/**
+ * The sign each note in a measure needs, or null for none. A sign lasts until
+ * the barline, so it isn't repeated, and a natural cancels it.
+ */
+export function accidentalSigns(measure: readonly Pitch[]): (AccidentalSign | null)[] {
+  const inForce = new Map<string, Pitch['accidental']>()
+  return measure.map(({ letter, accidental, octave }) => {
+    const place = `${letter}${octave}`
+    if ((inForce.get(place) ?? 0) === accidental) return null
+    inForce.set(place, accidental)
+    return accidental === 1 ? '#' : accidental === -1 ? 'b' : 'n'
+  })
+}
