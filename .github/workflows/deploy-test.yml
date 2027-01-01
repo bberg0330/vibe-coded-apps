@@ -1,0 +1,26 @@
+name: Deploy test (temporary)
+on:
+  push:
+    branches: [chore/repo-deploy-changed-apps]
+permissions:
+  contents: write
+  statuses: read
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          WAIT_SECONDS=180
+          source <(sed -e '/^main "\$@"$/d' -e 's#production/\$app#chore/$app-deploy-test#g' .github/scripts/deploy-apps.sh)
+          WAIT_SECONDS=180
+          first=$(push_app woodshed "$(git rev-parse HEAD)")
+          wait_for woodshed "$first"
+          git fetch -q
+          again=$(push_app woodshed "$first")
+          [[ $again != "$first" ]]
+          wait_for woodshed "$again"
