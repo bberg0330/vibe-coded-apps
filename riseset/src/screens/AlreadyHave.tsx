@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ActiveClass, NightActiveClass, Usage } from '../engine/week'
 import { Button, TextButton } from '../components/Button'
 import { DayChip } from '../components/DayChip'
+import { SaveError } from '../components/SaveError'
 import { ProductRow } from '../components/ProductRow'
 import { QuizOption } from '../components/QuizOption'
 import { putBack, schedules, turnsPreview, withItem, type PlanContext, type ShelfRow } from '../lib/shelf'
@@ -44,7 +45,7 @@ export function AlreadyHave({ product, existing, fromShelf = false, owned, shelf
   const schedule = useMemo(() => schedules(shelf, plan), [shelf, plan])
   const { days, turns } = useMemo(() => {
     const added: ShelfRow = existing
-      ? putBack(existing, product.usage, plan.changesOn)
+      ? putBack(existing, product.usage, plan)
       : { ...product, id: NEW_ID, productId: null, inUse: true, startedOn: plan.changesOn }
     return turnsPreview(withItem(shelf, added), added.id, plan)
   }, [shelf, product, existing, plan])
@@ -99,7 +100,7 @@ export function AlreadyHave({ product, existing, fromShelf = false, owned, shelf
           : <p className="tip tip--caution">{fromShelf ? 'Been a while?' : 'New to your skin?'} Go gently. We’ll keep it to two active nights a week, with a rest night after each.</p>}
       </div>
       <div className="footer footer--sticky">
-        {failed && !saving && <p role="alert" className="save-error">Couldn’t save that. Nothing has changed, so try again.</p>}
+        {failed && !saving && <SaveError />}
         <Button disabled={saving} onClick={save}>{saving ? 'Saving…' : failed ? 'Try again' : 'Continue'}</Button>
         <TextButton disabled={saving} onClick={onCancel}>Cancel</TextButton>
       </div>

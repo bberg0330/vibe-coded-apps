@@ -62,6 +62,13 @@ describe('shelf', () => {
       expect(state({ ...lactic, usage: 'not_scheduled' }, [retinal])).toBe('not-scheduled')
     })
 
+    it('offers to schedule a morning product tonight, even once tonight’s active is ticked', () => {
+      const vitaminC = row({ id: 'c', step: 'treat', activeClass: 'vitamin_c', usage: 'night' })
+      const tomorrow = ctx(now, false, { changesOn: '2026-12-10' })
+      expect(sheetState([...basics, vitaminC], vitaminC, ctx(now))).toBe('not-scheduled')
+      expect(sheetState([...basics, vitaminC], vitaminC, tomorrow)).toBe('not-scheduled')
+    })
+
     it('never offers to schedule a retinoid during pregnancy, or a second moisturiser', () => {
       expect(state(retinal, [], true)).toBe('left-out')
       expect(state({ ...retinal, usage: 'not_scheduled' }, [], true)).toBe('left-out')

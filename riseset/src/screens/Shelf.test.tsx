@@ -99,7 +99,7 @@ describe('Shelf: changing a product', () => {
     api.mockRejectedValueOnce(new Error('offline'))
     press('Bring it back')
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save that. Nothing has changed, so try again.')
-    api.mockResolvedValueOnce({ item: { ...other, startedOn: '2026-12-09' } })
+    api.mockResolvedValueOnce({ shelf: [...shelf, retired] }).mockResolvedValueOnce({ item: { ...other, startedOn: '2026-12-09' } })
     press('Bring it back')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     lastCall({ inUse: true, usage: 'auto' }, 'o')
@@ -119,6 +119,29 @@ describe('Shelf: changing a product', () => {
     api.mockResolvedValueOnce({ item: other })
     press('Bring it back')
     await waitFor(() => lastCall({ inUse: true, usage: 'auto' }, 'o'))
+  })
+
+  it('schedules a product brought back, whatever kept it off the week', async () => {
+    render(<Harness start={[...shelf, { ...retired, usage: 'morning' }]} />)
+    press(/^Crystal Retinal/)
+    api.mockResolvedValueOnce({ item: other })
+    press('Bring it back')
+    await waitFor(() => lastCall({ inUse: true, usage: 'auto' }, 'o'))
+  })
+
+  it('keeps the sheet up if the browser closes it while saving', async () => {
+    render(<Harness start={[...shelf, retinal]} />)
+    press(/^Retinal serum/)
+    let fail = (_: Error) => {}
+    api.mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+    press('Retire it')
+    const sheet = screen.getByRole<HTMLDialogElement>('dialog')
+    const showModal = vi.fn()
+    sheet.showModal = showModal
+    fireEvent(sheet, new Event('close'))
+    expect(showModal).toHaveBeenCalled()
+    fail(new Error('offline'))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
   })
 
   it('only offers Retire for a retinoid during pregnancy', () => {
@@ -175,7 +198,7 @@ describe('Shelf: changing a product', () => {
       await screen.findByRole('button', { name: 'Try again' })
       lastCall({ inUse: true, usage: 'auto' }, 'o')
       fireEvent.click(option('Put it back, but don’t schedule it yet'))
-      api.mockResolvedValueOnce({ item: { ...other, usage: 'not_scheduled' } })
+      api.mockResolvedValueOnce({ shelf: [...shelf, retinal, retired] }).mockResolvedValueOnce({ item: { ...other, usage: 'not_scheduled' } })
       press('Try again')
       await screen.findByRole('navigation', { name: 'Main' })
       lastCall({ inUse: true, usage: 'not_scheduled' }, 'o')
@@ -187,11 +210,21 @@ describe('Shelf: changing a product', () => {
       api.mockRejectedValueOnce(new Error('offline'))
       press('Continue')
       await screen.findByRole('button', { name: 'Try again' })
-      api.mockResolvedValueOnce({ shelf: [{ ...retinal, inUse: false }, other] }).mockResolvedValueOnce({ item: other })
+      api.mockResolvedValueOnce({ shelf: [{ ...retinal, inUse: false }, other] })
       press('Try again')
       await screen.findByRole('navigation', { name: 'Main' })
-      lastCall({ inUse: true, usage: 'auto', retire: [] }, 'o')
+      expect(api).toHaveBeenLastCalledWith('me')
       expect(within(screen.getByRole('region', { name: 'Retired' })).getByText('Retinal serum')).toBeInTheDocument()
+    })
+
+    it('shows what was saved on Cancel after a lost answer', async () => {
+      bringBack()
+      api.mockRejectedValueOnce(new Error('offline'))
+      press('Continue')
+      await screen.findByRole('button', { name: 'Try again' })
+      api.mockResolvedValueOnce({ shelf: [{ ...retinal, inUse: false }, other] })
+      press('Cancel')
+      expect(await screen.findByRole('button', { name: 'Retinal serum, Brand, Retired' })).toBeInTheDocument()
     })
 
     it('changes nothing on Cancel', () => {

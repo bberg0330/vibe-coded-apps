@@ -3,8 +3,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../components/Button'
 import { ProductRow } from '../components/ProductRow'
 import { ProductSheet } from '../components/ProductSheet'
-import { changeProduct, type ShelfChange } from '../lib/saveShelf'
-import { sameKindScheduled, schedules, sections, sheetState, withItem, withRetired, type PlanContext, type ShelfRow } from '../lib/shelf'
+import { changeProduct, savedShelf, type ShelfChange } from '../lib/saveShelf'
+import { sameKindScheduled, schedules, sections, sheetState, usageInWeek, type PlanContext, type ShelfRow } from '../lib/shelf'
 import { AlreadyHave } from './AlreadyHave'
 
 type Filter = 'all' | 'morning' | 'night' | 'addon'
@@ -34,7 +34,10 @@ export function Shelf({ shelf, plan, onAdd, onChanged, tabs }: Props) {
   /** The product going back into the week, and the ones of its kind already there. */
   const [choosing, setChoosing] = useState<{ item: ShelfRow; change: ShelfChange; owned: ShelfRow[] } | null>(null)
   const [saving, setSaving] = useState(false)
-  const [failed, setFailed] = useState(false)
+  /** Set once a save fails: the products those tries meant to retire. */
+  const [tried, setTried] = useState<string[] | null>(null)
+  const failed = tried !== null
+  const saves = useRef(0)
   const schedule = useMemo(() => schedules(shelf, plan), [shelf, plan])
   const inUse = shelf.filter((i) => i.inUse)
   const open = shelf.find((i) => i.id === openId)
@@ -51,18 +54,25 @@ export function Shelf({ shelf, plan, onAdd, onChanged, tabs }: Props) {
   function leave(id: string) {
     setOpenId(null)
     setChoosing(null)
-    setFailed(false)
+    setTried(null)
     setReturnTo(id)
   }
 
+  /** Leaves without saving. A failed try may have been saved with its answer lost, so show what the server has. */
+  function cancel(id: string) {
+    const last = saves.current
+    if (failed) savedShelf().then((now) => { if (saves.current === last) onChanged(now) }, () => {})
+    leave(id)
+  }
+
   async function save(item: ShelfRow, change: ShelfChange) {
+    saves.current++
     setSaving(true)
     try {
-      const saved = await changeProduct(item.id, change, failed)
-      onChanged(withItem(withRetired(shelf, change.retire ?? [], saved.startedOn ?? plan.changesOn), saved))
+      onChanged(await changeProduct(tried ? await savedShelf() : shelf, item.id, change, plan.changesOn, tried ?? []))
       leave(item.id)
     } catch {
-      setFailed(true)
+      setTried([...(tried ?? []), ...(change.retire ?? [])])
     } finally {
       setSaving(false)
     }
@@ -70,12 +80,12 @@ export function Shelf({ shelf, plan, onAdd, onChanged, tabs }: Props) {
 
   /** Puts a product in the week, asking how first if one of its kind is already there. */
   function use(item: ShelfRow) {
-    const usage = item.usage === 'not_scheduled' || item.inUse ? 'auto' : item.usage
+    const usage = item.inUse ? 'auto' : usageInWeek(shelf, item, plan)
     const change: ShelfChange = { inUse: true, usage }
     const owned = sameKindScheduled(shelf, { ...item, usage }, plan)
     if (!owned.length) { void save(item, change); return }
     setOpenId(null)
-    setFailed(false)
+    setTried(null)
     setChoosing({ item, change, owned })
   }
 
@@ -92,7 +102,7 @@ export function Shelf({ shelf, plan, onAdd, onChanged, tabs }: Props) {
         saving={saving}
         failed={failed}
         onSave={(choice) => void save(item, { ...change, ...choice })}
-        onCancel={() => leave(item.id)}
+        onCancel={() => cancel(item.id)}
       />
     )
   }
@@ -157,7 +167,7 @@ export function Shelf({ shelf, plan, onAdd, onChanged, tabs }: Props) {
           <ul className="list">
             {g.items.map((i) => {
               const when = schedule.get(i.id)!
-              return <ProductRow key={i.id} id={rowId(i.id)} onSelect={() => { setFailed(false); setOpenId(i.id) }} name={i.name} brand={i.brand} schedule={when.label} tone={when.tone} />
+              return <ProductRow key={i.id} id={rowId(i.id)} onSelect={() => { setTried(null); setOpenId(i.id) }} name={i.name} brand={i.brand} schedule={when.label} tone={when.tone} />
             })}
           </ul>
         </section>
@@ -174,10 +184,9 @@ export function Shelf({ shelf, plan, onAdd, onChanged, tabs }: Props) {
         state={sheetState(shelf, open, plan)}
         saving={saving}
         failed={failed}
-        onSchedule={() => use(open)}
-        onBringBack={() => use(open)}
+        onUse={() => use(open)}
         onRetire={() => void save(open, { inUse: false })}
-        onClose={() => leave(open.id)}
+        onClose={() => cancel(open.id)}
       />
     )}
     </div>

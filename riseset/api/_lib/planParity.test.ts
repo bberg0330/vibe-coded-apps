@@ -74,7 +74,7 @@ describe('the app’s plan matches the server’s', () => {
     await updateShelf(store, ME, retinal.id, { inUse: false }, at(thisWeek ? 9 : 1))
     const { ctx, shelf } = await plans(store, at(10))
     const old = shelf.find((s) => s.id === retinal.id)!
-    const preview = turnsPreview(withItem(shelf, putBack(old, 'auto', ctx.changesOn)), old.id, ctx)
+    const preview = turnsPreview(withItem(shelf, putBack(old, 'auto', ctx)), old.id, ctx)
     await updateShelf(store, ME, retinal.id, { inUse: true, usage: 'auto' }, at(10))
     const after = (await getWeek(store, ME, at(10))).body as Week
     const names = after.nights.flatMap((n) => (n.active ? [n.active.name.replace('Brand ', '')] : []))

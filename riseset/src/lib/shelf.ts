@@ -28,7 +28,7 @@ export type Product = {
 /** Which colour the schedule pill uses (Figma "Product Row" use variant). */
 export type PillTone = 'morning' | 'night' | 'addon'
 /** Which Shelf filters show an item: Morning, Night or Add-ons (All shows everything). */
-export type Schedule = { label: string; tone: PillTone; filters: ('morning' | 'night' | 'addon')[] }
+export type Schedule = { label: string; tone: PillTone; filters: ('morning' | 'night' | 'addon')[]; /** Nothing plans it: retired, or not scheduled. */ off?: true }
 
 const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -66,8 +66,6 @@ export function weekFor(shelf: ShelfRow[], { pregnant, today, pausedThrough }: P
 /** How far ahead to look for a product waiting its turn; same-kind products share a slot, so waits stay short. */
 const MAX_WEEKS_AHEAD = 12
 
-const NOT_SCHEDULED = 'Not scheduled'
-
 /** When Riseset schedules each item, in words ("Daily", "Mornings", "Tue · Sat", "Next week", "As needed"). */
 export function schedules(shelf: ShelfRow[], ctx: PlanContext): Map<string, Schedule> {
   const plan = weekFor(shelf, ctx)
@@ -79,7 +77,7 @@ export function schedules(shelf: ShelfRow[], ctx: PlanContext): Map<string, Sche
   const out = new Map<string, Schedule>()
   for (const item of shelf) {
     if (!item.inUse) {
-      out.set(item.id, { label: 'Retired', tone: 'addon', filters: [] })
+      out.set(item.id, { label: 'Retired', tone: 'addon', filters: [], off: true })
       continue
     }
     if (item.usage === 'as_needed') {
@@ -97,7 +95,7 @@ export function schedules(shelf: ShelfRow[], ctx: PlanContext): Map<string, Sche
       const weeks = firstWeekWith(shelf, item.id, ctx, 1)
       // Waiting its turn, or left out by the engine (e.g. a retinoid while pregnant): that one only shows under All.
       if (weeks !== null) out.set(item.id, { label: weeks === 1 ? 'Next week' : `In ${weeks} weeks`, tone: 'night', filters: ['night'] })
-      else out.set(item.id, { label: NOT_SCHEDULED, tone: 'addon', filters: [] })
+      else out.set(item.id, { label: 'Not scheduled', tone: 'addon', filters: [], off: true })
     }
   }
   return out
@@ -115,8 +113,16 @@ function firstWeekWith(shelf: ShelfRow[], id: string, ctx: PlanContext, from = 0
 export const withRetired = (shelf: ShelfRow[], ids: string[], on: string): ShelfRow[] =>
   shelf.map((i) => (ids.includes(i.id) ? { ...i, inUse: false, retiredOn: on } : i))
 
-/** The item back in the routine with this usage from that day (YYYY-MM-DD), as the server would save it. */
-export const putBack = (item: ShelfRow, usage: Usage, on: string): ShelfRow => ({ ...item, usage, inUse: true, ...newSpell(item, on) })
+/** The item back in the routine with this usage, as the server would save it: only a night active waits for the next open night. */
+export const putBack = (item: ShelfRow, usage: Usage, ctx: PlanContext): ShelfRow =>
+  ({ ...item, usage, inUse: true, ...newSpell(item, isNightActive(item) ? ctx.changesOn : isoDay(ctx.today)) })
+
+/** The usage a product gets when it goes back in the week: its own, unless that would leave it unscheduled. */
+export function usageInWeek(shelf: ShelfRow[], item: ShelfRow, ctx: PlanContext): Usage {
+  return isOff(withItem(shelf, putBack(item, item.usage, ctx)), item.id, ctx) ? 'auto' : item.usage
+}
+
+const isOff = (shelf: ShelfRow[], id: string, ctx: PlanContext) => schedules(shelf, ctx).get(id)?.off === true
 
 /** The shelf with `item` in place of its old entry, or added at the end. */
 export const withItem = (shelf: ShelfRow[], item: ShelfRow): ShelfRow[] =>
@@ -158,14 +164,13 @@ export function sameKindScheduled(shelf: ShelfRow[], item: Pick<ShelfRow, 'activ
   return nights.some((n) => n.date >= ctx.today && others.some((i) => i.id === n.active?.id)) ? others : []
 }
 
-/** What a product's sheet says and offers (Figma "Product sheet — …"). `leftOut` is in no frame: scheduling it wouldn't help. */
+/** What a product's sheet says and offers (Figma "Product sheet — …"). `left-out` reuses the not-scheduled words without the button, as scheduling it wouldn't help. */
 export type SheetState = 'in-use' | 'not-scheduled' | 'no-room' | 'left-out' | 'retired'
 
 export function sheetState(shelf: ShelfRow[], item: ShelfRow, ctx: PlanContext): SheetState {
-  const scheduled = (items: ShelfRow[]) => schedules(items, ctx).get(item.id)?.label !== NOT_SCHEDULED
   if (!item.inUse) return 'retired'
-  if (scheduled(shelf)) return 'in-use'
-  if (scheduled(withItem(shelf, putBack(item, 'auto', ctx.changesOn)))) return 'not-scheduled'
+  if (!isOff(shelf, item.id, ctx)) return 'in-use'
+  if (!isOff(withItem(shelf, putBack(item, 'auto', ctx)), item.id, ctx)) return 'not-scheduled'
   // Retinoids and BHAs always get a night, so only an AHA can find both nights taken.
   return isNightActive(item) && item.activeClass === 'aha' ? 'no-room' : 'left-out'
 }
