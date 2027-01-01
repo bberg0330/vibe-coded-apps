@@ -111,7 +111,7 @@ File `AyqatTUabGSfuEqwxhRQB1` (Woodshed — App Design, Framebridge workspace). 
 - The staffs in the screens are hand-drawn stand-ins for what `Staff` draws: match their sizes, marks and spacing, not each note's exact pixel.
 - `03 Screens`: iPad and Mac, iPhone landscape, iPhone portrait.
 - `04 Flows`: the order of the first-notes screens.
-- The app icon (`App icon` in `02 Components`) is drawn in `public/icon.svg`. After changing it, render `icon-32.png` from it, and `apple-touch-icon.png` (180px) without the rounded corners: iPhone rounds them itself, and ignores SVG icons.
+- The app icon (`App icon` in `02 Components`) is drawn in `public/favicon.svg`. After changing it, render `favicon-32.png` from it, and `apple-touch-icon.png` (180px) without the rounded corners: iPhone rounds them itself, and older ones ignore SVG icons.
 
 ## Roadmap
 
