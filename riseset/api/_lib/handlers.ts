@@ -1,8 +1,8 @@
 import { CHECKIN_KINDS, FEEDBACK_MAX, FEEDBACK_TOPICS, WOULD_MISS, type WouldMiss } from '../../src/lib/feedback.js'
 import { isIrritated } from '../../src/lib/feeling.js'
-import { IRRITATION_PAUSE_NIGHTS, planWeek, type ActiveClass, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
-import { addDays, isoDay, parseDay } from '../../src/lib/days.js'
-import type { Feeling, FeedbackContext, NewShelfItem, Profile, RisesetStore } from './store.js'
+import { IRRITATION_PAUSE_NIGHTS, isNightActive, planWeek, type ActiveClass, type PlanDates, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
+import { addDays, isoDay, parseDay, weekdayIndex } from '../../src/lib/days.js'
+import type { Feeling, FeedbackContext, NewShelfItem, Profile, RisesetStore, ShelfPatch, ShelfRow } from './store.js'
 
 /** What every handler returns; the route file writes it out. */
 export type Result = { status: number; body: unknown }
@@ -13,7 +13,7 @@ const notFound = (error: string): Result => ({ status: 404, body: { error } })
 
 const STEPS: Step[] = ['cleanse', 'treat', 'moisturise', 'protect', 'other']
 const ACTIVES: ActiveClass[] = ['retinoid', 'aha', 'bha', 'vitamin_c', 'benzoyl_peroxide']
-const USAGES: Usage[] = ['auto', 'morning', 'night', 'as_needed']
+const USAGES: Usage[] = ['auto', 'morning', 'night', 'as_needed', 'not_scheduled']
 const SKIN_TYPES = ['dry', 'normal', 'combination', 'oily', 'changes'] as const
 const CONCERNS = ['breakouts', 'texture', 'dark_spots', 'redness', 'dryness', 'oiliness', 'fine_lines', 'pores']
 const FEELINGS: Feeling[] = ['tight', 'red', 'breakout', 'fine']
@@ -102,15 +102,48 @@ export async function searchProducts(store: RisesetStore, q: unknown): Promise<R
   return ok({ products: await store.searchProducts(query, 20) })
 }
 
-/** `POST /api/shelf`: add a catalogue product or a product by name. */
-export async function addToShelf(store: RisesetStore, userId: string, input: unknown): Promise<Result> {
+/**
+ * The first night a change to night actives can take effect: tonight, or
+ * tomorrow once tonight's active is ticked.
+ */
+async function nextOpenNight(store: RisesetStore, userId: string, shelf: ShelfRow[], today: string): Promise<string> {
+  const checks = await store.stepChecksBetween(userId, today, today)
+  const used = checks.some((c) => c.routine === 'night' && shelf.some((s) => s.id === c.shelfItemId && isNightActive(s)))
+  return used ? addDays(today, 1) : today
+}
+
+/** Today in the user's time zone, plus their shelf: what every shelf change needs. */
+async function shelfToday(store: RisesetStore, userId: string, now: Date) {
+  const [profile, shelf] = await Promise.all([store.getProfile(userId), store.listShelf(userId)])
+  return { shelf, today: todayIn((profile ?? DEFAULT_PROFILE).timeZone, now) }
+}
+
+/** What decides whether two products compete for the same nights. */
+type Kind = Pick<ShelfRow, 'activeClass' | 'step'>
+
+/** The ids in `retire`, or an error: each must be another in-use product of the same kind of night active. */
+function retireIds(input: unknown, shelf: ShelfRow[], item: Kind & { id?: string }): string[] | Result {
+  if (input === undefined) return []
+  if (!Array.isArray(input) || !input.every((id) => typeof id === 'string')) return bad('retire must be a list of item ids.')
+  const ids = [...new Set(input as string[])]
+  const others = ids.map((id) => shelf.find((s) => s.id === id))
+  if (others.some((o) => !o)) return notFound('That item isn’t on your shelf.')
+  const sameKind = (o: ShelfRow) => o.id !== item.id && o.inUse && isNightActive(o) && o.activeClass === item.activeClass
+  if (ids.length && !(isNightActive(item) && others.every((o) => sameKind(o!)))) return bad('You can only swap products of the same kind.')
+  return ids
+}
+
+/** `POST /api/shelf`: add a catalogue product or a product by name, retiring any it replaces. */
+export async function addToShelf(store: RisesetStore, userId: string, input: unknown, now: Date): Promise<Result> {
   if (!isObject(input)) return bad('Send the product as a JSON object.')
   if ('usage' in input && !oneOf(USAGES, input.usage)) return bad('Unknown usage.')
   let item: NewShelfItem & { usage: Usage }
+  let kind: Kind
   if (typeof input.productId === 'string') {
     const product = await store.getProduct(input.productId)
     if (!product) return notFound('That product isn’t in the catalogue.')
     item = { productId: product.id, usage: (input.usage as Usage) ?? product.defaultUsage }
+    kind = product
   } else if (isObject(input.custom)) {
     const c = input.custom
     const name = typeof c.name === 'string' ? c.name.trim() : ''
@@ -120,17 +153,34 @@ export async function addToShelf(store: RisesetStore, userId: string, input: unk
     if (activeClass !== null && !oneOf(ACTIVES, activeClass)) return bad('Unknown active ingredient type.')
     const brand = typeof c.brand === 'string' && c.brand.trim() ? c.brand.trim().slice(0, 80) : undefined
     item = { custom: { name, brand, step: c.step, activeClass }, usage: (input.usage as Usage) ?? 'auto' }
+    kind = { activeClass, step: c.step }
   } else {
     return bad('Send either productId or custom.')
   }
-  return { status: 201, body: { item: await store.addShelfItem(userId, item) } }
+  const { shelf, today } = await shelfToday(store, userId, now)
+  const ids = retireIds(input.retire, shelf, kind)
+  if (!Array.isArray(ids)) return ids
+  const startedOn = isNightActive(kind) ? await nextOpenNight(store, userId, shelf, today) : today
+  const saved = await store.addShelfItem(userId, { ...item, startedOn }, ids.length ? { ids, on: startedOn } : undefined)
+  return { status: 201, body: { item: saved } }
 }
 
-/** `PATCH /api/shelf?id=`: change usage, or retire / restore an item. */
-export async function updateShelf(store: RisesetStore, userId: string, itemId: unknown, input: unknown): Promise<Result> {
+/** How far back the app ever shows a night; older spells are dropped. */
+const HISTORY_DAYS = 14
+
+/** Dates for an item used in a new way from `from`: how it was used until then moves into its history. */
+function newSpell(current: ShelfRow, from: string, today: string): PlanDates {
+  const until = current.inUse ? from : current.retiredOn
+  const last = until && (!current.startedOn || current.startedOn < until) ? [{ from: current.startedOn, until, usage: current.usage }] : []
+  const earlier = [...current.earlier, ...last].filter((e) => e.until > addDays(today, -HISTORY_DAYS))
+  return { startedOn: from, retiredOn: null, earlier }
+}
+
+/** `PATCH /api/shelf?id=`: change usage, or retire / restore an item, retiring any it replaces. */
+export async function updateShelf(store: RisesetStore, userId: string, itemId: unknown, input: unknown, now: Date): Promise<Result> {
   if (typeof itemId !== 'string' || !itemId) return bad('Missing item id.')
   if (!isObject(input)) return bad('Send the changes as a JSON object.')
-  const patch: { usage?: Usage; inUse?: boolean } = {}
+  const patch: ShelfPatch = {}
   if ('usage' in input) {
     if (!oneOf(USAGES, input.usage)) return bad('Unknown usage.')
     patch.usage = input.usage
@@ -140,7 +190,20 @@ export async function updateShelf(store: RisesetStore, userId: string, itemId: u
     patch.inUse = input.inUse
   }
   if (!Object.keys(patch).length) return bad('Nothing to change.')
-  const item = await store.updateShelfItem(userId, itemId, patch)
+  const { shelf, today } = await shelfToday(store, userId, now)
+  const current = shelf.find((s) => s.id === itemId)
+  if (!current) return notFound('That item isn’t on your shelf.')
+  const ids = retireIds(input.retire, shelf, current)
+  if (!Array.isArray(ids)) return ids
+  if (ids.length && !(patch.inUse ?? current.inUse)) return bad('A retired product can’t replace another one.')
+
+  const changesOn = isNightActive(current) ? await nextOpenNight(store, userId, shelf, today) : today
+  const nowInUse = patch.inUse ?? current.inUse
+  if (!nowInUse && patch.usage !== undefined) return bad('Bring the product back before changing when you use it.')
+  if (!nowInUse && current.inUse) patch.retiredOn = changesOn
+  const isNewSpell = nowInUse && (!current.inUse || (patch.usage !== undefined && patch.usage !== current.usage))
+  if (isNewSpell) Object.assign(patch, newSpell(current, changesOn, today))
+  const item = await store.updateShelfItem(userId, itemId, patch, ids.length ? { ids, on: changesOn } : undefined)
   return item ? ok({ item }) : notFound('That item isn’t on your shelf.')
 }
 
@@ -153,7 +216,7 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
   const [profile, shelf] = await Promise.all([store.getProfile(userId), store.listShelf(userId)])
   const p = profile ?? DEFAULT_PROFILE
   const today = todayIn(p.timeZone, now)
-  const weekday = (parseDay(today).getDay() + 6) % 7
+  const weekday = weekdayIndex(parseDay(today))
   const weekStart = addDays(today, -weekday)
   const yesterday = addDays(today, -1)
   const [checkins, checks] = await Promise.all([
@@ -167,10 +230,13 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
     activeClass: s.activeClass,
     usage: s.usage,
     inUse: s.inUse,
+    startedOn: s.startedOn,
+    retiredOn: s.retiredOn,
+    earlier: s.earlier,
   }))
   const skinCheckins = checkins.map((c) => ({ day: parseDay(c.day), feeling: c.feeling }))
   const planFrom = (start: string) =>
-    planWeek({ profile: { pregnant: p.pregnant }, shelf: items, weekStart: parseDay(start), skinCheckins })
+    planWeek({ profile: { pregnant: p.pregnant }, shelf: items, weekStart: parseDay(start), today: parseDay(today), skinCheckins })
   const plan = planFrom(weekStart)
   const nextWeek = planFrom(addDays(weekStart, 7))
   const ticksOn = (day: string) => checks.filter((c) => c.day === day).map(({ routine, shelfItemId }) => ({ routine, shelfItemId }))
@@ -221,7 +287,7 @@ export async function setCheck(store: RisesetStore, userId: string, input: unkno
   if (day > today || day < addDays(today, -6)) return bad('You can only tick steps from the last week.')
   const item = shelf.find((s) => s.id === shelfItemId)
   if (!item) return notFound('That item isn’t on your shelf.')
-  if (!item.inUse && done) return bad('That product is retired. Put it back in use first.')
+  if (!item.inUse && !(item.retiredOn && day < item.retiredOn) && done) return bad('That product is retired. Put it back in use first.')
   await store.setStepCheck(userId, { day, routine, shelfItemId, done })
   return ok({ day, routine, shelfItemId, done })
 }

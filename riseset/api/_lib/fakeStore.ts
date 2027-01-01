@@ -1,6 +1,6 @@
 import { DEFAULT_PROFILE } from './handlers.js'
 import type { CheckinKind } from '../../src/lib/feedback.js'
-import type { Feeling, NewFeedback, Product, Profile, RisesetStore, ShelfRow } from './store.js'
+import type { Feeling, NewFeedback, Product, Profile, Retire, RisesetStore, ShelfRow } from './store.js'
 
 /** In-memory RisesetStore for tests. Keeps rows per user, like the real tables. */
 export function fakeStore(products: Product[] = []) {
@@ -11,6 +11,14 @@ export function fakeStore(products: Product[] = []) {
   const feedback: ({ userId: string } & NewFeedback)[] = []
   const createdAt = new Map<string, string>()
   let nextId = 1
+
+  /** Like the database function: every id must be the user's own and in use, or nothing changes. */
+  const retireAll = (userId: string, retire?: Retire) => {
+    if (!retire) return
+    const rows = retire.ids.map((id) => shelves.get(userId)?.find((r) => r.id === id && r.inUse))
+    if (rows.some((r) => !r)) throw new Error('retire: not every item is in use')
+    for (const r of rows) Object.assign(r!, { inUse: false, retiredOn: retire.on })
+  }
 
   const store: RisesetStore = {
     async getProfile(userId) {
@@ -30,21 +38,24 @@ export function fakeStore(products: Product[] = []) {
       return products.find((p) => p.id === id) ?? null
     },
     async listShelf(userId) {
-      return [...(shelves.get(userId) ?? [])]
+      return (shelves.get(userId) ?? []).map((r) => ({ ...r }))
     },
-    async addShelfItem(userId, item) {
+    async addShelfItem(userId, item, retire) {
       const product = 'productId' in item ? products.find((p) => p.id === item.productId)! : null
-      const row: ShelfRow = product
-        ? { id: `item-${nextId++}`, productId: product.id, brand: product.brand, name: product.name, step: product.step, activeClass: product.activeClass, usage: item.usage, inUse: true }
+      const details = product
+        ? { productId: product.id, brand: product.brand, name: product.name, step: product.step, activeClass: product.activeClass }
         : 'custom' in item
-          ? { id: `item-${nextId++}`, productId: null, brand: item.custom.brand ?? null, name: item.custom.name, step: item.custom.step, activeClass: item.custom.activeClass, usage: item.usage, inUse: true }
+          ? { productId: null, brand: item.custom.brand ?? null, name: item.custom.name, step: item.custom.step, activeClass: item.custom.activeClass }
           : (() => { throw new Error('bad item') })()
+      retireAll(userId, retire)
+      const row: ShelfRow = { id: `item-${nextId++}`, ...details, usage: item.usage, inUse: true, startedOn: item.startedOn, retiredOn: null, earlier: [] }
       shelves.set(userId, [...(shelves.get(userId) ?? []), row])
-      return row
+      return { ...row }
     },
-    async updateShelfItem(userId, itemId, patch) {
+    async updateShelfItem(userId, itemId, patch, retire) {
       const row = shelves.get(userId)?.find((r) => r.id === itemId)
       if (!row) return null
+      retireAll(userId, retire)
       Object.assign(row, patch)
       return { ...row }
     },

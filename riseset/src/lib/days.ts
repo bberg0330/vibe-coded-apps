@@ -19,6 +19,9 @@ export function addDays(day: string, n: number): string {
 /** Calendar days from `from` to `to`; rounding absorbs the daylight-saving hour. */
 export const daysBetween = (from: string, to: string) => Math.round((parseDay(to).getTime() - parseDay(from).getTime()) / 86_400_000)
 
+/** Monday = 0 … Sunday = 6. */
+export const weekdayIndex = (d: Date) => (d.getDay() + 6) % 7
+
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 /** "Friday" */

@@ -11,6 +11,8 @@ const catalogue = [
   product('p-cream', 'CeraVe', 'Moisturizing Cream', 'moisturise'),
   product('p-spf', 'La Roche-Posay', 'Anthelios SPF 60', 'protect'),
   product('p-retinal', 'Good Molecules', 'Retinal Serum', 'treat', 'retinoid'),
+  product('p-crystal', 'Medik8', 'Crystal Retinal 6', 'treat', 'retinoid'),
+  product('p-bha', 'Paula’s Choice', '2% BHA Liquid', 'treat', 'bha'),
   product('p-patch', 'Mighty Patch', 'Original Patch', 'treat', null, 'as_needed'),
 ]
 const ME = 'user-1'
@@ -18,10 +20,13 @@ const OTHER = 'user-2'
 // Wednesday 9 December 2026, 15:00 UTC (10am in New York)
 const NOW = new Date('2026-12-09T15:00:00Z')
 
+// The shelf was filled well before the week under test.
+const SET_UP = new Date('2026-11-02T15:00:00Z')
+
 async function setUp() {
   const fake = fakeStore(catalogue)
   await putProfile(fake.store, ME, { skinType: 'combination', timeZone: 'America/New_York' })
-  for (const id of ['p-cleanser', 'p-cream', 'p-spf', 'p-retinal']) await addToShelf(fake.store, ME, { productId: id })
+  for (const id of ['p-cleanser', 'p-cream', 'p-spf', 'p-retinal']) await addToShelf(fake.store, ME, { productId: id }, SET_UP)
   return fake
 }
 
@@ -69,7 +74,7 @@ describe('products', () => {
   it('searches brand and name, ignoring very short queries', async () => {
     const { store } = fakeStore(catalogue)
     expect((await searchProducts(store, 'r')).body).toEqual({ products: [] })
-    const res = (await searchProducts(store, 'retinal')).body as { products: Product[] }
+    const res = (await searchProducts(store, 'good mol')).body as { products: Product[] }
     expect(res.products.map((p) => p.id)).toEqual(['p-retinal'])
   })
 })
@@ -77,14 +82,14 @@ describe('products', () => {
 describe('shelf', () => {
   it('adds catalogue products with their default usage', async () => {
     const { store } = fakeStore(catalogue)
-    const res = await addToShelf(store, ME, { productId: 'p-patch' })
+    const res = await addToShelf(store, ME, { productId: 'p-patch' }, NOW)
     expect(res.status).toBe(201)
     expect(res.body).toMatchObject({ item: { name: 'Original Patch', usage: 'as_needed' } })
   })
 
   it('adds a product by name', async () => {
     const { store } = fakeStore()
-    const res = await addToShelf(store, ME, { custom: { name: 'Grandma’s cold cream', step: 'moisturise' } })
+    const res = await addToShelf(store, ME, { custom: { name: 'Grandma’s cold cream', step: 'moisturise' } }, NOW)
     expect(res.body).toMatchObject({ item: { productId: null, name: 'Grandma’s cold cream', activeClass: null } })
   })
 
@@ -97,15 +102,15 @@ describe('shelf', () => {
     [{}, 400],
   ])('rejects %j', async (input, status) => {
     const { store } = fakeStore(catalogue)
-    expect((await addToShelf(store, ME, input)).status).toBe(status)
+    expect((await addToShelf(store, ME, input, NOW)).status).toBe(status)
   })
 
   it('retires and restores an item, but only the user’s own', async () => {
     const { store } = fakeStore(catalogue)
-    const added = (await addToShelf(store, ME, { productId: 'p-retinal' })).body as { item: { id: string } }
-    expect((await updateShelf(store, ME, added.item.id, { inUse: false })).body).toMatchObject({ item: { inUse: false } })
-    expect((await updateShelf(store, OTHER, added.item.id, { inUse: false })).status).toBe(404)
-    expect((await updateShelf(store, ME, added.item.id, {})).status).toBe(400)
+    const added = (await addToShelf(store, ME, { productId: 'p-retinal' }, NOW)).body as { item: { id: string } }
+    expect((await updateShelf(store, ME, added.item.id, { inUse: false }, NOW)).body).toMatchObject({ item: { inUse: false } })
+    expect((await updateShelf(store, OTHER, added.item.id, { inUse: false }, NOW)).status).toBe(404)
+    expect((await updateShelf(store, ME, added.item.id, {}, NOW)).status).toBe(400)
   })
 })
 
@@ -232,6 +237,140 @@ describe('week: used nights, the next seven nights and recovery', () => {
   })
 })
 
+describe('changing the shelf midweek', () => {
+  type Night = { date: string; kind: string; active: { id: string } | null }
+  type Week = { nights: Night[]; lastNight: { kind: string; activeName: string | null; activeDone: boolean } }
+  type Item = { item: { id: string; inUse: boolean; startedOn: string | null; retiredOn: string | null } }
+  type Store = Awaited<ReturnType<typeof setUp>>['store']
+  const day = (d: number, hour = 15) => new Date(Date.UTC(2026, 11, d, hour))
+  const week = async (store: Store, at: Date) => (await getWeek(store, ME, at)).body as Week
+  const actives = async (store: Store, at: Date) => (await week(store, at)).nights.filter((n) => n.active).map((n) => n.active!.id)
+  const idOf = async (store: Store, name: string) => (await store.listShelf(ME)).find((s) => s.name === name)!.id
+  const tick = (store: Store, id: string, at: Date, date: string) => setCheck(store, ME, { day: date, routine: 'night', shelfItemId: id, done: true }, at)
+
+  it('swaps from tonight and leaves earlier nights alone', async () => {
+    const { store } = await setUp()
+    const old = await idOf(store, 'Retinal Serum')
+    await tick(store, old, day(8), '2026-12-08')
+    const { item } = (await addToShelf(store, ME, { productId: 'p-crystal', retire: [old] }, day(9))).body as Item
+    expect(item).toMatchObject({ inUse: true, startedOn: '2026-12-09' })
+    expect(await actives(store, day(9))).toEqual([old, item.id])
+    expect((await week(store, day(9))).lastNight).toMatchObject({ kind: 'active', activeName: 'Good Molecules Retinal Serum', activeDone: true })
+  })
+
+  it('swaps tonight when tonight’s active isn’t ticked yet', async () => {
+    const { store } = await setUp()
+    const old = await idOf(store, 'Retinal Serum')
+    const { item } = (await addToShelf(store, ME, { productId: 'p-crystal', retire: [old] }, day(8))).body as Item
+    expect((await week(store, day(8))).nights[1].active?.id).toBe(item.id)
+  })
+
+  it('waits until tomorrow when tonight’s active is already ticked', async () => {
+    const { store } = await setUp()
+    const old = await idOf(store, 'Retinal Serum')
+    await tick(store, old, day(8), '2026-12-08')
+    const { item } = (await addToShelf(store, ME, { productId: 'p-crystal', retire: [old] }, day(8))).body as Item
+    expect(item.startedOn).toBe('2026-12-09')
+    expect((await store.listShelf(ME)).find((s) => s.id === old)).toMatchObject({ inUse: false, retiredOn: '2026-12-09' })
+    expect((await week(store, day(8))).nights[1].active?.id).toBe(old)
+    // Tonight's tick can still be undone and redone, but not tomorrow's.
+    expect((await tick(store, old, day(8), '2026-12-08')).status).toBe(200)
+    expect((await tick(store, old, day(9), '2026-12-09')).status).toBe(400)
+  })
+
+  it('starts other products today, whatever is ticked', async () => {
+    const { store } = await setUp()
+    await tick(store, await idOf(store, 'Retinal Serum'), day(8), '2026-12-08')
+    expect(((await addToShelf(store, ME, { productId: 'p-cream' }, day(8))).body as Item).item.startedOn).toBe('2026-12-08')
+  })
+
+  it('never says an active was skipped on a night before it was added', async () => {
+    const { store } = await setUp()
+    await updateShelf(store, ME, await idOf(store, 'Retinal Serum'), { inUse: false }, SET_UP)
+    await addToShelf(store, ME, { productId: 'p-bha' }, day(9))
+    expect((await week(store, day(9))).lastNight).toMatchObject({ kind: 'recovery', activeName: null })
+  })
+
+  it('brings a product back from tonight', async () => {
+    const { store } = await setUp()
+    const id = await idOf(store, 'Retinal Serum')
+    await updateShelf(store, ME, id, { inUse: false }, day(9))
+    expect(await actives(store, day(9))).toEqual([id])
+    await updateShelf(store, ME, id, { inUse: true }, day(9, 18))
+    expect(await actives(store, day(9))).toEqual([id, id])
+    await updateShelf(store, ME, id, { inUse: false }, day(9))
+    await updateShelf(store, ME, id, { inUse: true }, day(12))
+    // Tuesday was used and Friday was missed while it was retired.
+    expect(await actives(store, day(12))).toEqual([id])
+    expect((await store.listShelf(ME)).find((s) => s.id === id)).toMatchObject({ inUse: true, startedOn: '2026-12-12', retiredOn: null })
+  })
+
+  it.each(['not_scheduled', 'as_needed', 'morning'])('keeps past nights when usage changes to %s and back', async (usage) => {
+    const { store } = await setUp()
+    const first = await idOf(store, 'Retinal Serum')
+    await addToShelf(store, ME, { productId: 'p-crystal' }, SET_UP)
+    const before = await actives(store, day(9))
+    await tick(store, before[0], day(8), '2026-12-08')
+    const used = before[0]
+    const other = (await store.listShelf(ME)).find((s) => s.activeClass === 'retinoid' && s.id !== used)!.id
+    expect([used, other]).toContain(first)
+    await updateShelf(store, ME, used, { usage }, day(9))
+    expect(await actives(store, day(9))).toEqual([used, other])
+    expect((await week(store, day(9))).lastNight.activeDone).toBe(true)
+    await updateShelf(store, ME, used, { usage: 'auto' }, day(9))
+    expect((await actives(store, day(9)))[0]).toBe(used)
+  })
+
+  it('only changes the usage of a product in use', async () => {
+    const { store } = await setUp()
+    const id = await idOf(store, 'Retinal Serum')
+    expect((await updateShelf(store, ME, id, { inUse: false, usage: 'as_needed' }, NOW)).status).toBe(400)
+  })
+
+  it('drops history too old to show', async () => {
+    const { store } = await setUp()
+    const id = await idOf(store, 'Retinal Serum')
+    await updateShelf(store, ME, id, { inUse: false }, new Date('2026-11-10T15:00:00Z'))
+    await updateShelf(store, ME, id, { inUse: true }, day(9))
+    expect((await store.listShelf(ME)).find((s) => s.id === id)!.earlier).toEqual([])
+  })
+
+  it('still takes ticks for nights before a product was retired', async () => {
+    const { store } = await setUp()
+    const id = await idOf(store, 'Retinal Serum')
+    await updateShelf(store, ME, id, { inUse: false }, day(9))
+    expect((await tick(store, id, day(9), '2026-12-08')).status).toBe(200)
+    expect((await tick(store, id, day(9), '2026-12-09')).status).toBe(400)
+  })
+
+  it('schedules a product that was kept out of the week, from tonight', async () => {
+    const { store } = await setUp()
+    const old = await idOf(store, 'Retinal Serum')
+    const { item } = (await addToShelf(store, ME, { productId: 'p-crystal', usage: 'not_scheduled' }, day(7))).body as Item
+    expect(await actives(store, day(9))).toEqual([old, old])
+    const res = await updateShelf(store, ME, item.id, { usage: 'auto', retire: [old] }, day(9))
+    expect(res.body).toMatchObject({ item: { startedOn: '2026-12-09' } })
+    expect(await actives(store, day(9))).toEqual([old, item.id])
+  })
+
+  it('only swaps the user’s own in-use products of the same kind', async () => {
+    const { store } = await setUp()
+    const old = await idOf(store, 'Retinal Serum')
+    const cream = await idOf(store, 'Moisturizing Cream')
+    const count = (await store.listShelf(ME)).length
+    const add = (user: string, body: unknown) => addToShelf(store, user, body, NOW).then((r) => r.status)
+    expect(await add(ME, { productId: 'p-bha', retire: [old] })).toBe(400)
+    expect(await add(ME, { productId: 'p-crystal', retire: [cream] })).toBe(400)
+    expect(await add(ME, { productId: 'p-crystal', retire: 'all' })).toBe(400)
+    expect(await add(ME, { productId: 'p-crystal', retire: ['nope'] })).toBe(404)
+    expect(await add(OTHER, { productId: 'p-crystal', retire: [old] })).toBe(404)
+    expect((await updateShelf(store, ME, old, { inUse: false, retire: [old] }, NOW)).status).toBe(400)
+    const shelf = await store.listShelf(ME)
+    expect(shelf).toHaveLength(count)
+    expect(shelf.every((s) => s.inUse)).toBe(true)
+  })
+})
+
 describe('checks', () => {
   it('ticks and unticks a step and reports it in the week', async () => {
     const { store } = await setUp()
@@ -257,7 +396,7 @@ describe('checks', () => {
     expect((await tick('2026-12-10')).status).toBe(400)
     expect((await tick('2026-12-02')).status).toBe(400)
     expect((await tick('2026-12-03')).status).toBe(200)
-    await updateShelf(store, ME, shelf[0].id, { inUse: false })
+    await updateShelf(store, ME, shelf[0].id, { inUse: false }, NOW)
     expect((await tick('2026-12-09')).status).toBe(400)
   })
 })

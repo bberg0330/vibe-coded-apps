@@ -1,6 +1,6 @@
 import type { CheckinKind, FeedbackTopic, WouldMiss } from '../../src/lib/feedback.js'
 import type { Theme } from '../../src/lib/mode.js'
-import type { ActiveClass, Step, Usage } from '../../src/engine/week.js'
+import type { ActiveClass, Step, Usage, PlanDates } from '../../src/engine/week.js'
 
 /** A user's saved quiz answers and settings. */
 export type Profile = {
@@ -34,7 +34,13 @@ export type ShelfRow = {
   activeClass: ActiveClass | null
   usage: Usage
   inUse: boolean
-}
+} & PlanDates
+
+/** What a shelf change may write. */
+export type ShelfPatch = Partial<{ usage: Usage; inUse: boolean } & PlanDates>
+
+/** Other products to retire in the same transaction, from `on`. */
+export type Retire = { ids: string[]; on: string }
 
 export type NewShelfItem =
   | { productId: string; usage?: Usage }
@@ -57,8 +63,15 @@ export interface RisesetStore {
   searchProducts(query: string, limit: number): Promise<Product[]>
   getProduct(productId: string): Promise<Product | null>
   listShelf(userId: string): Promise<ShelfRow[]>
-  addShelfItem(userId: string, item: NewShelfItem & { usage: Usage }): Promise<ShelfRow>
-  updateShelfItem(userId: string, itemId: string, patch: { usage?: Usage; inUse?: boolean }): Promise<ShelfRow | null>
+  /** Adds an item and retires others: both happen or neither does. */
+  addShelfItem(userId: string, item: NewShelfItem & { usage: Usage; startedOn: string }, retire?: Retire): Promise<ShelfRow>
+  /** Changes an item and retires others: both happen or neither does. */
+  updateShelfItem(
+    userId: string,
+    itemId: string,
+    patch: ShelfPatch,
+    retire?: Retire,
+  ): Promise<ShelfRow | null>
   /** Skin check-ins on or after `since` (YYYY-MM-DD). */
   recentSkinCheckins(userId: string, since: string): Promise<{ day: string; feeling: Feeling }[]>
   addSkinCheckin(userId: string, day: string, feeling: Feeling): Promise<void>
