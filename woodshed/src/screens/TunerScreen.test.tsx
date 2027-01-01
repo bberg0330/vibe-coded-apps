@@ -185,6 +185,38 @@ test('a sound that can’t load does not interrupt a string that is ringing', as
   await tap('Hear this stringit')
   ring(E2)
   expect(screen.getByRole('button', { name: 'E, 6th string, in tune' })).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('That’s ENext, pluck the 5th string.')
+})
+
+test('says the whole guitar is in tune even if the last string’s sound can’t load', async () => {
+  load.mockRejectedValue(new Error('offline'))
+  await openTuner()
+  for (const midi of [E2, A2, D3, G3, B3]) pluck(midi)
+  pluck(E4, -20)
+  await tap('Hear this stringit')
+  ring(E4)
+  expect(screen.getByRole('status')).toHaveTextContent('All six are in tune')
+})
+
+test('says so when the sound of a string already in tune can’t load', async () => {
+  load.mockRejectedValue(new Error('offline'))
+  await openTuner()
+  pluck(E2)
+  await tap('Hear this stringit')
+  ring(E2)
+  expect(screen.getByRole('status')).toHaveTextContent('The sound didn’t load')
+})
+
+test('a string that loads too late does not undo that it came into tune meanwhile', async () => {
+  await openTuner()
+  pluck(E2, -20)
+  let arrive: () => void
+  load.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)))
+  await tap('Hear this stringit')
+  ring(E2)
+  await act(async () => arrive())
+  expect(play).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'E, 6th string, in tune' })).toBeInTheDocument()
 })
 
 test('nothing plays once the tuner is left, even if it was still loading', async () => {
