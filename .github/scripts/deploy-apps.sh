@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Deploys to production by moving each app's `production/<app>` branch, which is
-# the branch its Vercel project tracks, up to main.
+# Deploys to production by pushing main's files to an app's `production/<app>`
+# branch, which is the branch its Vercel project deploys from.
 #
 #   deploy-apps.sh changed   apps whose files differ from what is live, or whose last deploy failed
 #   deploy-apps.sh all       every app, changed or not
@@ -37,16 +37,13 @@ is_live() {
   [[ $status == success* ]]
 }
 
-# Prints the commit it pushed.
+# Prints the commit it pushed: a new one with the target's files, because Vercel
+# skips a commit it has already seen on another branch, such as main.
 push_app() {
-  local app=$1 commit=$2 live
-  live=$(git rev-parse -q --verify "refs/remotes/origin/production/$app") || live=''
-  # Vercel deploys on a push, so deploying the same commit again takes a new, empty one.
-  if [[ $live == "$commit" ]]; then
-    commit=$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-      commit-tree "$commit^{tree}" -p "$commit" -m "Deploy $app again")
-  fi
-  # Forced, because that empty commit isn't on main.
+  local app=$1 target=$2 commit
+  commit=$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+    commit-tree "$target^{tree}" -p "$target" -m "Deploy $app: $(git log -1 --format=%s "$target")")
+  # Forced, because the last commit pushed here isn't on main.
   git push --quiet --force origin "$commit:refs/heads/production/$app" >&2
   echo "$commit"
 }

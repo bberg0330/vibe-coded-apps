@@ -55,7 +55,8 @@ moved() {
 fresh; echo 1 >woodshed/src/a; commit; run changed
 check 'a change in one app deploys only it' woodshed "$(moved)"
 check 'and passes' 0 "$code"
-check 'at the commit on main' "$(git rev-parse origin/main)" "$(git rev-parse origin/production/woodshed)"
+check 'with the files on main' '' "$(git diff origin/main origin/production/woodshed)"
+check 'in a commit Vercel has not seen' 1 "$([[ $(git rev-parse origin/main) != "$(git rev-parse origin/production/woodshed)" ]] && echo 1)"
 
 fresh; echo 1 >src/a; commit; run changed
 check 'a change at the root deploys only Movie Night' movie-night "$(moved)"
@@ -71,15 +72,17 @@ fresh; echo 'failure Deployment rate limited' >"$STATUSES/riseset"; echo 1 >rise
 check 'a failed deploy fails the run' 1 "$code"
 check 'and says why' 1 "$(grep -c 'riseset did not deploy: Deployment rate limited' <<<"$output")"
 echo 'success Deployment has completed' >"$STATUSES/riseset"
-echo 'failure Deployment rate limited' >"$STATUSES/riseset.$(git rev-parse origin/main)"
-failed_at=$(git rev-parse origin/main); run changed
+failed_at=$(git rev-parse origin/production/riseset)
+echo 'failure Deployment rate limited' >"$STATUSES/riseset.$failed_at"
+sleep 1 # A commit made in the same second would be the same one.
+run changed
 check 'and is tried again, even with nothing new on main' 1 "$([[ $(git rev-parse origin/production/riseset) != "$failed_at" ]] && echo 1)"
 check 'with the same files' '' "$(git diff origin/main origin/production/riseset)"
 check 'and then passes' 0 "$code"
 run changed
 check 'and is then left alone' 1 "$(grep -c 'riseset: unchanged' <<<"$output")"
 echo 1 >woodshed/src/a; echo 2 >riseset/src/a; commit; run changed
-check 'the next change still deploys after that' "$(git rev-parse origin/main)" "$(git rev-parse origin/production/riseset)"
+check 'the next change still deploys after that' '' "$(git diff origin/main origin/production/riseset)"
 
 fresh; rm "$STATUSES/woodshed"; echo 1 >woodshed/src/a; commit; run changed
 check 'no word from Vercel fails the run' 1 "$code"
@@ -90,7 +93,8 @@ fresh; run all
 check 'so can all of them' 'movie-night riseset woodshed' "$(moved)"
 
 fresh; git push -q origin :production/riseset; git fetch -q --prune; run changed
-check 'a missing production branch is made' "$first" "$(git rev-parse origin/production/riseset)"
+check 'a missing production branch is made' '' "$(git diff origin/main origin/production/riseset)"
+check 'without deploying the others' riseset "$(moved)"
 
 fresh; run nonsense
 check 'an unknown app is refused' 2 "$code"

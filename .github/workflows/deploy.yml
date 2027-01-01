@@ -1,0 +1,40 @@
+name: Deploy
+
+# Every merge to main deploys the apps it changed. To deploy by hand, or try a
+# failed deploy again: Actions → Deploy → Run workflow.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      app:
+        description: What to deploy
+        type: choice
+        default: changed
+        options: [changed, all, movie-night, riseset, woodshed]
+
+# One at a time, and never cut off halfway.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  statuses: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Deploy
+        run: .github/scripts/deploy-apps.sh "$APP"
+        env:
+          APP: ${{ inputs.app || 'changed' }}
+          GH_TOKEN: ${{ github.token }}

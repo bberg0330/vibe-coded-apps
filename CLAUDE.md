@@ -8,14 +8,14 @@ Name branches `<type>/<app>-<short-kebab-summary>`, with app `movie-night`, `ris
 
 ## Vercel deployments
 
-All apps share one limit of 100 Vercel deployments a day, and every push that deploys uses one per app it deploys. Each app's `vercel.json` (`git.deploymentEnabled`) deploys only `main` and branches named `<type>/<app>-…`, so the branch name decides which preview gets built; `repo` branches get none. A merge to `main` deploys every app.
+All apps share one limit of 100 Vercel deployments a day, and every push that deploys uses one per app it deploys. Each app's `vercel.json` (`git.deploymentEnabled`) deploys only `production/<app>` and branches named `<type>/<app>-…`, so the branch name decides which preview gets built; `repo` branches get none. A merge to `main` deploys only the apps whose files it changed: the *Deploy* workflow pushes `main`'s files to those apps' `production/<app>` branches, which their Vercel projects deploy from. Never push to a `production/` branch by hand. After a merge, check that the *Deploy* run passed; if it failed, tell me.
 
 - Commit as often as you like, but push in batches: run the app's tests, build and the code review (unless the change is docs-only) before the first push, then push review fixes together.
 - Merge `main` into a branch only when the PR is otherwise ready to merge, or to resolve a conflict.
 - Finish one PR before starting the next, across all apps, unless I ask for a stack: each merge makes every other open PR out of date, and updating it costs another push.
-- Never push or redeploy just to trigger a deployment. If the limit is hit, keep working locally; CI, not Vercel, is what `main` requires.
+- Never push or redeploy just to trigger a deployment; to retry a failed production deploy, or after changing an environment variable, run the *Deploy* workflow for that app. If the limit is hit, keep working locally; CI, not Vercel, is what `main` requires.
 - Don't use Vercel's Ignored Build Step to save deployments: the builds it cancels still count.
-- A new app gets its own `vercel.json` with the same rule, its own CI job added to the checks `main` requires, and its name added to *Branches* above and to `docs/RUNNING.md`.
+- A new app gets its own `vercel.json` with the same rule, its own CI job added to the checks `main` requires, its Vercel project's production branch set to `production/<app>`, and its name added to *Branches* above, `.github/workflows/deploy.yml`, `.github/scripts/deploy-apps.sh` and `docs/RUNNING.md`.
 
 ## Commits, pushes and PRs
 
