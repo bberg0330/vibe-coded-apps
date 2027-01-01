@@ -1,0 +1,12 @@
+University of Iowa Musical Instrument Samples: acoustic guitar, played at
+medium loudness (mf). Recorded by Lawrence Fritts, Electronic Music Studios.
+https://theremin.music.uiowa.edu/MISguitar.html
+
+The site says these recordings "have been freely available on this website and
+may be downloaded and used for any projects, without restrictions."
+https://theremin.music.uiowa.edu/MIS.html
+
+Changes: these are the six open strings, cut from the recordings of each
+string. The guitar was 22 to 41 cents flat, so each one is sped up until it is
+exactly in tune. Rumble below the string's own note is removed, and the sound
+is made mono, faded out by three seconds and converted to MP3.

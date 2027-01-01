@@ -21,7 +21,7 @@ export function TunerScreen({ onDone }: { onDone: () => void }) {
 }
 
 function Tuner({ microphone, onDone }: { microphone: Microphone; onDone: () => void }) {
-  const { tuner, verdict, isPlaying, choose, play } = useTuner(microphone)
+  const { tuner, verdict, sound, choose, play } = useTuner(microphone)
   // The string just tuned keeps the gauge until the next one is plucked.
   const shown = tuner.justTuned ?? tuner.current!
   const isInTune = tuner.justTuned !== null
@@ -45,7 +45,7 @@ function Tuner({ microphone, onDone }: { microphone: Microphone; onDone: () => v
       </div>
       {/* What is heard then is another string, so the needle would point the wrong way. */}
       <TunerGauge cents={verdict === 'drowned out' ? null : tuner.cents} isInTune={isInTune} />
-      <Feedback {...tunerWords(verdict, shown, tuner.current, isPlaying)} />
+      <Feedback {...tunerWords(verdict, shown, tuner.current, sound)} />
       <div className="tuner__strings" role="group" aria-label="Strings">
         {tuner.strings.map((string) => (
           <StringButton
