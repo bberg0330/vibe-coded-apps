@@ -1,13 +1,15 @@
 import { parsePitch } from '../music/pitch'
 import { layOut, type Frame } from './layout'
-import type { Score, StaffNote } from './score'
+import type { GrandStaffNote, Score, StaffNote } from './score'
 
 const IPAD: Frame = {
   widthPx: 1100,
   heightPx: 370,
   spacePx: 34,
   labelPx: 38,
+  handsPx: 46,
   paddingPx: 34,
+  paddingBottomPx: 0,
   isEdgeToEdge: false,
 }
 const PHONE: Frame = {
@@ -15,7 +17,9 @@ const PHONE: Frame = {
   heightPx: 204,
   spacePx: 23,
   labelPx: 30,
+  handsPx: 46,
   paddingPx: 48,
+  paddingBottomPx: 0,
   isEdgeToEdge: true,
 }
 
@@ -23,7 +27,7 @@ const note = (pitch: string, rest: Partial<StaffNote> = {}): StaffNote => ({
   pitch: parsePitch(pitch),
   ...rest,
 })
-const treble = (...measures: StaffNote[][]): Score => ({ clef: 'treble', measures })
+const treble = (...measures: StaffNote[][]): Score => ({ staff: 'treble', measures })
 
 test('puts a barline halfway between two measures, and at both ends of the staff', () => {
   const { barlines, notes } = layOut(treble([note('E5'), note('F5')], [note('G5'), note('E5')]), IPAD)
@@ -81,7 +85,7 @@ test('puts the cross at the height of the note that was played, beside the one a
 
 test('places the cross by the clef', () => {
   const { notes, top } = layOut(
-    { clef: 'bass', measures: [[note('G3', { mark: 'current', playedInstead: parsePitch('A3') })]] },
+    { staff: 'bass', measures: [[note('G3', { mark: 'current', playedInstead: parsePitch('A3') })]] },
     IPAD,
   )
   expect(notes[0]!.wrong!.y).toBeCloseTo(top)
@@ -123,4 +127,88 @@ test('shrinks the music to fit the signs on the highest and lowest notes', () =>
 test('highlights the name along with the current note', () => {
   const { column, labelMiddle } = layOut(treble([note('E3', { mark: 'current', label: 'E' })]), IPAD)
   expect(column.top + column.height).toBeGreaterThanOrEqual(labelMiddle + 38 / 2)
+})
+
+describe('a grand staff', () => {
+  const GRAND: Frame = { ...IPAD, heightPx: 410, spacePx: 23, paddingPx: 32 }
+  const on = (staff: GrandStaffNote['staff'], pitch: string, rest?: Partial<StaffNote>): GrandStaffNote => ({
+    ...note(pitch, rest),
+    staff,
+  })
+  const grand = (...measures: GrandStaffNote[][]): Score => ({ staff: 'grand', measures })
+  /** Spaces below the top line of the music, for a place in pixels. */
+  const spacesDown = ({ top, space }: { top: number; space: number }, y: number) => (y - top) / space
+
+  test('puts the bass staff five spaces below the treble, joined by a brace on its left', () => {
+    const layout = layOut(grand([on('treble', 'C4')], [on('bass', 'C4')]), GRAND)
+    expect(layout.staffs.map(({ clef }) => clef)).toEqual(['treble', 'bass'])
+    expect(layout.staffs.map(({ top }) => spacesDown(layout, top))).toEqual([0, expect.closeTo(9)])
+    expect(layout.brace!.left).toBe(32)
+    expect(layout.brace!.left + layout.brace!.width).toBeLessThan(layout.lineStart)
+    expect(layout.barlines[0]).toBe(layout.lineStart)
+    expect(layout.barlines).toHaveLength(3)
+  })
+
+  test('starts at its brace even when the lines run off the paper', () => {
+    const layout = layOut(grand([on('treble', 'C4')], [on('bass', 'A3')]), { ...GRAND, isEdgeToEdge: true })
+    expect(layout.lineStart).toBeGreaterThan(32)
+    expect(layout.lineEnd).toBe(1100)
+    expect(layout.barlines).toEqual([layout.lineStart, expect.any(Number)])
+  })
+
+  test.each([
+    ['bass', 'A3', 'G3', 9.5],
+    // F4 is halfway between the staffs, and G4 is on the second line of the treble.
+    ['bass', 'A3', 'F4', 6.5],
+    ['bass', 'A3', 'G4', 3],
+    ['treble', 'E4', 'A3', 6],
+    ['treble', 'E4', 'F3', 10],
+  ] as const)(
+    'asked for %s %s and given %s, puts the cross where it reads right',
+    (staff, asked, played, y) => {
+      const score = grand([on(staff, asked, { mark: 'current', playedInstead: parsePitch(played) })])
+      const layout = layOut(score, GRAND)
+      expect(spacesDown(layout, layout.notes[0]!.wrong!.y)).toBeCloseTo(y)
+    },
+  )
+
+  test('runs the highlight through both staffs', () => {
+    const layout = layOut(grand([on('treble', 'C4', { mark: 'current' })]), GRAND)
+    expect(layout.column.top).toBeLessThan(layout.top)
+    expect(layout.column.top + layout.column.height).toBeGreaterThan(layout.top + 13 * layout.space)
+  })
+
+  test('prints both names of middle C between the staffs, without shrinking the music', () => {
+    const layout = layOut(
+      grand([on('treble', 'C4', { label: 'C' }), on('bass', 'C4', { label: 'C' })]),
+      GRAND,
+    )
+    expect(spacesDown(layout, layout.labelMiddle)).toBeCloseTo(6.5)
+    expect(layout.space).toBe(23)
+  })
+
+  test('makes room on the left for the names of the hands', () => {
+    const measures = [[on('treble', 'C4')]]
+    expect(layOut({ staff: 'grand', measures }, GRAND).hands).toEqual([])
+    const named = layOut({ staff: 'grand', measures, showsHands: true }, GRAND)
+    expect(named.hands.map(({ name, left }) => [name, left])).toEqual([
+      ['Right', 32],
+      ['Left', 32],
+    ])
+    expect(named.hands.map(({ middle }) => spacesDown(named, middle))).toEqual([2, expect.closeTo(11)])
+    expect(named.brace!.left).toBe(32 + 46)
+  })
+
+  test('repeats a sign on the other staff, which the first one does not reach', () => {
+    const measure = [on('treble', 'F#4'), on('bass', 'F#4'), on('treble', 'F#4')]
+    expect(layOut(grand(measure), GRAND).notes.map(({ sign }) => sign)).toEqual(['#', '#', null])
+  })
+
+  test('keeps the lowest stem out of the padding at the bottom', () => {
+    const score = grand([on('bass', 'D3', { mark: 'current' })])
+    const { top, space } = layOut(score, { ...GRAND, heightPx: 280, paddingBottomPx: 21 })
+    // D3 is on the middle line of the bass staff, and its stem hangs 3.5 spaces below.
+    expect(top + (11 + 3.5) * space).toBeLessThan(280 - 21)
+    expect(top - 2.04 * space).toBeGreaterThan(0)
+  })
 })

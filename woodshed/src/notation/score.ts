@@ -9,12 +9,22 @@ export type StaffNote = {
   mark?: 'right' | 'current'
   /** What the learner played instead, written for the same instrument. A ✕ marks where it sits. */
   playedInstead?: Pitch
-  /** A name to print below, while the learner is still meeting the note. */
+  /** A name to print with it, while the learner is still meeting the note. */
   label?: string
 }
 
-/** One staff of music, as the learner sees it: a clef, then measures with a barline between them. */
-export type Score = {
-  clef: Clef
-  measures: readonly (readonly StaffNote[])[]
-}
+/** On a grand staff a note also says which staff it is on, since middle C can be written on both. */
+export type GrandStaffNote = StaffNote & { staff: Clef }
+
+type Measures<Note> = readonly (readonly Note[])[]
+
+/** Music as the learner sees it: a staff, then measures with a barline between them. */
+export type Score =
+  | { staff: Clef; measures: Measures<StaffNote> }
+  | {
+      /** Treble above bass, joined by a brace, as piano music is written. One note at a time, on either. */
+      staff: 'grand'
+      measures: Measures<GrandStaffNote>
+      /** Names the hand that plays each staff, for lessons. */
+      showsHands?: boolean
+    }

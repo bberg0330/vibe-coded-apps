@@ -18,7 +18,8 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1100)
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(370)
   const style = document.createElement('style')
-  style.textContent = '.staff { --staff-space: 34px; line-height: 38px; padding-left: 34px }'
+  style.textContent =
+    '.staff { --staff-space: 34px; --staff-hands: 46px; line-height: 38px; padding: 0 34px }'
   document.head.append(style)
   return () => {
     style.remove()
@@ -28,7 +29,7 @@ beforeEach(() => {
 })
 
 const score: Score = {
-  clef: 'treble',
+  staff: 'treble',
   measures: [
     [
       { pitch: parsePitch('E5'), mark: 'right' },
@@ -43,7 +44,7 @@ test('marks the notes once the music is drawn', async () => {
   expect(container.querySelector('.staff__check')).toBeNull()
 
   await screen.findByText('G')
-  expect(engrave).toHaveBeenCalledWith(expect.any(SVGGElement), score, expect.objectContaining({ space: 34 }))
+  expect(engrave).toHaveBeenCalledWith(expect.any(SVGGElement), expect.objectContaining({ space: 34 }))
   for (const mark of ['check', 'column', 'pointer', 'cross']) {
     expect(container.querySelectorAll(`.staff__${mark}`)).toHaveLength(1)
   }
@@ -52,4 +53,16 @@ test('marks the notes once the music is drawn', async () => {
 test('tells a screen reader what the music is', () => {
   render(<Staff score={score} label="Note 2 of 3" />)
   expect(screen.getByRole('img', { name: 'Note 2 of 3' })).toBeInTheDocument()
+})
+
+test('names the hands on a grand staff when a lesson asks for it', async () => {
+  const measures = [[{ pitch: parsePitch('C4'), staff: 'bass', label: 'C' }]] as const
+  const { container, rerender } = render(
+    <Staff score={{ staff: 'grand', measures, showsHands: true }} label="Middle C" />,
+  )
+  await screen.findByText('Right')
+  expect(screen.getByText('Left')).toBeInTheDocument()
+
+  rerender(<Staff score={{ staff: 'grand', measures }} label="Middle C" />)
+  expect(container.querySelector('.staff__hand')).toBeNull()
 })
