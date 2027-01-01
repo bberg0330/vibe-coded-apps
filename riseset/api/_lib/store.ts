@@ -1,4 +1,4 @@
-import type { FeedbackTopic } from '../../src/lib/feedback.js'
+import type { CheckinKind, FeedbackTopic, WouldMiss } from '../../src/lib/feedback.js'
 import type { Theme } from '../../src/lib/mode.js'
 import type { ActiveClass, Step, Usage } from '../../src/engine/week.js'
 
@@ -41,9 +41,7 @@ export type NewShelfItem =
   | { custom: { name: string; brand?: string; step: Step; activeClass: ActiveClass | null }; usage?: Usage }
 
 export type Feeling = 'tight' | 'red' | 'breakout' | 'fine'
-export type FeedbackKind = 'note' | 'week1' | 'week4'
-export type CheckinKind = Exclude<FeedbackKind, 'note'>
-export type WouldMiss = 'very' | 'somewhat' | 'not'
+export type FeedbackKind = 'note' | CheckinKind
 /** Non-personal context sent with a note: never shelf contents or skin answers. */
 export type FeedbackContext = { screen?: string; version?: string; userAgent?: string; mode?: Theme; standalone?: boolean }
 export type NewFeedback = { kind: FeedbackKind; body: string; wouldMiss: WouldMiss | null; topic: FeedbackTopic | null; context: FeedbackContext }

@@ -1,5 +1,6 @@
 import { DEFAULT_PROFILE } from './handlers.js'
-import type { CheckinKind, Feeling, NewFeedback, Product, Profile, RisesetStore, ShelfRow } from './store.js'
+import type { CheckinKind } from '../../src/lib/feedback.js'
+import type { Feeling, NewFeedback, Product, Profile, RisesetStore, ShelfRow } from './store.js'
 
 /** In-memory RisesetStore for tests. Keeps rows per user, like the real tables. */
 export function fakeStore(products: Product[] = []) {

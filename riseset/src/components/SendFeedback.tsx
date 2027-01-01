@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { api } from '../lib/api'
 import { FEEDBACK_MAX, type FeedbackTopic } from '../lib/feedback'
 import { Button } from './Button'
+import { NoteField } from './NoteField'
 import { QuizOption } from './QuizOption'
 import { Sheet } from './Sheet'
 
@@ -41,8 +42,7 @@ function FeedbackForm({ id, screen, onClose }: { id: string; screen: FeedbackScr
   const [body, setBody] = useState('')
   const [status, setStatus] = useState<Status>('editing')
   const [error, setError] = useState('')
-  const count = body.length
-  const canSend = !!topic && body.trim().length > 0 && count <= FEEDBACK_MAX && status !== 'sending'
+  const canSend = !!topic && body.trim().length > 0 && body.length <= FEEDBACK_MAX && status !== 'sending'
 
   async function send() {
     if (!canSend) return
@@ -76,21 +76,14 @@ function FeedbackForm({ id, screen, onClose }: { id: string; screen: FeedbackScr
           <QuizOption key={t.value} label={t.label} selected={topic === t.value} onSelect={() => setTopic(t.value)} />
         ))}
       </div>
-      <textarea
-        className="feedback__box body"
-        aria-label="Your feedback"
-        aria-describedby={`${id}-privacy ${id}-count`}
+      <NoteField
+        id={id}
+        label="Your feedback"
         placeholder="What happened, or what would help?"
-        maxLength={FEEDBACK_MAX}
+        privacy="We’ll include your account and which screen you’re on, so we can follow up."
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={setBody}
       />
-      <div className="feedback__meta">
-        <p id={`${id}-privacy`} className="footnote secondary">We’ll include your account and which screen you’re on, so we can follow up.</p>
-        <p id={`${id}-count`} className="footnote secondary feedback__count" aria-live={count > FEEDBACK_MAX - 100 ? 'polite' : 'off'}>
-          {count.toLocaleString('en')} / {FEEDBACK_MAX.toLocaleString('en')}
-        </p>
-      </div>
       {status === 'error' && <p className="sheet__caution feedback__error subheadline" role="alert">{error}</p>}
       <Button disabled={!canSend} onClick={send}>
         {status === 'sending' ? 'Sending…' : status === 'error' ? 'Try again' : 'Send'}

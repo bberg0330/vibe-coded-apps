@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ShelfItem } from '../engine/week'
 import { Button } from '../components/Button'
-import { CheckinCard } from '../components/Checkin'
 import { RoutineStep } from '../components/RoutineStep'
 import { Sheet } from '../components/Sheet'
+import { WeekCheckinCard } from '../components/WeekCheckin'
 import { WhyCard } from '../components/WhyCard'
 import { api } from '../lib/api'
+import type { CheckinKind } from '../lib/feedback'
 import { dueCheckin, readSnoozed, saveSnoozed, type Checkins } from '../lib/checkins'
 import { articleForItem } from '../lib/learn'
 import type { ArticleId } from '../content/learn'
@@ -49,15 +50,15 @@ function saveDismissed(day: string) {
 /**
  * Today (Figma "Today — Morning (rise)", "Today — Night (set)" and states):
  * the current routine to tick off, a Why card and per-step Why sheet, the
- * missed-night note, the skin check-in after an active night, and a link to
- * the other routine.
+ * missed-night note, the skin check-in after an active night, the week 1 and
+ * week 4 check-in card, and a link to the other routine.
  */
-export function Today({ week, now, checkins = null, onCheckinAnswered, onWeekChanged, onAddProducts, onOpenArticle }: {
+export function Today({ week, now, checkins = null, onAnswerCheckin, onWeekChanged, onAddProducts, onOpenArticle }: {
   week: Week
   now?: Date
   /** The week 1 / week 4 check-ins from `/api/me`; null hides the card. */
   checkins?: Checkins | null
-  onCheckinAnswered?: (kind: 'week1' | 'week4') => void
+  onAnswerCheckin?: (kind: CheckinKind) => void
   onWeekChanged: () => void
   onAddProducts: () => void
   onOpenArticle?: (id: ArticleId) => void
@@ -80,6 +81,13 @@ export function Today({ week, now, checkins = null, onCheckinAnswered, onWeekCha
   const [missedDismissed, setMissedDismissed] = useState(() => readDismissed(week.today))
   const [snoozedOn, setSnoozedOn] = useState(readSnoozed)
   const checkinDue = dueCheckin(checkins, week.today, snoozedOn)
+  const weekCheckin = checkinDue && (
+    <WeekCheckinCard
+      kind={checkinDue}
+      onAnswer={() => onAnswerCheckin?.(checkinDue)}
+      onSnooze={() => { saveSnoozed(week.today); setSnoozedOn(week.today) }}
+    />
+  )
   // The latest tap per step; an older request's failure never undoes a newer tap.
   const latest = useRef(new Map<string, number>())
   const [thanks, setThanks] = useState<string | null>(null)
@@ -109,6 +117,7 @@ export function Today({ week, now, checkins = null, onCheckinAnswered, onWeekCha
           <h1 className="large-title">Nothing to do yet</h1>
           <p className="subheadline secondary">Your routine is built from your shelf.</p>
         </header>
+        {weekCheckin}
         <section className="card stack" aria-label="Get started">
           <p className="subheadline secondary">Add the cleanser, moisturiser and sunscreen you already own, and Riseset plans your mornings and nights around them.</p>
           <Button onClick={onAddProducts}>Add products</Button>
@@ -158,14 +167,7 @@ export function Today({ week, now, checkins = null, onCheckinAnswered, onWeekCha
         <p className="subheadline secondary">{finished ? `All done for ${routineWhen(shown.routine)}` : view?.steps.length ? stepsSummary(view.steps) : 'Nothing planned'}</p>
       </header>
 
-      {isCurrent && checkinDue && (
-        <CheckinCard
-          key={checkinDue}
-          kind={checkinDue}
-          onAnswered={() => onCheckinAnswered?.(checkinDue)}
-          onSnooze={() => { saveSnoozed(week.today); setSnoozedOn(week.today) }}
-        />
-      )}
+      {isCurrent && weekCheckin}
 
       {isCurrent && shown.routine === 'morning' && missedLastNight(week) && !missedDismissed && (
         <section className="note-card" aria-label="Last night">

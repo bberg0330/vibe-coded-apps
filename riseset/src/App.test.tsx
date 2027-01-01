@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import App from './App'
 
 const session = vi.hoisted(() => ({ current: null as null | { access_token: string } | undefined }))
@@ -62,6 +62,20 @@ describe('App tabs', () => {
     fireEvent.click(within(nav).getByRole('button', { name: 'Learn' }))
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Today' }))
     expect(screen.queryByRole('button', { name: 'Not now' })).not.toBeInTheDocument()
+  })
+
+  it('asks a tester with an empty shelf too, and drops a check-in answered on another device', async () => {
+    localStorage.clear()
+    session.current = { access_token: 't', user: { id: 'u1' } } as never
+    let answered: string[] = []
+    api.mockImplementation((path: string) => Promise.resolve(path === 'week' ? emptyWeek
+      : { onboarded: true, profile: { pregnant: false }, shelf: [], checkins: { startedOn: '2026-12-02', answered } }))
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: /One week in/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Nothing to do yet' })).toBeInTheDocument()
+    answered = ['week1']
+    fireEvent(document, new Event('visibilitychange'))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: /One week in/ })).not.toBeInTheDocument())
   })
 
   it('opens Today for a signed-in user who has taken the quiz, and switches to Week, Learn and Shelf', async () => {

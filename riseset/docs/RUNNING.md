@@ -52,7 +52,7 @@ Every route needs `Authorization: Bearer <Supabase access token>` and answers JS
 
 | Route | Does |
 |---|---|
-| `GET /api/me` / `PUT /api/me` | Profile (quiz answers, reminders, theme, time zone) and shelf |
+| `GET /api/me` / `PUT /api/me` | Profile (quiz answers, reminders, theme, time zone), shelf, and the week 1 / week 4 check-ins (start day, which are answered) |
 | `GET /api/products?q=` | Search the catalogue |
 | `POST /api/shelf` / `PATCH /api/shelf?id=` | Add a product (catalogue or by name); change usage or retire it |
 | `GET /api/week` | This week's plan from Monday in the user's time zone, plus today's ticks |

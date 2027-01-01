@@ -14,6 +14,8 @@ import { AddProduct } from './screens/AddProduct'
 import type { ShelfRow } from './lib/shelf'
 import type { Week } from './lib/today'
 import { Today } from './screens/Today'
+import { WeekCheckinSheet } from './components/WeekCheckin'
+import type { CheckinKind } from './lib/feedback'
 import { TabBar } from './components/TabBar'
 import { Week as WeekScreen } from './screens/Week'
 import { Article, Learn } from './screens/Learn'
@@ -25,6 +27,9 @@ type Stage = 'loading' | 'error' | 'quiz' | 'results' | 'today' | 'week' | 'lear
 const isTab = (s: Stage): s is 'today' | 'week' | 'learn' => s === 'today' || s === 'week' || s === 'learn'
 
 type Me = { onboarded: boolean; profile: { pregnant: boolean; skinType?: string | null }; shelf: ShelfRow[]; checkins?: Checkins | null }
+
+const readCheckins = (me: Me): Checkins | null =>
+  me.checkins && typeof me.checkins.startedOn === 'string' && Array.isArray(me.checkins.answered) ? me.checkins : null
 
 /** Routes between sign-in, the quiz, the results and the four tabs (Today, Week, Learn and Shelf). */
 export default function App() {
@@ -38,6 +43,7 @@ export default function App() {
   const [pregnant, setPregnant] = useState(true)
   const [skinType, setSkinType] = useState<string | null>(null)
   const [checkins, setCheckins] = useState<Checkins | null>(null)
+  const [openCheckin, setOpenCheckin] = useState<CheckinKind | null>(null)
   // An open Learn article sits over the tab it was opened from, which keeps its scroll position.
   const [articleId, setArticleId] = useState<ArticleId | null>(null)
   // Back returns focus to whatever opened the article, if it is still on screen.
@@ -53,6 +59,8 @@ export default function App() {
   useEffect(() => {
     setStage('loading')
     setAnswers(null)
+    setCheckins(null)
+    setOpenCheckin(null)
     setError(null)
     if (!userId) return
     let cancelled = false
@@ -62,7 +70,7 @@ export default function App() {
         setShelf(Array.isArray(me?.shelf) ? me.shelf.filter((i) => i && typeof i.id === 'string') : [])
         setPregnant(me.profile?.pregnant ?? true)
         setSkinType(typeof me.profile?.skinType === 'string' ? me.profile.skinType : null)
-        setCheckins(me.checkins && typeof me.checkins.startedOn === 'string' && Array.isArray(me.checkins.answered) ? me.checkins : null)
+        setCheckins(readCheckins(me))
         setStage(me.onboarded ? 'today' : 'quiz')
       })
       .catch((e: Error) => {
@@ -74,6 +82,22 @@ export default function App() {
     return () => { cancelled = true }
   }, [userId, attempt])
 
+  // Coming back to the app, or finishing the quiz, rereads the check-ins: one may be answered on
+  // another device. A failed reread keeps what we have; the card is optional.
+  const [checkinVersion, setCheckinVersion] = useState(0)
+  useEffect(() => {
+    if (!userId || checkinVersion === 0) return
+    let cancelled = false
+    api<Me>('me')
+      .then((me) => {
+        const next = readCheckins(me)
+        // Keep answers saved here while this request was on its way.
+        if (!cancelled && next) setCheckins((c) => ({ ...next, answered: [...new Set([...next.answered, ...(c?.answered ?? [])])] }))
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [userId, checkinVersion])
+
   // The week's plan: loaded when Today or Week opens and again after anything that changes it.
   const [week, setWeek] = useState<Week | null>(null)
   const [weekError, setWeekError] = useState<string | null>(null)
@@ -82,7 +106,7 @@ export default function App() {
   const [addFrom, setAddFrom] = useState<'today' | 'shelf'>('shelf')
   // Coming back to the app (e.g. the next morning) reloads the plan.
   useEffect(() => {
-    const onVisible = () => { if (document.visibilityState === 'visible') setWeekVersion((n) => n + 1) }
+    const onVisible = () => { if (document.visibilityState !== 'visible') return; setWeekVersion((n) => n + 1); setCheckinVersion((n) => n + 1) }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
@@ -104,6 +128,7 @@ export default function App() {
       setPregnant(profile.pregnant)
       setAnswers(a)
       setStage('results')
+      setCheckinVersion((n) => n + 1)
       setError(null)
     } catch (e) {
       setError((e as Error).message)
@@ -159,6 +184,15 @@ export default function App() {
   )
   // While an article is open, the tab behind it (and the tab bar) is hidden from focus and screen readers.
   const behind = article ? { inert: '' } : {}
+  // Keyed and last in every tab, so switching tabs mid-send keeps it.
+  const checkinSheet = openCheckin && (
+    <WeekCheckinSheet
+      key={openCheckin}
+      kind={openCheckin}
+      onAnswered={() => setCheckins((c) => c && { ...c, answered: [...c.answered, openCheckin] })}
+      onClose={() => setOpenCheckin(null)}
+    />
+  )
   if (stage === 'learn') return (
     <div className="tabbed">
       <div className="tabbed__page" {...behind}>
@@ -166,6 +200,7 @@ export default function App() {
       {tabs}
       </div>
       {articleView}
+      {checkinSheet}
     </div>
   )
   if (stage === 'today' || stage === 'week') return (
@@ -173,7 +208,7 @@ export default function App() {
       <div className="tabbed__page" {...behind}>
       {week ? (
         stage === 'today'
-          ? <Today key={week.today} week={week} checkins={checkins} onCheckinAnswered={(k) => setCheckins((c) => c && { ...c, answered: [...c.answered, k] })} onWeekChanged={weekChanged} onAddProducts={() => { setAddFrom('today'); setStage('add') }} onOpenArticle={openArticle} />
+          ? <Today key={week.today} week={week} checkins={checkins} onAnswerCheckin={setOpenCheckin} onWeekChanged={weekChanged} onAddProducts={() => { setAddFrom('today'); setStage('add') }} onOpenArticle={openArticle} />
           : <WeekScreen key={week.today} week={week} skinType={skinType} onWeekChanged={weekChanged} onGoToShelf={() => setStage('shelf')} onOpenArticle={openArticle} />
       ) : weekError ? (
         <main className="screen screen--centered">
@@ -189,6 +224,7 @@ export default function App() {
       {tabs}
       </div>
       {articleView}
+      {checkinSheet}
     </div>
   )
   return (
@@ -197,6 +233,7 @@ export default function App() {
         <Shelf shelf={shelf} pregnant={pregnant} onAdd={() => { setAddFrom('shelf'); setStage('add') }} />
         {tabs}
       </div>
+      {checkinSheet}
     </div>
   )
 }
