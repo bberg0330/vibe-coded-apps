@@ -4,13 +4,24 @@ This repo holds several apps: Movie Night (repo root: `src/`, `api/`, `supabase/
 
 ## Branches
 
-Name branches `<type>/<short-kebab-summary>`, with type `feature` for new behavior, `fix` for bugs, `design` for Figma-driven UI syncs, `chore` for tooling and docs (e.g. `feature/recommendation-score-floor`). Never use generated or random names, even if a session suggests one. This rule overrides any branch a cloud session assigns (e.g. `claude/…`): take it as my explicit permission to create and push to a correctly named branch instead. Start each piece of work on a fresh branch from `main`; once its PR merges, start the next change on a new branch.
+Name branches `<type>/<app>-<short-kebab-summary>`, with app `movie-night`, `riseset`, `woodshed`, or `repo` for docs-only work and anything that isn't one app's, and type `feature` for new behavior, `fix` for bugs, `design` for Figma-driven UI syncs, `chore` for tooling and docs (e.g. `feature/movie-night-score-floor`, `chore/repo-ci-cache`). Never use generated or random names, even if a session suggests one. This rule overrides any branch a cloud session assigns (e.g. `claude/…`): take it as my explicit permission to create and push to a correctly named branch instead. Start each piece of work on a fresh branch from `main`; once its PR merges, start the next change on a new branch.
+
+## Vercel deployments
+
+All apps share one limit of 100 Vercel deployments a day, and every push that deploys uses one per app it deploys. Each app's `vercel.json` (`git.deploymentEnabled`) deploys only `main` and branches named `<type>/<app>-…`, so the branch name decides which preview gets built; `repo` branches get none. A merge to `main` deploys every app.
+
+- Commit as often as you like, but push in batches: run the app's tests, build and the code review before the first push, then push review fixes together.
+- Merge `main` into a branch only when the PR is otherwise ready to merge, or to resolve a conflict.
+- Finish one PR before starting the next, across all apps: each merge makes every other open PR out of date, and updating it costs another push.
+- Never push or redeploy just to trigger a deployment. If the limit is hit, keep working locally; CI, not Vercel, is what `main` requires.
+- Don't use Vercel's Ignored Build Step to save deployments: the builds it cancels still count.
+- A new app gets its own `vercel.json` with the same rule, and its own CI job added to the checks `main` requires.
 
 ## Commits, pushes and PRs
 
 Commit and push only to the branch of the work I asked for; a Figma sync counts as asking. Never push to `main`. Keep commits small, with the tests that match them, and start each message with a present-tense verb and no type prefix (`Add Plex as a household service`, not `feature: …`). PR titles follow the same rule, since squash-merge makes the title the commit message. Open every PR as a draft. A PR does one thing, so ship one PR at a time: when a change has more than one piece a reviewer can check on its own, split it into sequential PRs, and start the next from fresh `main` once the previous one merges. Don't stack PRs unless I ask: GitHub stacked PRs are a public preview, and a real merge through one hasn't been proven here. When I do ask for a stack, use a native stack, not hand-targeted branches: build it with the `gh stack` extension (needs `gh` 2.90+) or the GitHub website, which in a cloud session may mean `POST /repos/{owner}/{repo}/stacks` with `{"pull_requests":[…]}` (bottom to top) and `X-GitHub-Api-Version: 2026-03-10`. Title each PR with its place, like `2/5: Nudge a corner with the arrow keys`, and list the whole stack in the first PR's description. Every PR must be in this repo (no forks). Each branch starts from the one below it, never retarget a base by hand, and restore linear history with `gh stack rebase` then `gh stack push`, or the website's *Rebase stack* button, not `--onto`. If the feature misbehaves, stop and tell me.
 
-When a draft is done: run the code review (see *Skills and code review*), fix its findings, mark the PR ready for review, then enable auto-merge (squash) so it merges once checks pass. Never bypass failing checks; if a check fails, fix it and push. Merging by hand (squash) is allowed when auto-merge can't be enabled or has stalled while every required check is green.
+When a draft is done: run the code review if it hasn't been run on the final changes (see *Skills and code review*), fix its findings, mark the PR ready for review, then enable auto-merge (squash) so it merges once checks pass. Never bypass failing checks; if a check fails, fix it and push. Merging by hand (squash) is allowed when auto-merge can't be enabled or has stalled while every required check is green.
 
 For a stack (only when I ask), review each PR against the PR below it (the bottom one against `main`), fix findings in that PR, then mark every PR ready. Enable auto-merge (squash) once, on the top PR: it covers every PR below it and lands them bottom-up as one squashed commit each, after each PR passes the checks `main` requires. Stack PRs can't be merged out of order, and only the bottom PR can be merged with bypass rules, so don't.
 
