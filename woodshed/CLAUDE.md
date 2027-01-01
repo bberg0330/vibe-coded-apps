@@ -79,7 +79,7 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - **The device leads.** Every answer is saved to IndexedDB first and synced in the background. A failed sync retries later and never interrupts practice.
 - **Answers are append-only.** Each has an id made on the device, so syncing is a union: sending one twice is harmless and two devices never conflict. Streaks, XP and weak notes are calculated from the answers, not synced.
 - **Safari may delete the device copy.** It can clear a site's data after 7 days of Safari use without a visit. On opening with an empty store, restore from Supabase before offering a first lesson.
-- **Sign in with an emailed code, not a link.** On iPhone and iPad a link opens in Safari, which leaves an app added to the Home Screen signed out. Practising works signed out; sign-in is offered once there is progress to keep.
+- **One learner, no sign-in.** The user is Woodshed's only user, so there are no accounts and no sign-in screen. The cloud copy still has to be closed to strangers: how is undecided until Phase 1 step 7, and needs the user's approval.
 - **Supabase project:** undecided until Phase 1 step 7, the first step that needs one. Keep Woodshed out of Movie Night's project, because that is the app in daily use. Proposed: share Riseset's while both are in development. In a shared project, Woodshed's tables start with `woodshed_`, and its migrations touch nothing else.
 
 ## UI
@@ -114,7 +114,7 @@ Each phase ships as sequential PRs. Get approval before starting the next phase.
 4. `notation/`: treble, bass and grand staff, with notes marked correct, wrong or current.
 5. `audio/` and the on-screen piano, playable by touch, mouse and computer keyboard.
 6. The sight-reading drill, untimed: it waits for the right note from the guitar or the on-screen piano, tracks accuracy and streak, and logs every answer.
-7. Sign-in and progress sync.
+7. Progress sync, without sign-in.
 8. The first lessons: how the staff works, then notes introduced a few at a time, each followed by the drill.
 
 **Done when** a beginner can open the app in Safari, tune the guitar, learn the first notes and pass a drill on it, and weak notes come back more often, even after Safari's data is cleared.
