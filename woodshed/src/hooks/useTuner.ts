@@ -36,7 +36,7 @@ export function useTuner(microphone: Microphone) {
     })
     const stopPitches = microphone.onPitch((reading) => {
       if (reading.time < deafUntil.current) return
-      // The microphone reports all the time, so a failure stays to be read until a string is plucked.
+      // The microphone reports all the time, so a failure stays to be read until a string is plucked or comes into tune.
       setSound((before) => (before === 'playing' ? 'silent' : before))
       setTuner((state) => hear(state, reading))
     })
@@ -47,6 +47,13 @@ export function useTuner(microphone: Microphone) {
       playing.current?.stop()
     }
   }, [microphone])
+
+  useEffect(() => {
+    if (!tuner.justTuned) return
+    // A string that was ringing came into tune, so its sound is no longer needed, nor news that it didn't load.
+    wanted.current = null
+    setSound('silent')
+  }, [tuner.justTuned])
 
   return {
     tuner,
