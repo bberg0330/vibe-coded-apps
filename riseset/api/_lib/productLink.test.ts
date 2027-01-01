@@ -37,6 +37,11 @@ describe('reading a pasted link', () => {
     expect(await read('https://shop.com/products/night-balm', '<div id="app"></div>')).toMatchObject({ kind: 'found', name: 'Night Balm', ingredientsRead: false })
   })
 
+  it('takes the name from where a short link leads', async () => {
+    const url = new URL('https://shop.com/Night-Balm/dp/B07XYZ1234')
+    expect(await read('https://s.co/d/abc', { kind: 'page', html: '', url })).toMatchObject({ kind: 'found', name: 'Night Balm' })
+  })
+
   it('says when the link isn’t a product', async () => {
     expect(await read('https://shop.com/about', '<h1>About us</h1>')).toEqual({ kind: 'notProduct' })
     expect(await read('https://shop.com/p/gone', { kind: 'missing' })).toEqual({ kind: 'notProduct' })

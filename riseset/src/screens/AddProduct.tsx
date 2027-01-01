@@ -1,9 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { isNightActive, type ActiveClass, type Step, type Usage } from '../engine/week'
 import { Button } from '../components/Button'
 import { DayChip } from '../components/DayChip'
+import { NavBar } from '../components/NavBar'
+import { ProductHead } from '../components/ProductHead'
 import { QuizOption } from '../components/QuizOption'
 import { api } from '../lib/api'
+import { isLinkResult, linkIn, type FoundProduct } from '../lib/productLink'
 import {
   ACTIVE_LABEL,
   ACTIVE_OPTIONS,
@@ -19,11 +22,18 @@ import {
   type ShelfRow,
 } from '../lib/shelf'
 import { changeProduct, savedShelf, stillInUse } from '../lib/saveShelf'
+import { CheckDetails, PasteIngredients } from './AddByLink'
 import { AlreadyHave, type NewProduct } from './AlreadyHave'
 
 export const SEARCH_DELAY_MS = 250
+/** Longer for links, so one typed by hand isn't opened at every letter. */
+export const LINK_DELAY_MS = 500
 
-type View = { kind: 'search' } | { kind: 'confirm'; product: Product } | { kind: 'byName' }
+type View = { kind: 'search' } | { kind: 'confirm'; product: Product }
+  /** `from` is where Back goes, when that isn't the search. */
+  | { kind: 'byName'; start?: Partial<Custom>; from?: View }
+  | { kind: 'check'; found: FoundProduct; from?: View }
+  | { kind: 'ingredients'; found: FoundProduct; text: string }
   | { kind: 'alreadyHave'; body: AddBody; product: NewProduct; owned: ShelfRow[] }
   | { kind: 'fits'; added: ShelfRow; before: ShelfRow[]; after: ShelfRow[] }
 
@@ -99,15 +109,43 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
   /** A failed try may have been saved with its answer lost, so leaving it shows what the server has. */
   const catchUp = () => { if (tried) savedShelf().then(onAdded, () => {}) }
 
-  const back = () => { catchUp(); setError(null); setTried(null); setView({ kind: 'search' }) }
+  const back = (to: View = { kind: 'search' }) => { catchUp(); setError(null); setTried(null); setView(to) }
+
+  /** Adds a product that isn't in the catalogue. */
+  const addCustom = (custom: Custom) => add({ custom }, { ...custom, brand: custom.brand ?? null, usage: 'auto' })
+
+  /** The form, filled in with what a link told us. Without a name, the step was only a guess. */
+  const fillIn = (found: FoundProduct, from?: View) => {
+    setError(null)
+    setView({ kind: 'byName', start: { ...customFrom(found), ...(!found.name && { step: undefined }) }, from })
+  }
+
+  /** Shows a product read from a link. One with no name needs the form, and one with no list needs the list. */
+  function show(found: FoundProduct, from?: View) {
+    if (!found.ingredientsRead) setView({ kind: 'ingredients', found, text: '' })
+    else if (!found.name) fillIn(found, from)
+    else setView({ kind: 'check', found, from })
+  }
 
   switch (view.kind) {
     case 'search':
-      return <Search shelf={shelf} onCancel={onClose} onPick={(product) => setView({ kind: 'confirm', product })} onByName={() => setView({ kind: 'byName' })} />
+      return <Search shelf={shelf} onCancel={onClose} onPick={(product) => setView({ kind: 'confirm', product })} onFound={show} onByName={() => setView({ kind: 'byName' })} />
     case 'confirm':
-      return <Confirm product={view.product} saving={saving} error={error} onBack={back} onAdd={(usage) => add({ productId: view.product.id, usage }, { ...view.product, usage })} />
+      return <Confirm product={view.product} saving={saving} error={error} onBack={() => back()} onAdd={(usage) => add({ productId: view.product.id, usage }, { ...view.product, usage })} />
     case 'byName':
-      return <ByName saving={saving} error={error} onBack={back} onAdd={(custom) => add({ custom }, { ...custom, brand: custom.brand ?? null, usage: 'auto' })} />
+      return <ByName start={view.start} saving={saving} error={error} onBack={() => back(view.from)} onAdd={addCustom} />
+    case 'check':
+      return <CheckDetails found={view.found} saving={saving} error={error} onBack={() => back(view.from)} onAdd={() => addCustom(customFrom(view.found))} onChange={() => fillIn(view.found, view)} />
+    case 'ingredients':
+      return (
+        <PasteIngredients
+          found={view.found}
+          start={view.text}
+          onBack={() => back()}
+          onRead={(found, text) => show(found, { ...view, text })}
+          onSkip={(text) => fillIn(view.found, { ...view, text })}
+        />
+      )
     case 'alreadyHave':
       return (
         <AlreadyHave
@@ -127,26 +165,48 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
   }
 }
 
-/** Top bar: a 72pt left action, a centred title, and a matching spacer. */
-function NavBar({ left, title }: { left: ReactNode; title?: string }) {
-  return (
-    <div className="nav-bar">
-      <div className="nav-bar__side">{left}</div>
-      {title ? <h1 className="headline nav-bar__title">{title}</h1> : <span />}
-      <div className="nav-bar__side" />
-    </div>
-  )
-}
-
-/** Debounced catalogue search; products already on the shelf can't be added twice. */
-function Search({ shelf, onCancel, onPick, onByName }: { shelf: ShelfRow[]; onCancel: () => void; onPick: (p: Product) => void; onByName: () => void }) {
+/** Debounced search of the catalogue, or a look at a pasted product link; products already on the shelf can't be added twice. */
+function Search({ shelf, onCancel, onPick, onFound, onByName }: {
+  shelf: ShelfRow[]
+  onCancel: () => void
+  onPick: (p: Product) => void
+  onFound: (found: FoundProduct) => void
+  onByName: () => void
+}) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<{ query: string; products: Product[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [notProduct, setNotProduct] = useState(false)
   const q = query.trim()
+  const link = linkIn(q)
+  const owned = new Set(shelf.filter((i) => i.inUse && i.productId).map((i) => i.productId))
 
   useEffect(() => {
-    if (q.length < 2) { setResults(null); return }
+    setNotProduct(false)
+    if (!link) return
+    let cancelled = false
+    const id = setTimeout(async () => {
+      try {
+        const result = await api<unknown>('link', { method: 'POST', body: { url: link } })
+        if (cancelled) return
+        setError(null)
+        if (!isLinkResult(result)) throw new Error('We couldn’t read that link. Try again in a moment.')
+        if (result.kind === 'found') return onFound(result)
+        if (result.kind === 'notProduct') setNotProduct(true)
+        // One already on the shelf shows as a result, which can't be added twice.
+        else if (owned.has(result.product.id)) setResults({ query: q, products: [result.product] })
+        else onPick(result.product)
+      } catch (e) {
+        if (!cancelled) setError((e as Error).message)
+      }
+    }, LINK_DELAY_MS)
+    return () => { cancelled = true; clearTimeout(id) }
+    // The shelf can't change while this screen is open.
+  }, [q])
+
+  useEffect(() => {
+    setError(null)
+    if (q.length < 2 || link) { setResults(null); return }
     let cancelled = false
     const id = setTimeout(() => {
       api<{ products: Product[] }>(`products?q=${encodeURIComponent(q)}`)
@@ -154,23 +214,46 @@ function Search({ shelf, onCancel, onPick, onByName }: { shelf: ShelfRow[]; onCa
         .catch((e: Error) => { if (!cancelled) { setResults({ query: q, products: [] }); setError(e.message) } })
     }, SEARCH_DELAY_MS)
     return () => { cancelled = true; clearTimeout(id) }
-  }, [q])
+  }, [q, link])
 
-  const owned = new Set(shelf.filter((i) => i.inUse && i.productId).map((i) => i.productId))
   const current = results && results.query === q ? results : null
+  const reading = link !== null && !error && !notProduct && !current
 
   return (
     <main className="screen screen--nav">
       <NavBar left={<button type="button" className="text-button nav-bar__button" onClick={onCancel}>Cancel</button>} title="Add product" />
-      <label className="search-field">
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-          <circle cx="7.5" cy="7.5" r="5.75" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M12 12l4.5 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-        <input type="search" aria-label="Search products" placeholder="Search by name or brand" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} />
-      </label>
+      <div className="stack stack--tight">
+        <label className={`search-field${notProduct ? ' search-field--invalid' : ''}`}>
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <circle cx="7.5" cy="7.5" r="5.75" stroke="currentColor" strokeWidth="1.5" />
+            <path d="M12 12l4.5 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+          <input
+            type="search"
+            aria-label="Search products"
+            placeholder="Search or paste a link"
+            aria-invalid={notProduct}
+            aria-describedby={notProduct ? 'link-error' : q.length < 2 ? 'link-help' : undefined}
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        {q.length < 2 && <p id="link-help" className="footnote secondary">Paste the link to a product page from a brand or shop.</p>}
+        {notProduct && <p id="link-error" role="alert" className="field-error">That link doesn’t open a product page. Paste the product’s own page, or add it by name.</p>}
+      </div>
       {error && <p role="alert" className="field-error">{error}</p>}
-      {q.length >= 2 && (
+      {reading && (
+        <section className="list-section" role="status">
+          <h2 className="footnote secondary list-section__title">Reading the page…</h2>
+          <ul className="list">
+            <li className="list-row">
+              <span className="list-row__text"><span>Looking for the name and ingredients</span><span className="footnote secondary">This can take a few seconds</span></span>
+            </li>
+          </ul>
+        </section>
+      )}
+      {(link ? current : q.length >= 2) && (
         <section className="list-section" aria-label="Results" aria-busy={!current}>
           <h2 className="footnote secondary list-section__title">{current ? `Results for “${q}”` : 'Searching…'}</h2>
           {current && !error && (current.products.length ? (
@@ -213,13 +296,7 @@ function Confirm({ product, saving, error, onBack, onAdd }: { product: Product; 
   return (
     <main className="screen screen--nav">
       <NavBar left={<button type="button" className="text-button nav-bar__button" onClick={onBack} disabled={saving}>Back</button>} />
-      <div className="product-head">
-        <span className="product-head__thumb" aria-hidden="true"><span /></span>
-        <div>
-          <h2 className="title-2">{product.name}</h2>
-          <p className="subheadline">{product.brand}</p>
-        </div>
-      </div>
+      <ProductHead name={product.name} detail={product.brand} />
       {(product.activeClass || product.keyIngredients.length > 0) && (
         <section className="stack stack--tight">
           <h3 className="headline">What’s in it that matters</h3>
@@ -244,12 +321,15 @@ function Confirm({ product, saving, error, onBack, onAdd }: { product: Product; 
 
 type Custom = { name: string; brand?: string; step: Step; activeClass: ActiveClass | null }
 
-/** Add a product that isn't in the catalogue (Figma "Add product — By name"). */
-function ByName({ saving, error, onBack, onAdd }: { saving: boolean; error: string | null; onBack: () => void; onAdd: (c: Custom) => void }) {
-  const [name, setName] = useState('')
-  const [brand, setBrand] = useState('')
-  const [step, setStep] = useState<Step | null>(null)
-  const [active, setActive] = useState<ActiveClass | null>(null)
+/** What to save for a product read from a link. A product holds one active: the first decides the plan. */
+const customFrom = ({ name, brand, step, actives }: FoundProduct): Custom => ({ name, ...(brand && { brand }), step, activeClass: actives[0] ?? null })
+
+/** Add a product that isn't in the catalogue, starting from what a link told us if there was one (Figma "Add product — By name"). */
+function ByName({ start = {}, saving, error, onBack, onAdd }: { start?: Partial<Custom>; saving: boolean; error: string | null; onBack: () => void; onAdd: (c: Custom) => void }) {
+  const [name, setName] = useState(start.name ?? '')
+  const [brand, setBrand] = useState(start.brand ?? '')
+  const [step, setStep] = useState<Step | null>(start.step ?? null)
+  const [active, setActive] = useState<ActiveClass | null>(start.activeClass ?? null)
   const ready = name.trim().length > 0 && step !== null && !saving
   return (
     <main className="screen screen--nav">
