@@ -64,8 +64,8 @@ export function pageUrl(link: string, base?: URL): URL | null {
   return url
 }
 
-export type Response = { status: number; headers: IncomingMessage['headers']; body: Readable }
-export type Get = (url: URL, signal: AbortSignal) => Promise<Response>
+export type PageResponse = { status: number; headers: IncomingMessage['headers']; body: Readable }
+export type Get = (url: URL, signal: AbortSignal) => Promise<PageResponse>
 
 const get: Get = (url, signal) =>
   new Promise((resolve, reject) => {
@@ -87,7 +87,7 @@ const DECODERS: Record<string, () => NodeJS.ReadWriteStream & Readable> = {
 }
 
 /** Reads the body, unzipped, and gives up past `MAX_BYTES` so a huge page can't use up the server. */
-async function readBody({ headers, body }: Response): Promise<string> {
+async function readBody({ headers, body }: PageResponse): Promise<string> {
   const decoder = DECODERS[String(headers['content-encoding'] ?? '').toLowerCase()]?.()
   if (decoder) body.on('error', (e) => decoder.destroy(e)).pipe(decoder)
   const chunks: Buffer[] = []
@@ -108,25 +108,28 @@ async function readBody({ headers, body }: Response): Promise<string> {
 export async function fetchPage(start: URL, send: Get = get): Promise<Fetched> {
   const signal = AbortSignal.timeout(TIMEOUT_MS)
   let url = start
+  const blocked = (why: unknown): Fetched => {
+    console.error(`riseset link: couldn't read ${url.hostname}:`, why)
+    return { kind: 'blocked' }
+  }
   try {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       const res = await send(url, signal)
       if (res.status >= 300 && res.status < 400 && res.headers.location) {
         res.body.destroy()
         const next = pageUrl(res.headers.location, url)
-        if (!next) return { kind: 'blocked' }
+        if (!next) return blocked('redirected to an address we don’t open')
         url = next
         continue
       }
       const isPage = res.status === 200 && /html/i.test(res.headers['content-type'] ?? '')
       if (isPage) return { kind: 'page', html: await readBody(res), url }
       res.body.destroy()
-      return { kind: res.status === 200 || res.status === 404 || res.status === 410 ? 'missing' : 'blocked' }
+      return [200, 404, 410].includes(res.status) ? { kind: 'missing' } : blocked(`status ${res.status}`)
     }
-    return { kind: 'blocked' }
+    return blocked('too many redirects')
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOTFOUND') return { kind: 'missing' }
-    console.error(`riseset link: couldn't read ${url.hostname}`, error instanceof Error ? error.message : error)
-    return { kind: 'blocked' }
+    return blocked(error instanceof Error ? error.message : error)
   }
 }

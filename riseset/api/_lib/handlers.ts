@@ -2,6 +2,7 @@ import { CHECKIN_KINDS, FEEDBACK_MAX, FEEDBACK_TOPICS, WOULD_MISS, type WouldMis
 import { isIrritated } from '../../src/lib/feeling.js'
 import { IRRITATION_PAUSE_NIGHTS, isNightActive, newSpell, planWeek, type ActiveClass, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
 import { addDays, isoDay, parseDay, weekdayIndex } from '../../src/lib/days.js'
+import { BRAND_MAX, NAME_MAX } from './store.js'
 import type { Feeling, FeedbackContext, NewShelfItem, Profile, RisesetStore, ShelfPatch, ShelfRow } from './store.js'
 
 /** What every handler returns; the route file writes it out. */
@@ -151,11 +152,11 @@ export async function addToShelf(store: RisesetStore, userId: string, input: unk
   } else if (isObject(input.custom)) {
     const c = input.custom
     const name = typeof c.name === 'string' ? c.name.trim() : ''
-    if (!name || name.length > 120) return bad('Give the product a name (up to 120 characters).')
+    if (!name || name.length > NAME_MAX) return bad('Give the product a name (up to 120 characters).')
     if (!oneOf(STEPS, c.step)) return bad('Say which step it is: cleanse, treat, moisturise, protect or other.')
     const activeClass = c.activeClass ?? null
     if (activeClass !== null && !oneOf(ACTIVES, activeClass)) return bad('Unknown active ingredient type.')
-    const brand = typeof c.brand === 'string' && c.brand.trim() ? c.brand.trim().slice(0, 80) : undefined
+    const brand = typeof c.brand === 'string' && c.brand.trim() ? c.brand.trim().slice(0, BRAND_MAX) : undefined
     item = { custom: { name, brand, step: c.step, activeClass }, usage: (input.usage as Usage) ?? 'auto' }
     kind = { activeClass, step: c.step }
   } else {

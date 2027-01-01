@@ -1,3 +1,6 @@
+import { activesNamed, isOtherHalf, isSelection, listEntries } from '../../src/lib/ingredients.js'
+import { BRAND_MAX, NAME_MAX } from './store.js'
+
 /** What a shop's product page says, before anyone checks it. */
 export type ProductPage = { name: string; brand: string | null; ingredients: string | null }
 
@@ -27,6 +30,8 @@ type Scan = {
   data: string[]
   /** For shops without structured data: the sharing title, or Amazon's `productTitle`. */
   title: string
+  /** The page's own sharing tags call it a product. */
+  isProduct: boolean
 }
 
 const HIDDEN = /^<(script|style|noscript|template|svg)\b/i
@@ -40,6 +45,7 @@ function scan(html: string): Scan {
   const data: string[] = []
   const text: string[] = []
   let ogTitle = ''
+  let isProduct = false
   /** Where Amazon's title may start: it repeats the id on a hidden field. */
   const amazonTitles: number[] = []
   let at = 0
@@ -63,6 +69,8 @@ function scan(html: string): Scan {
       if (tag.includes('application/ld+json')) data.push(html.slice(at, found.index))
       at = found.index
       text.push('\n')
+    } else if (/^<meta\b/i.test(tag) && /["']og:type["']/i.test(tag)) {
+      isProduct ||= /content=["'](og:)?product/i.test(tag)
     } else if (/^<meta\b/i.test(tag) && /["']og:title["']/i.test(tag)) {
       const content = tag.match(/content="([^"]*)"|content='([^']*)'/i)
       ogTitle ||= (content?.[1] ?? content?.[2] ?? '').split(' | ')[0]
@@ -75,8 +83,8 @@ function scan(html: string): Scan {
       text.push(label ? `\n${label[1] ?? ''} ingredients\n` : '\n')
     }
   }
-  const title = clean(ogTitle, 120) || (amazonTitles.map((i) => clean(text[i], 120)).find(Boolean) ?? '')
-  return { lines: decode(text.join('')).split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean), data, title }
+  const title = clean(ogTitle, NAME_MAX) || (amazonTitles.map((i) => clean(text[i], NAME_MAX)).find(Boolean) ?? '')
+  return { lines: decode(text.join('')).split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean), data, title, isProduct }
 }
 
 /** The page's own product from its structured data. Lists of other products are ignored. */
@@ -91,49 +99,85 @@ function structuredProduct(blocks: string[]): Json | null {
     }
     const nodes = list(data).filter(isObject)
     const candidates = nodes.flatMap((n) => [n, ...list(n['@graph']), ...list(n.mainEntity)]).filter(isObject)
-    const product = candidates.find((n) => list(n['@type']).some((t) => t === 'Product' || t === 'ProductGroup'))
+    const product = candidates.find((n) => list(n['@type']).some((t) => typeof t === 'string' && /(^|\/)Product(Group)?$/.test(t)))
     if (product) return product
   }
   return null
 }
 
 function structuredIngredients(product: Json): string | null {
-  const property = list(product.additionalProperty).filter(isObject).find((p) => typeof p.name === 'string' && /ingredients$/i.test(p.name) && !/key|inactive/i.test(p.name))
+  const property = list(product.additionalProperty).filter(isObject).find((p) => typeof p.name === 'string' && /^((product|full) )?ingredients( list)?$/i.test(p.name))
   const text = list(property?.value).filter((v) => typeof v === 'string').join(',')
   return text ? clean(text, MAX_INGREDIENTS) : null
 }
 
 const MAX_INGREDIENTS = 10_000
-/** How many lines after an "Ingredients" heading the list may start. */
-const HEADING_REACH = 6
+/** How many lines after an "Ingredients" heading the list may start, and how many after it are checked. */
+const REACH = 6
+/** The most lines and text between a drug label's active ingredient and its other ingredients. */
+const LABEL_LINES = 60
 /** Nearly every list has one of these, and menus and reviews don't read like one. */
-const COMMON = /\b(aqua|water|glycerin|phenoxyethanol|dimethicone|glycol|tocopherol|xanthan gum|disodium edta|oil|sodium \w+)\b/i
+const COMMON = /\b(aqua|water|eau|glycerin|phenoxyethanol|dimethicone|glycol|tocopherol|xanthan gum|disodium edta|oil(?![- ]free)|sodium \w+)\b/i
+
+const isHeading = (line: string) => line.length < 80 && /ingr[eé]dients?\b/i.test(line)
 
 const looksLikeList = (line: string) => {
   if (line.length > MAX_INGREDIENTS) return false
-  const entries = line.split(/[,;•]/)
+  const entries = listEntries(line)
   return entries.length >= 5 && COMMON.test(line) && line.length / entries.length < 45
+}
+
+/** A list with one ingredient to a line, from just after its heading. */
+function stackedList(lines: string[], from: number): { text: string; end: number } | null {
+  let end = from
+  while (end < lines.length && end - from < 150 && lines[end].length < 60 && !isHeading(lines[end]) && !/[.!?:]$/.test(lines[end])) end++
+  const text = lines.slice(from, end).join(', ')
+  return end - from >= 5 && looksLikeList(text) ? { text, end } : null
 }
 
 /**
  * The ingredients list from the page's text: only a list under an
  * "Ingredients" heading, never the rest of the page. CeraVe's menu, for one,
- * links to "salicylic acid" on a cream that has none. US drug labels keep the
- * actives apart, so an "Active ingredient" line is put in front.
+ * links to "salicylic acid" on a cream that has none.
+ *
+ * Null whenever it isn't clear that this is the product's own whole list:
+ * several different lists, or a strong active named right beside it.
  */
 function ingredientsInText(lines: string[]): string | null {
-  const lists = lines.flatMap((line, i) => {
-    if (!looksLikeList(line)) return []
-    const near = lines.slice(Math.max(0, i - HEADING_REACH), i).reverse()
-    const headings = near.filter((l) => l.length < 80 && /ingredient/i.test(l))
-    const heading = /^[^,]{0,30}ingredients?\b/i.test(line) ? '' : headings.find((l) => /inactive/i.test(l)) ?? headings[0]
-    return heading === undefined ? [] : [`${heading}\n${line}`]
-  })
-  const longest = lists.sort((a, b) => b.length - a.length)[0]
-  if (!longest) return null
-  const at = lines.findIndex((l) => l.length < 200 && /^active ingredients?\b/i.test(l))
-  const active = at < 0 ? [] : lines.slice(at, at + 3).filter((l) => l.length < 200)
-  return [...active, longest].join('\n').slice(0, MAX_INGREDIENTS)
+  const found = new Map<string, string>()
+  const add = (start: number, end: number, body: string, labels: string[]) => {
+    if (isSelection([...labels, body].join('\n'))) return
+    const text = labels.some(isOtherHalf) || isOtherHalf(body.slice(0, 40)) ? drugLabel(lines, start, body, labels) : body
+    const beside = lines.slice(end, end + REACH).filter((l) => !looksLikeList(l)).join('\n')
+    const unclear = text === null || activesNamed(beside).some((c) => !activesNamed(text).includes(c))
+    found.set(body.toLowerCase().replace(/[^a-z\d]/g, ''), unclear ? '' : text)
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const labels = lines.slice(Math.max(0, i - REACH), i).filter(isHeading)
+    if (looksLikeList(lines[i])) {
+      if (labels.length === 0 && !/^[^,]{0,30}ingr[eé]dients?\b/i.test(lines[i])) continue
+      let end = i + 1
+      let body = lines[i]
+      // A line break in the middle of a list leaves a comma at the end of the line.
+      while (/,$/.test(body) && end < lines.length && body.length < MAX_INGREDIENTS) body += ` ${lines[end++]}`
+      add(i, end, body, labels)
+      i = end - 1
+    } else if (i > 0 && isHeading(lines[i - 1]) && !isHeading(lines[i])) {
+      const stacked = stackedList(lines, i)
+      if (!stacked) continue
+      add(i, stacked.end, stacked.text, labels)
+      i = stacked.end - 1
+    }
+  }
+  return found.size === 1 ? [...found.values()][0].slice(0, MAX_INGREDIENTS) || null : null
+}
+
+/** A US or Canadian drug label lists its actives apart, so everything from there on counts. */
+function drugLabel(lines: string[], list: number, body: string, labels: string[]): string | null {
+  const before = lines.slice(Math.max(0, list - LABEL_LINES), list)
+  const at = before.findIndex((l) => l.length < 200 && /^(active|medicinal)\b/i.test(l))
+  if (at < 0) return null
+  return [...before.slice(at), ...labels, body].join('\n')
 }
 
 /** Drops a brand repeated at the front of the name: the shelf shows it separately. */
@@ -141,34 +185,38 @@ const withoutBrand = (name: string, brand: string | null) =>
   brand && name.toLowerCase().startsWith(`${brand.toLowerCase()} `) ? name.slice(brand.length).replace(/^[\s:–-]+/, '') : name
 
 /** Reads a product page, or null when it doesn't look like one. */
-export function readProductPage(html: string): ProductPage | null {
-  const { lines, data, title } = scan(html)
+export function readProductPage(html: string, url: URL): ProductPage | null {
+  const { lines, data, title, isProduct } = scan(html)
   const product = structuredProduct(data)
-  const ingredients = (product && structuredIngredients(product)) || ingredientsInText(lines)
-  if (!product && !ingredients) return null
+  if (!product && !isProduct && !isProductPath(url)) return null
   const maker = product?.brand ?? product?.manufacturer
-  const brand = clean(isObject(maker) ? maker.name : maker, 80) || null
-  return { name: withoutBrand(clean(product?.name, 120) || title, brand), brand, ingredients }
+  const brand = clean(isObject(maker) ? maker.name : maker, BRAND_MAX) || null
+  const ingredients = (product && structuredIngredients(product)) || ingredientsInText(lines)
+  return { name: withoutBrand(clean(product?.name, NAME_MAX) || title, brand), brand, ingredients }
+}
+
+const PRODUCT_PATH = /\/(products?|p|dp|pd|prd|item)\/([^/]+)/i
+/** Whether a link's path is shaped like a shop's product page. */
+const isProductPath = (url: URL): boolean => PRODUCT_PATH.test(url.pathname)
+
+/** The words in one part of a link, without file endings and product codes. */
+function pathWords(part: string): string[] {
+  let text = part
+  try {
+    text = decodeURIComponent(part)
+  } catch {
+    // Not valid encoding: use it as written.
+  }
+  return text
+    .replace(/\.[a-z]{3,5}$/i, '')
+    .split(/[-_+\s]+/)
+    .filter((w) => w && !/^([a-z]*\d{5,}|B0[A-Z\d]{8})$/i.test(w))
 }
 
 /** A readable name from a link's path, for shops that don't let us open the page. */
 export function nameFromLink(url: URL): string {
-  const names = url.pathname.split('/').map((part) => {
-    let text = part
-    try {
-      text = decodeURIComponent(part)
-    } catch {
-      // Not valid encoding: use it as written.
-    }
-    return text
-      .replace(/\.\w{2,5}$/, '')
-      .split(/[-_+\s]+/)
-      .filter((w) => w && !/^[a-z]*\d{5,}$/i.test(w))
-  })
-  const words = names.sort((a, b) => b.length - a.length)[0] ?? []
-  if (words.length < 2) return ''
-  return words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' ').slice(0, 120).trim()
+  const own = pathWords(url.pathname.match(PRODUCT_PATH)?.[2] ?? '')
+  const longest = url.pathname.split('/').map(pathWords).sort((a, b) => b.length - a.length)[0] ?? []
+  const words = own.some((w) => /[a-z]{3}/i.test(w)) ? own : longest.length > 1 ? longest : []
+  return words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' ').slice(0, NAME_MAX).trim()
 }
-
-/** Whether a link's path is shaped like a shop's product page. */
-export const isProductPath = (url: URL): boolean => /\/(products?|p|dp|pd|prd|item)\/[^/]/i.test(url.pathname)

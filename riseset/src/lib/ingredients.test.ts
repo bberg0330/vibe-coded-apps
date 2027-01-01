@@ -9,7 +9,13 @@ describe('strong actives on an ingredients list', () => {
     ['Retinyl Palmitate', ['retinoid']],
     ['Hydroxypinacolone Retinoate', ['retinoid']],
     ['Adapalene', ['retinoid']],
+    ['Trifarotene', ['retinoid']],
+    ['Vitamin A Palmitate', ['retinoid']],
+    ['Rétinol', ['retinoid']],
+    ['Ret\u00adinol', ['retinoid']],
     ['Salicylic Acid', ['bha']],
+    ['Salicylic\nAcid', ['bha']],
+    ['Acide salicylique', ['bha']],
     ['Betaine Salicylate', ['bha']],
     ['Glycolic Acid', ['aha']],
     ['Lactic Acid', ['aha']],
@@ -38,6 +44,9 @@ describe('strong actives on an ingredients list', () => {
     expect(activesOnList('')).toBeNull()
     expect(activesOnList('Ceramides, hyaluronic acid')).toBeNull()
     expect(activesOnList(`Inactive ingredients: ${list()}`)).toBeNull()
+    for (const text of [`${list()}...`, `${list()} Read more`, `Key ingredients: ${list()}`, `Free from: ${list()}`, `Inactive: ${list()}`, `Other ingredients: ${list()}`, `${list()}, レチノール`])
+      expect(activesOnList(text)).toBeNull()
+    expect(activesOnList(`Active ingredient: Zinc oxide 10%\nInactive ingredients: ${list()}`)).toEqual([])
     expect(activesOnList(`Active ingredient: Salicylic acid 2%\nInactive ingredients: ${list()}`)).toEqual(['bha'])
   })
 })
@@ -47,6 +56,7 @@ describe('guesses from a product’s name', () => {
     ['2% BHA Liquid Exfoliant', 'treat', ['bha']],
     ['Retrinal 0.1 Intensive Cream', 'treat', ['retinoid']],
     ['AHA 30% + BHA 2% Peeling Solution', 'treat', ['bha', 'aha']],
+    ['Differin Gel', 'treat', ['retinoid']],
     ['Retinol-Free Night Cream', 'moisturise', []],
     ['Moisturizing Cream', 'moisturise', []],
     ['Hydrating Facial Cleanser', 'cleanse', []],

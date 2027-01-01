@@ -2,7 +2,7 @@ import { activesInName, activesOnList, guessStep, mergeActives } from '../../src
 import type { ActiveClass, Step } from '../../src/engine/week.js'
 import { fetchPage, pageUrl, type Fetched } from './fetchPage.js'
 import type { Result } from './handlers.js'
-import { isProductPath, nameFromLink, readProductPage } from './productPage.js'
+import { nameFromLink, readProductPage } from './productPage.js'
 import type { Product, RisesetStore } from './store.js'
 
 /** What a pasted link turned out to be. Nothing is saved: the person checks a `found` product first. */
@@ -10,6 +10,7 @@ export type LinkResult =
   | { kind: 'inLibrary'; product: Product }
   | {
       kind: 'found'
+      /** Empty when neither the page nor the link gives one. */
       name: string
       brand: string | null
       step: Step
@@ -20,13 +21,15 @@ export type LinkResult =
     }
   | { kind: 'notProduct' }
 
-const key = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^a-z\d]/g, '')
+const matchKey = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^a-z\d]/g, '')
 
 /** The library's own entry with exactly this brand and name, whatever the punctuation. */
 async function inLibrary(store: RisesetStore, name: string, brand: string | null): Promise<Product | undefined> {
-  if (!brand || name.length < 2) return undefined
-  const matches = await store.searchProducts(name, 20)
-  return matches.find((p) => key(p.name) === key(name) && key(p.brand) === key(brand))
+  // Searching by one plain word of the brand keeps "Paula's" and "Paula’s" together.
+  const word = (brand ?? '').split(/[^a-z\d]+/i).sort((a, b) => b.length - a.length)[0]
+  if (!brand || !name || !word) return undefined
+  const matches = await store.searchProducts(word, 200)
+  return matches.find((p) => matchKey(p.name) === matchKey(name) && matchKey(p.brand) === matchKey(brand))
 }
 
 /** `POST /api/link`: reads a shop's product page and suggests the details to check. */
@@ -40,8 +43,8 @@ export async function readLink(store: RisesetStore, input: unknown, open: (url: 
   const fetched = await open(url)
   if (fetched.kind === 'missing') return answer({ kind: 'notProduct' })
 
-  const page = fetched.kind === 'page' ? readProductPage(fetched.html) : null
-  if (fetched.kind === 'page' && !page && !isProductPath(fetched.url)) return answer({ kind: 'notProduct' })
+  const page = fetched.kind === 'page' ? readProductPage(fetched.html, fetched.url) : null
+  if (fetched.kind === 'page' ? !page : url.pathname === '/') return answer({ kind: 'notProduct' })
 
   const name = page?.name || nameFromLink(url)
   const brand = page?.brand ?? null
