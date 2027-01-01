@@ -21,6 +21,7 @@ const week = (over: Partial<Week> = {}): Week => ({
   checkinToday: null,
   ahead: [],
   pausedThrough: null,
+  changesOn: '2026-12-09',
   recovery: null,
   shelfHasNightActives: true,
   ...over,

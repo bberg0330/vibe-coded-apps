@@ -48,11 +48,10 @@ export type PlanContext = {
   pausedThrough: string | null
 }
 
-/** The context from `GET /api/week`, or from the device's date until that has loaded. */
-export function planContext(week: Week | null, shelf: ShelfRow[], pregnant: boolean, now = new Date()): PlanContext {
+/** The context from `GET /api/week`, or from the device's date when there is no current one. */
+export function planContext(week: Week | null, pregnant: boolean, now = new Date()): PlanContext {
   const today = week?.today ?? isoDay(now)
-  const usedTonight = week?.checked.some((c) => c.routine === 'night' && shelf.some((i) => i.id === c.shelfItemId && isNightActive(i)))
-  return { pregnant, today: parseDay(today), changesOn: usedTonight ? addDays(today, 1) : today, pausedThrough: week?.pausedThrough ?? null }
+  return { pregnant, today: parseDay(today), changesOn: week?.changesOn ?? today, pausedThrough: week?.pausedThrough ?? null }
 }
 
 /** The plan for the week `weeksAhead` of this one; earlier nights keep the products they had. */

@@ -1,5 +1,6 @@
 import { isoDay } from './days'
-import { fitsYourWeek, mondayOf, sameKindScheduled, schedules, sections, turnsPreview, withRetired, type PlanContext, type ShelfRow } from './shelf'
+import type { Week } from './today'
+import { fitsYourWeek, mondayOf, planContext, sameKindScheduled, schedules, sections, turnsPreview, withRetired, type PlanContext, type ShelfRow } from './shelf'
 
 const row = (over: Partial<ShelfRow> & Pick<ShelfRow, 'id' | 'step'>): ShelfRow => ({
   productId: null, brand: null, name: over.id, activeClass: null, usage: 'auto', inUse: true, ...over,
@@ -72,6 +73,11 @@ describe('shelf', () => {
     const fit = fitsYourWeek(basics, [...basics, added], 'retinal', ctx(saturday))
     expect(fit).toMatchObject({ scheduled: true, weeksAhead: 1 })
     expect(fit.days[0].date).toBe(14)
+  })
+
+  it('uses the device’s date without a current week, and survives an incomplete one', () => {
+    expect(planContext(null, false, now)).toEqual(ctx(now))
+    expect(planContext({ today: '2026-12-11' } as Week, false, now)).toEqual(ctx(new Date(2026, 11, 11)))
   })
 
   describe('two of the same kind', () => {

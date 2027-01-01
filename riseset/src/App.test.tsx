@@ -40,7 +40,7 @@ describe('App tabs', () => {
   const emptyWeek = {
     today: '2026-12-09', weekStart: '2026-12-07', reminders: { morning: 450, evening: 1290 }, morning: [],
     nights: Array.from({ length: 7 }, (_, i) => ({ date: `2026-12-${String(7 + i).padStart(2, '0')}`, kind: 'recovery', active: null, steps: [], reason: '' })),
-    notes: [], checked: [], checkedYesterday: [], lastNight: { date: '2026-12-08', kind: 'recovery', active: null, steps: [], reason: '', activeName: null, activeDone: false }, checkinToday: null, ahead: [], pausedThrough: null, recovery: null, shelfHasNightActives: false,
+    notes: [], checked: [], checkedYesterday: [], lastNight: { date: '2026-12-08', kind: 'recovery', active: null, steps: [], reason: '', activeName: null, activeDone: false }, checkinToday: null, ahead: [], pausedThrough: null, changesOn: '2026-12-09', recovery: null, shelfHasNightActives: false,
   }
   it('shows the week 1 check-in on day 7 and drops it for good once answered', async () => {
     localStorage.clear()
@@ -76,6 +76,30 @@ describe('App tabs', () => {
     answered = ['week1']
     fireEvent(document, new Event('visibilitychange'))
     await waitFor(() => expect(screen.queryByRole('heading', { name: /One week in/ })).not.toBeInTheDocument())
+  })
+
+  it('swaps a product from the Shelf, using the server’s date, and keeps working when the week fails to load', async () => {
+    session.current = { access_token: 't', user: { id: 'u1' } } as never
+    const old = { id: 'old', productId: null, brand: null, name: 'Old retinol', step: 'treat', activeClass: 'retinoid', usage: 'auto', inUse: true }
+    let weekFails = false
+    api.mockImplementation((path: string) => {
+      if (path === 'week') return weekFails ? Promise.reject(new Error('offline')) : Promise.resolve({ ...emptyWeek, changesOn: '2026-12-10' })
+      if (path === 'shelf') return Promise.resolve({ item: { ...old, id: 'new', name: 'New retinol', startedOn: '2026-12-10' } })
+      return Promise.resolve({ onboarded: true, profile: { pregnant: false }, shelf: [old] })
+    })
+    render(<App />)
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Shelf' }))
+    weekFails = true
+    fireEvent.click(screen.getByRole('button', { name: 'Add a product' }))
+    fireEvent.click(screen.getByRole('button', { name: /Can’t find it/ }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New retinol' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Treatment or serum' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Retinol or retinal' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add to shelf' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Looks good' }))
+    expect(screen.getByText('New retinol')).toBeInTheDocument()
+    expect(screen.queryByText('Old retinol')).toBeNull()
   })
 
   it('opens Today for a signed-in user who has taken the quiz, and switches to Week, Learn and Shelf', async () => {

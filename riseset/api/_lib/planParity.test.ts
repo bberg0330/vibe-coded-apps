@@ -18,7 +18,7 @@ describe('the app’s plan matches the server’s', () => {
     const week = (await getWeek(store, ME, now)).body as Week
     const { shelf, profile } = (await getMe(store, ME)).body as { shelf: ShelfRow[]; profile: { pregnant: boolean } }
     // The device's own date is deliberately wrong: only the server's counts.
-    const ctx = planContext(week, shelf, profile.pregnant, new Date(2020, 0, 1))
+    const ctx = planContext(week, profile.pregnant, new Date(2020, 0, 1))
     const server = week.ahead.map((n) => [n.date, n.active?.id ?? null])
     const mine = [...weekFor(shelf, ctx).nights, ...weekFor(shelf, ctx, 1).nights].map((n) => [isoDay(n.date), n.active?.id ?? null])
     const from = mine.findIndex(([d]) => d === week.today)

@@ -34,6 +34,7 @@ export function testWeek(over: Partial<Week> = {}): Week {
     lastNight: { ...recoveryNight('2026-12-08'), activeName: null },
     checkinToday: null,
     pausedThrough: null,
+    changesOn: '2026-12-09',
     recovery: null,
     ...over,
   }

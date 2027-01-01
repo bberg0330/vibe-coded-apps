@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ActiveClass, NightActiveClass, Usage } from '../engine/week'
 import { Button, TextButton } from '../components/Button'
 import { DayChip } from '../components/DayChip'
@@ -42,6 +42,9 @@ export function AlreadyHave({ product, owned, shelf, plan, saving, failed, onSav
     const added: ShelfRow = { ...product, id: NEW_ID, productId: null, inUse: true, startedOn: plan.changesOn }
     return turnsPreview([...shelf, added], NEW_ID, plan)
   }, [shelf, product, plan])
+  // It opens from the end of a long form, so start at the top and let screen readers announce it.
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { heading.current?.focus() }, [])
   const kind = kindOf(product.activeClass)
   const withBrand = (brand: string | null, status: string) => (brand ? `${brand} · ${status}` : status)
 
@@ -54,7 +57,7 @@ export function AlreadyHave({ product, owned, shelf, plan, saving, failed, onSav
     <main className="screen already-have">
       <div className="already-have__body">
         <header className="already-have__header">
-          <h1 className="large-title">You already have {owned.length === 1 ? kind.one : `${owned.length} ${kind.many}`}</h1>
+          <h1 ref={heading} tabIndex={-1} className="large-title">You already have {owned.length === 1 ? kind.one : `${owned.length} ${kind.many}`}</h1>
           <p className="callout secondary">We never use two {kind.many} on the same night. Choose how to use them.</p>
         </header>
         <ul className="list" aria-label="The products">

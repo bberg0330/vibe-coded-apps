@@ -11,7 +11,8 @@ import { SignIn } from './screens/SignIn'
 import { YourSkin } from './screens/YourSkin'
 import { Shelf } from './screens/Shelf'
 import { AddProduct } from './screens/AddProduct'
-import { planContext, withRetired, type ShelfRow } from './lib/shelf'
+import { isoDay } from './lib/days'
+import { planContext, type ShelfRow } from './lib/shelf'
 import type { Week } from './lib/today'
 import { Today } from './screens/Today'
 import { WeekCheckinSheet } from './components/WeekCheckin'
@@ -101,6 +102,8 @@ export default function App() {
   // The week's plan: loaded once the app is past the quiz and again after anything that changes it.
   // Shelf and Add product use its date, tonight's tick and any recovery pause.
   const [week, setWeek] = useState<Week | null>(null)
+  // The device's date when it loaded: after midnight, or a failed reload, it no longer says what today is.
+  const [weekLoadedOn, setWeekLoadedOn] = useState<string | null>(null)
   const [weekError, setWeekError] = useState<string | null>(null)
   const [weekVersion, setWeekVersion] = useState(0)
   // Add product returns to the tab it was opened from.
@@ -116,11 +119,12 @@ export default function App() {
     let cancelled = false
     setWeekError(null)
     api<Week>('week')
-      .then((w) => { if (!cancelled) setWeek(w) })
+      .then((w) => { if (!cancelled) { setWeek(w); setWeekLoadedOn(isoDay(new Date())) } })
       .catch((e: Error) => { if (!cancelled) setWeekError(e.message) })
     return () => { cancelled = true }
   }, [stage, weekVersion, shelf])
-  const plan = useMemo(() => planContext(week, shelf, pregnant), [week, shelf, pregnant])
+  const deviceDay = isoDay(new Date())
+  const plan = useMemo(() => planContext(weekLoadedOn === deviceDay ? week : null, pregnant), [week, weekLoadedOn, deviceDay, pregnant])
 
   async function finishQuiz(a: QuizAnswers) {
     setSaving(true)
@@ -162,7 +166,7 @@ export default function App() {
     <AddProduct
       shelf={shelf}
       plan={plan}
-      onAdded={(item, retired) => setShelf((items) => [...withRetired(items, retired, item.startedOn ?? plan.changesOn), item])}
+      onAdded={setShelf}
       onClose={() => setStage(addFrom)}
     />
   )

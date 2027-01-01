@@ -342,6 +342,8 @@ button.list-row { cursor: pointer; }
 .screen.already-have { gap: var(--space-4); }
 .already-have__body { display: flex; flex-direction: column; gap: var(--space-16); }
 .already-have__header { display: flex; flex-direction: column; gap: 6px; }
+.already-have .large-title { scroll-margin-top: 50vh; }
+.already-have .large-title:focus { outline: none; }
 .already-have .footer { gap: var(--space-12); }
 .already-have .quiz-option:disabled { opacity: 1; } /* only the buttons dim while saving */
 .turns { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12); border-radius: 14px; background: var(--bg-surface); }

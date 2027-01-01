@@ -136,7 +136,7 @@ describe('AddProduct when you already have one', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     expect(await screen.findByRole('heading', { name: 'Added to your shelf' })).toBeInTheDocument()
     expect(api).toHaveBeenLastCalledWith('shelf', { method: 'POST', body: { productId: 'p1', usage: 'auto', retire: ['old'] } })
-    expect(onAdded).toHaveBeenCalledWith(item, ['old'])
+    expect(onAdded).toHaveBeenCalledWith([...basics, { ...owned, inUse: false, retiredOn: '2026-12-09' }, item])
   })
 
   it('previews whose turn it is when alternating', async () => {
@@ -160,7 +160,7 @@ describe('AddProduct when you already have one', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await act(async () => {})
     expect(api).toHaveBeenLastCalledWith('shelf', { method: 'POST', body: { productId: 'p1', usage: 'not_scheduled' } })
-    expect(onAdded).toHaveBeenCalledWith({ ...item, usage: 'not_scheduled' }, [])
+    expect(onAdded).toHaveBeenCalledWith([...basics, owned, { ...item, usage: 'not_scheduled' }])
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -182,9 +182,50 @@ describe('AddProduct when you already have one', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save that. Nothing has changed, so try again.')
     expect(option('Alternate them on active nights')).toBeChecked()
     expect(onAdded).not.toHaveBeenCalled()
-    api.mockResolvedValueOnce({ item })
+    api.mockResolvedValueOnce({ shelf: [...basics, owned] }).mockResolvedValueOnce({ item })
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: 'Added to your shelf' })).toBeInTheDocument()
+    expect(api).toHaveBeenLastCalledWith('shelf', { method: 'POST', body: { productId: 'p1', usage: 'auto' } })
+  })
+
+  it('doesn’t add it twice when the first save worked but its answer was lost', async () => {
+    const { onAdded } = await choose([...basics, owned])
+    api.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByRole('alert')
+    const retired = { ...owned, inUse: false, retiredOn: '2026-12-09' }
+    api.mockResolvedValueOnce({ shelf: [...basics, retired, item] })
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'Added to your shelf' })).toBeInTheDocument()
+    expect(onAdded).toHaveBeenCalledWith([...basics, retired, item])
+    expect(api.mock.calls.filter(([path]) => path === 'shelf')).toHaveLength(1)
+  })
+
+  it('tries again without a product another device has retired since', async () => {
+    await choose([...basics, owned, second])
+    api.mockRejectedValueOnce(new Error('400'))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByRole('alert')
+    api.mockResolvedValueOnce({ shelf: [...basics, { ...owned, inUse: false }, second] }).mockResolvedValueOnce({ item })
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await screen.findByRole('heading', { name: 'Added to your shelf' })
+    expect(api).toHaveBeenLastCalledWith('shelf', { method: 'POST', body: { productId: 'p1', usage: 'auto', retire: ['old2'] } })
+  })
+
+  it('opens clean, on its heading, after an earlier save failed', async () => {
+    api.mockResolvedValueOnce({ products: [retinal] })
+    render(<AddProduct shelf={[...basics, owned]} plan={plan} onAdded={() => {}} onClose={() => {}} />)
+    await search('retinal')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Retinal serum 0.1% by Good Molecules' }))
+    fireEvent.click(option('Only when I need it'))
+    api.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add to shelf' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    fireEvent.click(option('Let Riseset schedule it'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add to shelf' }))
+    expect(screen.getByRole('heading', { name: 'You already have a retinoid' })).toHaveFocus()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled()
   })
 
   it('retires all of them when two are already owned', async () => {

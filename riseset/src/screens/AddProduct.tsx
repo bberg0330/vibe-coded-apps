@@ -31,8 +31,8 @@ type AddBody = ({ productId: string } | { custom: Custom }) & { usage?: Usage; r
 type Props = {
   shelf: ShelfRow[]
   plan: PlanContext
-  /** Called as soon as it is saved, with the new item and the ids it replaces. */
-  onAdded: (item: ShelfRow, retired: string[]) => void
+  /** Called with the new shelf as soon as the product is saved. */
+  onAdded: (shelf: ShelfRow[]) => void
   /** Leave the flow (cancel, or done after adding). */
   onClose: () => void
 }
@@ -45,26 +45,48 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
 
   /** Asks how to use the products together if one of this kind is already scheduled; otherwise adds it. */
   function add(body: AddBody, product: NewProduct) {
+    setError(null)
     const owned = sameKindScheduled(shelf, product, plan)
     if (owned.length) setView({ kind: 'alreadyHave', body, product, owned })
     else void save(body)
   }
 
-  async function save(body: AddBody) {
+  /**
+   * Before a second try, checks what the first one did: its answer may have been
+   * lost after it saved, or another device may have retired a product since.
+   */
+  async function saveAgain(body: AddBody, product: NewProduct) {
+    setSaving(true)
+    try {
+      const me = await api<{ shelf?: ShelfRow[] }>('me')
+      const current = Array.isArray(me?.shelf) ? me.shelf : shelf
+      const saved = current.find((i) => i.inUse && i.name === product.name && i.activeClass === product.activeClass && !shelf.some((s) => s.id === i.id))
+      const retire = body.retire?.filter((id) => current.some((i) => i.id === id && i.inUse))
+      if (saved) finish(saved, body.retire)
+      else await save({ ...body, ...(retire && { retire }) }, body.retire)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /** Shows the saved product; `retired` are the products it replaced. */
+  function finish(item: ShelfRow, retired: string[] = []) {
+    const after = [...withRetired(shelf, retired, item.startedOn ?? plan.changesOn), item]
+    onAdded(after)
+    // Only a night active moves the week around; anything else goes straight back.
+    if (isNightActive(item) && fitsYourWeek(shelf, after, item.id, plan).scheduled) setView({ kind: 'fits', added: item, before: shelf, after })
+    else onClose()
+  }
+
+  async function save(body: AddBody, retired = body.retire) {
     setSaving(true)
     setError(null)
     try {
       const { item } = await api<{ item?: ShelfRow }>('shelf', { method: 'POST', body })
       if (!item || typeof item.id !== 'string') throw new Error('We couldn’t add it. Try again in a moment.')
-      const retired = body.retire ?? []
-      const after = [...withRetired(shelf, retired, item.startedOn ?? plan.changesOn), item]
-      onAdded(item, retired)
-      // Only a night active moves the week around; anything else goes straight back.
-      if (isNightActive(item) && fitsYourWeek(shelf, after, item.id, plan).scheduled) {
-        setView({ kind: 'fits', added: item, before: shelf, after })
-      } else {
-        onClose()
-      }
+      finish(item, retired)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -90,7 +112,7 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
           plan={plan}
           saving={saving}
           failed={error !== null}
-          onSave={(choice) => void save({ ...view.body, ...choice })}
+          onSave={(choice) => void (error === null ? save({ ...view.body, ...choice }) : saveAgain({ ...view.body, ...choice }, view.product))}
           onCancel={onClose}
         />
       )
