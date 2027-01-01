@@ -27,7 +27,7 @@ function flatName(midi: number): string | null {
 /**
  * The staff to show with the piano, and what a screen reader says for it: both
  * staffs, or on a phone the one for the octaves the piano is at. It has room
- * for every note it could show, so it never moves or changes size.
+ * for every note it could show, so it stays put until the clef changes.
  */
 export function pianoStaff(
   newest: number | null,

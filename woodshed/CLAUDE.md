@@ -95,8 +95,8 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - **Ask the learner to turn the phone; never trap them.** Safari can't lock or rotate the screen. Starting practice in portrait shows the turn screen, whose "Stay in portrait" button opens the portrait layouts.
 - **Three layouts, two media queries.** Mac and iPad is the default; `(orientation: landscape) and (max-height: 500px)` is a phone held sideways, and `(orientation: portrait) and (max-width: 600px)` one held upright. Compact sizes come from these, not from a prop.
 - **One instrument at a time on a phone.** The on-screen piano has its own layout and stays hidden while the guitar is being played.
-- **The piano fits the screen: 15, 10 or 8 white keys**, always starting on a C, with Lower and Higher moving an octave. Sliding a finger plays each key it reaches, so nothing on the piano scrolls. `input/fingers.ts` decides when a note starts and ends; `Piano` only reports where each finger is.
-- **The piano's staff never moves.** `Score.room` lists every note that may come, and the staff is laid out to fit them all.
+- **The piano fits the screen: 15, 10 or 8 white keys**, always starting on a C, with Lower and Higher moving an octave. Sliding a finger plays each key it reaches, so nothing on the piano scrolls. Its keys are the exception to 44px tap targets: black ones are always narrower, and white ones are 43px on a 375px phone. `input/fingers.ts` decides when a note starts and ends; `Piano` only reports where each finger is.
+- **The piano's staff stays put from note to note.** `Score.room` lists every note that may come, and the staff is laid out to fit them all. On a phone it shifts one staff space when the clef changes.
 - Write UI copy in American English.
 - Correct and wrong always carry a second cue besides green and red (an icon, shape or label).
 - The practice view shows the exercise, the instrument, tempo and progress. Everything else waits until the exercise ends.

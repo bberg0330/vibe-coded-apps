@@ -17,7 +17,7 @@ export default function App() {
   // Asked only before practice starts: turning the phone back later keeps the screen open.
   if (isAskingToTurn && !isPortraitPhone) setIsAskingToTurn(false)
 
-  function practice(on: Screen) {
+  function practice(on: Exclude<Screen, 'home'>) {
     setIsAskingToTurn(isPortraitPhone && !staysInPortrait)
     setScreen(on)
   }

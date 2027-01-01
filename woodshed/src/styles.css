@@ -840,7 +840,6 @@ button {
   background: var(--label-primary);
   color: var(--accent-on-lamp);
   font: var(--type-body-strong);
-  touch-action: none;
 }
 
 /* Reaches over the gap, so that no finger falls between two keys. */

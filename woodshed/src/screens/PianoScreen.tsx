@@ -17,22 +17,21 @@ const WHITE_KEYS = { large: 15, sideways: 10, upright: 8 }
  * note's name and where it is written. CSS class: .piano-screen
  */
 export function PianoScreen({ onBack }: { onBack: () => void }) {
-  const isUpright = useMediaQuery(PORTRAIT_PHONE)
-  const isSideways = useMediaQuery(SIDEWAYS_PHONE)
-  const layout = isUpright ? 'upright' : isSideways ? 'sideways' : 'large'
+  const layout = useLayout()
   const { keys, pressed, newest, sound, computerLetters, press, lift, lower, higher, tryAgain } = usePiano(
     WHITE_KEYS[layout],
   )
 
-  let soundNote: ReactNode = null
+  let soundMessage: ReactNode = null
   if (sound === 'failed') {
-    soundNote = <SoundProblem isShort={isSideways} onTryAgain={tryAgain} />
+    soundMessage = <SoundProblem isShort={layout === 'sideways'} onTryAgain={tryAgain} />
   } else if (sound === 'loading' && newest !== null) {
     // Not before the first key: nothing was missed yet, and loading is often over by then.
-    const words = isSideways
-      ? 'Loading sound'
-      : 'The piano sound is loading. Keep pressing keys to see their names.'
-    soundNote = <p role="status">{words}</p>
+    const words =
+      layout === 'sideways'
+        ? 'Loading sound'
+        : 'The piano sound is loading. Keep pressing keys to see their names.'
+    soundMessage = <p role="status">{words}</p>
   }
 
   return (
@@ -44,15 +43,15 @@ export function PianoScreen({ onBack }: { onBack: () => void }) {
       </div>
       <Staff {...pianoStaff(newest, keys[0]!.midi, WHITE_KEYS[layout], layout === 'large')} isEdgeToEdge />
       <div className="piano-screen__panel">
-        {isSideways ? (
+        {layout === 'sideways' ? (
           <h1 className="piano-screen__short-name">{newest === null ? 'Press any key' : allNames(newest)}</h1>
         ) : (
           // Held upright, a phone has room for only one thing below the name.
-          <Played midi={newest} instead={isUpright && soundNote} />
+          <Played midi={newest} message={layout === 'upright' && soundMessage} />
         )}
         <div className="piano-screen__controls">
-          {!isUpright && soundNote}
-          {layout === 'large' && !soundNote && computerLetters && (
+          {layout !== 'upright' && soundMessage}
+          {layout === 'large' && !soundMessage && computerLetters && (
             <p>Boxed letters are keys on your computer. Z moves lower, X moves higher.</p>
           )}
           <div className="piano-screen__octaves">
@@ -70,14 +69,20 @@ export function PianoScreen({ onBack }: { onBack: () => void }) {
   )
 }
 
-/** The name of the newest key and what is worth knowing about it, or how to begin. */
-function Played({ midi, instead }: { midi: number | null; instead: ReactNode }) {
+function useLayout(): keyof typeof WHITE_KEYS {
+  const isUpright = useMediaQuery(PORTRAIT_PHONE)
+  const isSideways = useMediaQuery(SIDEWAYS_PHONE)
+  return isUpright ? 'upright' : isSideways ? 'sideways' : 'large'
+}
+
+/** The name of the newest key and what is worth knowing about it, or how to begin. A message takes the place of the rest. */
+function Played({ midi, message }: { midi: number | null; message: ReactNode }) {
   const hasComputerKeyboard = useMediaQuery(PRECISE_POINTER)
   if (midi === null) {
     return (
       <div className="piano-screen__played piano-screen__played--nothing">
         <h1>Press any key</h1>
-        {instead || <p>You’ll see its name here, and how it’s written.</p>}
+        {message || <p>You’ll see its name here, and how it’s written.</p>}
         {hasComputerKeyboard && <p>Your computer’s keyboard plays too. Start with the letter A.</p>}
       </div>
     )
@@ -90,7 +95,7 @@ function Played({ midi, instead }: { midi: number | null; instead: ReactNode }) 
         {letter}
         {accidental !== 0 && <SharpSign />}
       </h1>
-      {instead || (about && <p>{about}</p>)}
+      {message || (about && <p>{about}</p>)}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import type { CSSProperties, PointerEvent } from 'react'
+import { useRef, type CSSProperties, type PointerEvent } from 'react'
 import type { PianoKeyPlace } from '../music/keyboard'
 import { PianoKey } from './PianoKey'
 
@@ -22,16 +22,24 @@ const TAP_MS = 400
  * across the keys plays them. It fills the height it is given. CSS class: .piano
  */
 export function Piano({ keys, pressed, computerLetters, onPress, onLift }: Props) {
-  function follow(event: PointerEvent) {
-    const key = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('.piano-key')
+  const taps = useRef(new Map<number, ReturnType<typeof setTimeout>>())
+
+  function reach(event: PointerEvent, element: Element | null) {
+    const key = element?.closest<HTMLElement>('.piano-key')
     if (key && event.currentTarget.contains(key)) onPress(event.pointerId, Number(key.dataset.midi))
     else onLift(event.pointerId)
   }
 
   function tap(midi: number) {
     const finger = `tap ${midi}`
+    // A quick second tap plays it again, for its full length.
+    clearTimeout(taps.current.get(midi))
+    onLift(finger)
     onPress(finger, midi)
-    setTimeout(() => onLift(finger), TAP_MS)
+    taps.current.set(
+      midi,
+      setTimeout(() => onLift(finger), TAP_MS),
+    )
   }
 
   const lift = ({ pointerId }: PointerEvent) => onLift(pointerId)
@@ -45,11 +53,17 @@ export function Piano({ keys, pressed, computerLetters, onPress, onLift }: Props
         if (event.button !== 0) return
         // So that a finger that leaves the piano is still followed, and its key let go.
         event.currentTarget.setPointerCapture(event.pointerId)
-        follow(event)
+        reach(event, event.target as Element)
       }}
-      onPointerMove={(event) => event.currentTarget.hasPointerCapture(event.pointerId) && follow(event)}
+      onPointerMove={(event) => {
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+        // The event's own target is now the piano, wherever the finger is.
+        reach(event, document.elementFromPoint(event.clientX, event.clientY))
+      }}
       onPointerUp={lift}
       onPointerCancel={lift}
+      // A button counts a held Enter as many clicks.
+      onKeyDown={(event) => event.repeat && event.key === 'Enter' && event.preventDefault()}
       // Keeps the focus where it is, or the space bar would play the last key clicked.
       onMouseDown={(event) => event.preventDefault()}
       // A long press would open a menu.

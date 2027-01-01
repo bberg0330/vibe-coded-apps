@@ -16,22 +16,39 @@ const keyOf = (midi: number) => document.querySelector<HTMLElement>(`[data-midi=
 const button = (name: string) => screen.getByRole('button', { name })
 const heading = () => screen.getByRole('heading')
 
-/** Moves a finger to a key, or off the piano. */
-function point(type: 'pointerDown' | 'pointerMove', midi: number | null, pointerId = 1) {
-  document.elementFromPoint = () => (midi === null ? document.body : keyOf(midi))
-  fireEvent[type](screen.getByRole('group', { name: 'Piano' }), { pointerId, button: 0 })
-}
-const lift = (pointerId = 1) =>
-  fireEvent.pointerUp(screen.getByRole('group', { name: 'Piano' }), { pointerId })
+const pianoKeys = () => screen.getByRole('group', { name: 'Piano' })
 
-async function open(...matching: string[]) {
+const press = (midi: number, pointerId = 1) => fireEvent.pointerDown(keyOf(midi)!, { pointerId, button: 0 })
+
+/** Moves a finger to a key, or off the piano. */
+function slide(midi: number | null) {
+  document.elementFromPoint = () => (midi === null ? document.body : keyOf(midi))
+  fireEvent.pointerMove(pianoKeys(), { pointerId: 1 })
+}
+const lift = (pointerId = 1) => fireEvent.pointerUp(pianoKeys(), { pointerId })
+
+let matching: string[] = []
+const mediaQueries = new EventTarget()
+
+async function open(...queries: string[]) {
+  matching = queries
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (query) =>
-      Object.assign(new EventTarget(), { matches: matching.includes(query) }) as unknown as MediaQueryList,
+      ({
+        matches: matching.includes(query),
+        addEventListener: mediaQueries.addEventListener.bind(mediaQueries),
+        removeEventListener: mediaQueries.removeEventListener.bind(mediaQueries),
+      }) as unknown as MediaQueryList,
   )
   const view = render(<PianoScreen onBack={onBack} />)
   await act(async () => {})
   return view
+}
+
+/** Turns the phone, or changes the window's size. */
+async function change(...queries: string[]) {
+  matching = queries
+  await act(async () => void mediaQueries.dispatchEvent(new Event('change')))
 }
 
 beforeEach(() => {
@@ -58,7 +75,7 @@ test('opens on middle C and invites the first key', async () => {
 
 test('a key sounds while it is held, and its name and place stay to be read', async () => {
   await open()
-  point('pointerDown', F4)
+  press(F4)
   expect(piano.play).toHaveBeenCalledWith(F4)
   expect(keyOf(F4)).toHaveTextContent('F')
   expect(stop).not.toHaveBeenCalled()
@@ -71,42 +88,51 @@ test('a key sounds while it is held, and its name and place stay to be read', as
 
 test('explains a black key and its two names', async () => {
   await open()
-  point('pointerDown', FS4)
+  press(FS4)
   expect(heading()).toHaveAccessibleName('F sharp')
   expect(screen.getByText('F sharp: the black key just right of F. Also called G flat.')).toBeInTheDocument()
 })
 
 test('a sliding finger plays each key, and stops off the piano', async () => {
   await open()
-  point('pointerDown', E4)
-  point('pointerMove', F4)
-  point('pointerMove', F4)
+  press(E4)
+  slide(F4)
+  slide(F4)
   expect(piano.play.mock.calls.flat()).toEqual([E4, F4])
-  point('pointerMove', null)
+  slide(null)
   expect(stop).toHaveBeenCalledTimes(2)
   lift()
-  point('pointerMove', E4)
+  slide(E4)
   expect(piano.play).toHaveBeenCalledTimes(2)
 })
 
 test('several keys can be held at once', async () => {
   await open()
-  point('pointerDown', C4, 1)
-  point('pointerDown', E4, 2)
+  press(C4, 1)
+  press(E4, 2)
   lift(1)
   expect(stop).toHaveBeenCalledOnce()
   expect(keyOf(E4)).toHaveTextContent('E')
 })
 
-test('a key pressed without a finger or mouse plays for a moment', async () => {
+test('a key pressed without a finger or mouse plays for a moment, each time', async () => {
   vi.useFakeTimers()
   await open()
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
   fireEvent.click(keyOf(FS4)!, { detail: 1 })
   expect(piano.play).not.toHaveBeenCalled()
   fireEvent.click(keyOf(FS4)!, { detail: 0 })
-  expect(piano.play).toHaveBeenCalledWith(FS4)
-  act(() => void vi.runAllTimers())
+  wait(300)
+  fireEvent.click(keyOf(FS4)!, { detail: 0 })
+  expect(piano.play.mock.calls.flat()).toEqual([FS4, FS4])
   expect(stop).toHaveBeenCalledOnce()
+  wait(300)
+  expect(stop).toHaveBeenCalledOnce()
+  wait(200)
+  expect(stop).toHaveBeenCalledTimes(2)
+  // A held Enter would click over and over.
+  expect(fireEvent.keyDown(keyOf(FS4)!, { key: 'Enter' })).toBe(true)
+  expect(fireEvent.keyDown(keyOf(FS4)!, { key: 'Enter', repeat: true })).toBe(false)
   vi.useRealTimers()
 })
 
@@ -136,12 +162,12 @@ test('moves an octave at a time, as far as the piano goes', async () => {
 
 test('a phone shows the staff for where the piano is, and keeps the last note readable', async () => {
   await open(SIDEWAYS_PHONE)
-  point('pointerDown', FS4)
+  press(FS4)
   lift()
   expect(heading()).toHaveTextContent('F sharp or G flat')
   fireEvent.click(button('Lower'))
   expect(screen.getByText('F sharp on the treble staff')).toBeInTheDocument()
-  point('pointerDown', C4)
+  press(C4)
   expect(screen.getByText('Middle C on the bass staff')).toBeInTheDocument()
 })
 
@@ -158,7 +184,7 @@ test('keys work before the sound has loaded, and it says so once one is pressed'
   piano.play.mockReturnValue(null)
   await open()
   expect(screen.queryByText(/loading/)).not.toBeInTheDocument()
-  point('pointerDown', F4)
+  press(F4)
   lift()
   expect(heading()).toHaveAccessibleName('F')
   expect(screen.getByRole('status')).toHaveTextContent('The piano sound is loading.')
@@ -181,7 +207,34 @@ test.each([
 
 test('leaving stops what is still sounding', async () => {
   const { unmount } = await open()
-  point('pointerDown', F4)
+  press(F4)
   unmount()
   expect(stop).toHaveBeenCalledOnce()
+})
+
+test('computer keys past the end of the piano do nothing, and ones the browser loses are let go', async () => {
+  await open(PORTRAIT_PHONE)
+  fireEvent.keyDown(window, { code: 'KeyL' })
+  expect(piano.play).not.toHaveBeenCalled()
+  fireEvent.keyDown(window, { code: 'KeyA' })
+  fireEvent.blur(window)
+  expect(stop).toHaveBeenCalledOnce()
+})
+
+test('a piano that grows at the top of its reach moves down to fit', async () => {
+  await open(PORTRAIT_PHONE)
+  fireEvent.click(button('Higher'))
+  await change()
+  expect(piano.load).toHaveBeenLastCalledWith(C4, 84)
+  expect(screen.getAllByRole('button', { name: /^(Middle )?[A-G]$/ })).toHaveLength(15)
+})
+
+test('plays when the phone is silenced, only while it is open', async () => {
+  const audioSession = { type: 'auto' }
+  Object.defineProperty(navigator, 'audioSession', { value: audioSession, configurable: true })
+  const { unmount } = await open()
+  expect(audioSession.type).toBe('playback')
+  unmount()
+  expect(audioSession.type).toBe('auto')
+  Reflect.deleteProperty(navigator, 'audioSession')
 })
