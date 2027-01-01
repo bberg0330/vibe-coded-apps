@@ -1,4 +1,4 @@
-import type { Instrument } from '../music/instrument'
+import type { InstrumentKind } from '../music/instrument'
 import { cardId, type Card } from './cards'
 
 /** One finished note in a drill. Answers are only ever added, so two devices can merge theirs. */
@@ -7,7 +7,7 @@ export type Answer = {
   id: string
   cardId: string
   /** Not used for scheduling yet. Kept because it can't be recovered later. */
-  instrument: Instrument
+  instrument: InstrumentKind
   /** The first note played was the right one. */
   firstTry: boolean
   /** Milliseconds since 1970. */
@@ -16,33 +16,44 @@ export type Answer = {
 
 /** How well a card is known, worked out from the answer log. */
 export type Review = {
-  /** 0 is new or just missed; each step up waits longer before the next review. */
+  /** 0 is new or missed; each step up waits longer before the next review. */
   level: number
   dueAt: number
+  /** Missed, and not yet played right in a later sitting. These are the learner's weak notes. */
+  missed: boolean
 }
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
-/** How long each level waits. The first wait is short so a new note returns within the same sitting. */
-const WAIT = [0, 10 * MINUTE, DAY, 3 * DAY, 7 * DAY, 21 * DAY]
-const NEW: Review = { level: 0, dueAt: 0 }
+/** A note has to be right again after at least this long to count as remembered. */
+const SITTING = 10 * MINUTE
+/** How long each level waits before its next review. */
+const WAIT = [0, SITTING, DAY, 3 * DAY, 7 * DAY, 21 * DAY]
+const NEW: Review = { level: 0, dueAt: 0, missed: false }
 
 /**
- * Replays the log. A first-try answer moves a card up a level, but only once
- * it is due: getting E right three times in one drill is one review, not
- * three. A miss sends it back to the start, whenever it happens.
+ * Replays the log up to `now`.
+ *
+ * - A first-try answer moves a card up a level, but only once it is due:
+ *   getting E right three times in one drill is one review, not three.
+ * - A miss sends the card back to the start and marks it missed. Getting it
+ *   right later in the same sitting doesn't clear the mark.
+ * - An answer stamped after `now` came from a device whose clock runs fast.
+ *   It waits its turn, so it can't hide a miss that really happened later.
  */
-export function reviewCards(answers: readonly Answer[]): Map<string, Review> {
+export function reviewCards(answers: readonly Answer[], now: number): Map<string, Review> {
   const unique = [...new Map(answers.map((answer) => [answer.id, answer])).values()]
-  const inOrder = unique.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))
+  const inOrder = unique
+    .filter((answer) => answer.at <= now)
+    .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))
   const reviews = new Map<string, Review>()
-  for (const { cardId, firstTry, at } of inOrder) {
-    const { level, dueAt } = reviews.get(cardId) ?? NEW
-    if (!firstTry) {
-      reviews.set(cardId, { level: 0, dueAt: at })
-    } else if (at >= dueAt) {
+  for (const answer of inOrder) {
+    const { level, dueAt } = reviews.get(answer.cardId) ?? NEW
+    if (!answer.firstTry) {
+      reviews.set(answer.cardId, { level: 0, dueAt: answer.at + SITTING, missed: true })
+    } else if (answer.at >= dueAt) {
       const next = Math.min(level + 1, WAIT.length - 1)
-      reviews.set(cardId, { level: next, dueAt: at + WAIT[next]! })
+      reviews.set(answer.cardId, { level: next, dueAt: answer.at + WAIT[next]!, missed: false })
     }
   }
   return reviews
@@ -53,11 +64,16 @@ export function reviewOf(card: Card, reviews: ReadonlyMap<string, Review>): Revi
   return reviews.get(cardId(card)) ?? NEW
 }
 
-/** The cards worth practicing now, least known first. */
+/** The cards worth practicing now: missed ones first, without waiting, then the least known. */
 export function dueCards(deck: readonly Card[], reviews: ReadonlyMap<string, Review>, now: number): Card[] {
   return deck
     .map((card) => ({ card, review: reviewOf(card, reviews) }))
-    .filter(({ review }) => review.dueAt <= now)
-    .sort((a, b) => a.review.level - b.review.level || a.review.dueAt - b.review.dueAt)
+    .filter(({ review }) => review.missed || review.dueAt <= now)
+    .sort(
+      (a, b) =>
+        Number(b.review.missed) - Number(a.review.missed) ||
+        a.review.level - b.review.level ||
+        a.review.dueAt - b.review.dueAt,
+    )
     .map(({ card }) => card)
 }

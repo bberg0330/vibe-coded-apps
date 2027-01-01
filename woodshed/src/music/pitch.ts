@@ -14,13 +14,16 @@ export type Pitch = {
   octave: number
 }
 
+/** How to spell the black keys, which each have two names. */
+export type BlackKeys = 'sharps' | 'flats'
+
 const SEMITONES_ABOVE_C: Record<Letter, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
 const SHARP_SPELLINGS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 const FLAT_SPELLINGS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
 
 /** Reads `E5`, `F#4` or `Bb3`. Throws on anything else, since pitches are written by us, not the learner. */
 export function parsePitch(text: string): Pitch {
-  const match = /^([A-G])([#b]?)(-?\d)$/.exec(text)
+  const match = /^([A-G])([#b]?)(-?\d+)$/.exec(text)
   if (!match) throw new Error(`Not a pitch: "${text}"`)
   return {
     letter: match[1] as Letter,
@@ -43,8 +46,8 @@ export function toMidi({ letter, accidental, octave }: Pitch): number {
   return (octave + 1) * 12 + SEMITONES_ABOVE_C[letter] + accidental
 }
 
-/** Spells a MIDI number, using sharps or flats for the black keys. */
-export function fromMidi(midi: number, blackKeysAs: 'sharps' | 'flats' = 'sharps'): Pitch {
+/** Spells a whole MIDI number, using sharps or flats for the black keys. */
+export function fromMidi(midi: number, blackKeysAs: BlackKeys = 'sharps'): Pitch {
   const spellings = blackKeysAs === 'flats' ? FLAT_SPELLINGS : SHARP_SPELLINGS
   const pitchClass = ((midi % 12) + 12) % 12
   return parsePitch(`${spellings[pitchClass]}${Math.floor(midi / 12) - 1}`)

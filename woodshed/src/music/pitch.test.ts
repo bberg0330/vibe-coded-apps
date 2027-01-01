@@ -17,7 +17,7 @@ test('the octave follows the letter, not the sound', () => {
 })
 
 test('every MIDI number survives a round trip in both spellings', () => {
-  for (let midi = 0; midi < 128; midi++) {
+  for (let midi = 0; midi < 140; midi++) {
     expect(toMidi(fromMidi(midi, 'sharps'))).toBe(midi)
     expect(toMidi(fromMidi(midi, 'flats'))).toBe(midi)
   }
@@ -29,7 +29,7 @@ test('spells black keys as asked', () => {
 })
 
 test('ids read back as the same pitch', () => {
-  for (const id of ['E5', 'F#4', 'Bb3', 'A-1']) expect(pitchId(parsePitch(id))).toBe(id)
+  for (const id of ['E5', 'F#4', 'Bb3', 'A-1', 'C10']) expect(pitchId(parsePitch(id))).toBe(id)
 })
 
 test('names use real music symbols and leave out the octave', () => {

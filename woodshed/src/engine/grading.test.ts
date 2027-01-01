@@ -1,8 +1,8 @@
-import type { Instrument } from '../music/instrument'
+import type { InstrumentKind } from '../music/instrument'
 import { parsePitch, pitchId } from '../music/pitch'
 import { gradeNote } from './grading'
 
-function grade(expected: string, instrument: Instrument, heardMidi: number) {
+function grade(expected: string, instrument: InstrumentKind, heardMidi: number) {
   const { outcome, played } = gradeNote(parsePitch(expected), instrument, heardMidi)
   return [outcome, pitchId(played)]
 }

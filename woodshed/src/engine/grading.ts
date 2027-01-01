@@ -1,4 +1,4 @@
-import { soundingMidi, writtenPitch, type Instrument } from '../music/instrument'
+import { soundingMidi, writtenPitch, type InstrumentKind } from '../music/instrument'
 import type { Pitch } from '../music/pitch'
 
 export type Grade = {
@@ -8,8 +8,11 @@ export type Grade = {
   played: Pitch
 }
 
-/** Compares one heard note with the written note the learner was asked for. */
-export function gradeNote(expected: Pitch, instrument: Instrument, heardMidi: number): Grade {
+/**
+ * Compares one heard note with the written note the learner was asked for.
+ * `heardMidi` is a whole number: the microphone rounds to the nearest note first.
+ */
+export function gradeNote(expected: Pitch, instrument: InstrumentKind, heardMidi: number): Grade {
   const difference = heardMidi - soundingMidi(expected, instrument)
   if (difference % 12 === 0) {
     const played = { ...expected, octave: expected.octave + difference / 12 }
