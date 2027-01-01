@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { audioContext } from '../audio/context'
 import { playPluck, type Pluck } from '../audio/pluck'
-import { chooseString, hear, pluck, startOver, startTuning, verdictOn } from '../engine/tuner'
+import { chooseString, hear, pluck, startTuning, verdictOn } from '../engine/tuner'
 import type { Microphone } from '../input/microphone'
 import { openMidi, STANDARD_TUNING, type GuitarString } from '../music/tuning'
 
@@ -49,7 +49,8 @@ export function useTuner(microphone: Microphone) {
       sound.current = playPluck(audioContext(), openMidi(string))
       deafUntil.current = sound.current.end + ECHO
       setIsPlaying(true)
-      setTuner(startOver)
+      // It may be the string just tuned, which is no longer the one to pluck.
+      setTuner((state) => chooseString(state, string))
     },
   }
 }

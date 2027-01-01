@@ -20,11 +20,17 @@ type Measures<Note> = readonly (readonly Note[])[]
 
 /** Music as the learner sees it: a staff, then measures with a barline between them. */
 export type Score =
-  | { staff: Clef; measures: Measures<StaffNote> }
+  | {
+      staff: Clef
+      measures: Measures<StaffNote>
+      /** Notes that may come. The staff leaves room for them, so it stays put when the music changes. */
+      room?: readonly StaffNote[]
+    }
   | {
       /** Treble above bass, joined by a brace, as piano music is written. One note at a time, on either. */
       staff: 'grand'
       measures: Measures<GrandStaffNote>
+      room?: readonly GrandStaffNote[]
       /** Names the hand that plays each staff, for lessons. */
       showsHands?: boolean
     }

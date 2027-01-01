@@ -45,6 +45,16 @@ export function CrossIcon({ className }: IconProps) {
   )
 }
 
+/** Goes after a letter in large type: neither of the app's fonts has a ♯. Takes its colour from the text around it. */
+export function SharpSign({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 30 84" fill="none" aria-hidden="true">
+      <path d="M9 7.2V81.6M21 2.4V76.8" stroke="currentColor" strokeWidth="3.9" />
+      <path d="M0.9 33.6L29.1 22.8V33L0.9 43.8ZM0.9 58.2L29.1 47.4V57.6L0.9 68.4Z" fill="currentColor" />
+    </svg>
+  )
+}
+
 /** A phone being turned from upright to sideways. */
 export function PhoneTurningPicture() {
   return (

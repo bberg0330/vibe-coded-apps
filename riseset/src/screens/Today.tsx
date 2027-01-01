@@ -148,7 +148,7 @@ export function Today({ week, now, checkins = null, onAnswerCheckin, onWeekChang
     setCheckinError(null)
     try {
       await api('skin', { method: 'POST', body: { feeling } })
-      setThanks(checkinThanks(feeling, week.today))
+      setThanks(checkinThanks(feeling, week.changesOn))
       onWeekChanged()
     } catch (e) {
       setCheckinError((e as Error).message)

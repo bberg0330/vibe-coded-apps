@@ -113,6 +113,19 @@ describe('planWeek', () => {
     expect(activeNights(plan).length).toBeGreaterThan(0)
   })
 
+  it('leaves the nights before a check-in as they were', () => {
+    const shelf = [...basics, retinal, bha]
+    const { nights } = planWeek({ profile, shelf, weekStart: monday, skinCheckins: [{ day: new Date(2026, 11, 9), feeling: 'red' }] })
+    expect(nights.map((n) => n.active?.id ?? null)).toEqual([null, retinal.id, null, null, null, null, null])
+    expect(nights.map((n) => /feeling irritated/.test(n.reason))).toEqual([false, false, true, true, true, false, false])
+  })
+
+  it('gives each check-in its own recovery nights', () => {
+    const days = [new Date(2026, 11, 6), new Date(2026, 11, 11)] // Sunday before, and Friday
+    const { nights } = planWeek({ profile, shelf: [...basics, retinal], weekStart: monday, skinCheckins: days.map((day) => ({ day, feeling: 'tight' as const })) })
+    expect(nights.map((n) => /feeling irritated/.test(n.reason))).toEqual([true, true, false, false, true, true, true])
+  })
+
   it('ignores skin check-ins that say skin is fine', () => {
     const calm = planWeek({ profile, shelf: [...basics, retinal], weekStart: monday })
     const fine = planWeek({ profile, shelf: [...basics, retinal], weekStart: monday, skinCheckins: [{ day: monday, feeling: 'fine' }] })

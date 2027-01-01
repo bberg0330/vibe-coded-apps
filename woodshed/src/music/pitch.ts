@@ -42,6 +42,11 @@ export function pitchName({ letter, accidental }: Pitch): string {
   return `${letter}${accidental === 1 ? '♯' : accidental === -1 ? '♭' : ''}`
 }
 
+/** The name in words, as it is said: `E`, `F sharp`, `B flat`. */
+export function spokenName({ letter, accidental }: Pitch): string {
+  return `${letter}${accidental === 1 ? ' sharp' : accidental === -1 ? ' flat' : ''}`
+}
+
 export function toMidi({ letter, accidental, octave }: Pitch): number {
   return (octave + 1) * 12 + SEMITONES_ABOVE_C[letter] + accidental
 }

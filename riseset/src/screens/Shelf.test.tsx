@@ -9,7 +9,7 @@ vi.mock('../lib/api', async (orig) => ({ ...(await orig<typeof import('../lib/ap
 const row = (over: Partial<ShelfRow> & Pick<ShelfRow, 'id' | 'step' | 'name'>): ShelfRow => ({
   productId: null, brand: 'Brand', activeClass: null, usage: 'auto', inUse: true, ...over,
 })
-const plan: PlanContext = { pregnant: false, today: new Date(2026, 11, 9), changesOn: '2026-12-09', pausedThrough: null }
+const plan: PlanContext = { pregnant: false, today: new Date(2026, 11, 9), changesOn: '2026-12-09', pauseStarts: [] }
 const shelf = [
   row({ id: 'c', step: 'cleanse', name: 'Gentle gel cleanser' }),
   row({ id: 'm', step: 'moisturise', name: 'Ceramide cream' }),

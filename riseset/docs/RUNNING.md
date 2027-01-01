@@ -55,6 +55,7 @@ Every route needs `Authorization: Bearer <Supabase access token>` and answers JS
 |---|---|
 | `GET /api/me` / `PUT /api/me` | Profile (quiz answers, reminders, theme, time zone), shelf, and the week 1 / week 4 check-ins (start day, which are answered) |
 | `GET /api/products?q=` | Search the catalogue |
+| `POST /api/link` | Read a shop's product page from `{ url }` and suggest its name, brand, step and strong actives. Saves nothing. Only opens public https addresses |
 | `POST /api/shelf` / `PATCH /api/shelf?id=` | Add a product (catalogue or by name); change usage, retire or restore it. `retire: [ids]` swaps out products of the same kind in the same step. Changes to night actives start tonight, or tomorrow if tonight's active is ticked |
 | `GET /api/week` | This week's plan from Monday in the user's time zone, plus today's ticks |
 | `POST /api/checks` | Tick or untick a routine step |

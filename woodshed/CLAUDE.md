@@ -67,7 +67,8 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 
 - **One clock.** Musical time is `AudioContext.currentTime`. Schedule sound ahead on that clock with a short lookahead timer, and drive the beat light from the same schedule. `input/` converts MIDI timestamps (which use `performance.now()` time) before emitting an event.
 - **The sampler evens out its recordings.** It skips the silence before each note, plays only the louder of a recording's two microphones (mixed, some notes partly cancel) and sets every note to one loudness, so a new instrument needs only recordings and a list of them like `audio/piano.ts`. Check new ones by rendering them in an `OfflineAudioContext` in Chromium: start delay, loudness, tuning, and the peak of a full chord.
-- **Unlock on a tap.** Create or resume the `AudioContext` inside a user gesture; browsers start it suspended otherwise.
+- **Unlock on a tap.** Create or resume the `AudioContext` inside a user gesture; browsers start it suspended otherwise. A screen that plays is opened by a tap that calls `wakeSound`, even when the turn screen comes first.
+- **The piano plays with the iPhone on silent** (`audio/session.ts`), and only while it is open: that kind of audio session shuts out the microphone.
 - **MIDI and the microphone need HTTPS or `localhost`.** A phone opening the dev server by LAN address gets neither; use a Vercel preview, which only branches named `<type>/woodshed-…` get.
 - **Raw microphone signal.** Request it with `echoCancellation`, `noiseSuppression` and `autoGainControl` off, since voice processing distorts sustained notes. Safari turns echo cancellation on by default. Run detection in an `AudioWorklet`.
 - **The microphone hears the speakers.** While it is grading, silence reference notes and show the metronome visually, unless the user says they have headphones on. On iPhone and iPad, playback can also get quieter while the microphone is open, so close it when an exercise ends.
@@ -94,6 +95,8 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - **Ask the learner to turn the phone; never trap them.** Safari can't lock or rotate the screen. Starting practice in portrait shows the turn screen, whose "Stay in portrait" button opens the portrait layouts.
 - **Three layouts, two media queries.** Mac and iPad is the default; `(orientation: landscape) and (max-height: 500px)` is a phone held sideways, and `(orientation: portrait) and (max-width: 600px)` one held upright. Compact sizes come from these, not from a prop.
 - **One instrument at a time on a phone.** The on-screen piano has its own layout and stays hidden while the guitar is being played.
+- **The piano fits the screen: 15, 10 or 8 white keys**, always starting on a C, with Lower and Higher moving an octave. Sliding a finger plays each key it reaches, so nothing on the piano scrolls. Its keys are the exception to 44px tap targets: black ones are always narrower, and white ones are 43px on a 375px phone. `input/fingers.ts` decides when a note starts and ends; `Piano` only reports where each finger is.
+- **The piano's staff stays put from note to note.** `Score.room` lists every note that may come, and the staff is laid out to fit them all. On a phone it shifts one staff space when the clef changes.
 - Write UI copy in American English.
 - Correct and wrong always carry a second cue besides green and red (an icon, shape or label).
 - The practice view shows the exercise, the instrument, tempo and progress. Everything else waits until the exercise ends.
@@ -107,10 +110,11 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 File `AyqatTUabGSfuEqwxhRQB1` (Woodshed — App Design, Framebridge workspace). The CSS tokens in `src/styles.css` mirror its variables by name (`paper/ink` becomes `--paper-ink`). The repo-root "Design first" rule applies to every screen.
 
 - `01 Foundations`: Color (one mode, **Green felt**) and Layout variables, and text styles (Caprasimo for display, Instrument Sans for UI).
-- `02 Components`: Button, Lesson Row, String Button, Feedback. Button and Feedback have a Compact size: Feedback's is for every phone, Button's for a phone held sideways. Feedback bar is for the grand staff drill on a phone held sideways; its React component comes with that drill. Code Connect publishes from `figma.config.json` here.
+- `02 Components`: Button, Lesson Row, String Button, Feedback, Piano key, Piano. Button and Feedback have a Compact size: Feedback's is for every phone, Button's for a phone held sideways. Feedback bar is for the grand staff drill on a phone held sideways; its React component comes with that drill. Code Connect publishes from `figma.config.json` here.
 - The staffs in the screens are hand-drawn stand-ins for what `Staff` draws: match their sizes, marks and spacing, not each note's exact pixel.
 - `03 Screens`: iPad and Mac, iPhone landscape, iPhone portrait.
 - `04 Flows`: the order of the first-notes screens.
+- The app icon (`App icon` in `02 Components`) is drawn in `public/favicon.svg`. After changing it, render `favicon-32.png` from it, and `apple-touch-icon.png` (180px) without the rounded corners: iPhone rounds them itself, and older ones ignore SVG icons.
 
 ## Roadmap
 

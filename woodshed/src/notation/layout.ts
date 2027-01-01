@@ -115,12 +115,13 @@ export function layOut(score: Score, frame: Frame): Layout {
   const isGrand = score.staff === 'grand'
   const staffs = staffsOf(score)
   const notes = placeOnStaffs(score).flatMap(withSigns)
+  const room = roomOf(score)
   const handsPx = isGrand && score.showsHands ? frame.handsPx : 0
   const left = frame.paddingPx + handsPx
   const right = frame.widthPx - frame.paddingPx
   const heightPx = frame.heightPx - frame.paddingBottomPx
 
-  const ink = notes.map(({ note, clef, sign }) => {
+  const ink = [...notes, ...room].map(({ note, clef, sign }) => {
     const { top, bottom } = inkOf(staffStep(note.pitch, clef), sign)
     return { top: offsetOf(clef) + top, bottom: offsetOf(clef) + bottom }
   })
@@ -140,11 +141,15 @@ export function layOut(score: Score, frame: Frame): Layout {
   const labelTop = Math.max(bottomLine + LABEL_GAP, lowest + LABEL_STEM_GAP)
   const labelsPx = hasLabelsBelow ? frame.labelPx : 0
 
-  const minNoteWidth = notes.some(({ sign }) => sign) ? MIN_NOTE_WIDTH_WITH_SIGNS : MIN_NOTE_WIDTH
+  // An empty staff is as wide as one with a note.
+  const columns = Math.max(notes.length, 1)
+  const minNoteWidth = [...notes, ...room].some(({ sign }) => sign)
+    ? MIN_NOTE_WIDTH_WITH_SIGNS
+    : MIN_NOTE_WIDTH
   const braceRoom = isGrand ? BRACE_ROOM : 0
   const space = Math.min(
     frame.spacePx,
-    (right - left) / (braceRoom + NOTES_LEFT + minNoteWidth * notes.length),
+    (right - left) / (braceRoom + NOTES_LEFT + minNoteWidth * columns),
     heightPx / (Math.max(lowest, clefBottom) - above + 2 * MARGIN),
     (heightPx - labelsPx) / ((hasLabelsBelow ? labelTop : lowest) - above + 2 * MARGIN),
   )
@@ -154,7 +159,7 @@ export function layOut(score: Score, frame: Frame): Layout {
 
   const staffLeft = left + braceRoom * space
   const start = staffLeft + NOTES_LEFT * space
-  const noteWidth = (right - start) / notes.length
+  const noteWidth = (right - start) / columns
   const innerBarlines = notesBeforeBarlines(score).map((count) => start + count * noteWidth)
   const columnEnd = Math.max(bottomLine + (isGrand ? 0 : COLUMN_BELOW), lowest)
   const columnBottom = Math.max(top + columnEnd * space, hasLabelsBelow ? top + below : 0)
@@ -227,6 +232,7 @@ export function layOut(score: Score, frame: Frame): Layout {
 }
 
 type NoteOnStaff = { note: StaffNote; clef: Clef }
+type SignedNote = NoteOnStaff & { sign: AccidentalSign | null }
 
 /** The staffs, and how many spaces each starts below the top of the music. */
 function staffsOf({ staff }: Score): { clef: Clef; offset: number }[] {
@@ -245,8 +251,14 @@ function placeOnStaffs(score: Score): NoteOnStaff[][] {
   return score.measures.map((measure) => measure.map((note) => ({ note, clef: score.staff })))
 }
 
+/** The notes that may come, each as it looks alone in a measure. */
+function roomOf({ room = [], ...score }: Score): SignedNote[] {
+  const measures = room.map((note) => [note])
+  return placeOnStaffs({ ...score, measures } as Score).flatMap(withSigns)
+}
+
 /** Adds the signs a measure needs. A sign on one staff doesn't reach the other. */
-function withSigns(measure: NoteOnStaff[]): (NoteOnStaff & { sign: AccidentalSign | null })[] {
+function withSigns(measure: NoteOnStaff[]): SignedNote[] {
   const signs = new Map<NoteOnStaff, AccidentalSign | null>()
   for (const clef of ['treble', 'bass'] as const) {
     const onStaff = measure.filter((placed) => placed.clef === clef)

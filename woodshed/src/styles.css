@@ -49,6 +49,7 @@
 
   --display: Caprasimo, Georgia, serif;
   --sans: 'Instrument Sans', system-ui, sans-serif;
+  --type-note-name: 400 120px/120px var(--display);
   --type-display: 400 48px/54px var(--display);
   --type-title: 400 32px/38px var(--display);
   --type-title-small: 400 24px/30px var(--display);
@@ -104,6 +105,7 @@ button {
 }
 
 /* Words a layout leaves out. */
+.phone-only,
 .portrait-only {
   display: none;
 }
@@ -111,6 +113,10 @@ button {
 @media (orientation: landscape) and (max-height: 500px) {
   .wide-only {
     display: none;
+  }
+
+  .phone-only {
+    display: inline;
   }
 }
 
@@ -120,6 +126,7 @@ button {
     display: none;
   }
 
+  .phone-only,
   .portrait-only {
     display: inline;
   }
@@ -149,7 +156,25 @@ button {
   align-items: center;
 }
 
+.top-bar__actions {
+  display: flex;
+  gap: var(--space-12);
+}
+
+.credit {
+  margin-top: auto;
+  color: var(--label-secondary);
+  font: var(--type-label);
+}
+
+.credit a {
+  color: inherit;
+  /* Room for a finger, without moving the lines apart. */
+  padding-block: 14px;
+}
+
 .wordmark {
+  color: var(--accent-lamp);
   font: var(--type-wordmark);
   letter-spacing: -0.01em;
 }
@@ -243,6 +268,11 @@ button {
   white-space: nowrap;
 }
 
+.button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .button--primary {
   background: var(--accent-lamp);
   color: var(--accent-on-lamp);
@@ -255,7 +285,24 @@ button {
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
+  .top-bar__actions {
+    gap: var(--space-16);
+  }
+
   .button {
+    min-height: 44px;
+    padding: 6px 14px;
+    font: var(--type-body-strong);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .top-bar__actions {
+    gap: var(--space-8);
+  }
+
+  .top-bar .button,
+  .piano-screen__problem .button {
     min-height: 44px;
     padding: 6px 14px;
     font: var(--type-body-strong);
@@ -755,5 +802,327 @@ button {
     grid-template-columns: repeat(3, 1fr);
     grid-auto-rows: 104px;
     gap: var(--space-12);
+  }
+}
+
+/* Piano. It fills the height it is given. --white-keys is how many white keys
+   it has, and --white-keys-before how many are left of a key. */
+
+.piano {
+  --black-height: 61.2%;
+
+  position: relative;
+  display: flex;
+  gap: 3px;
+  padding-inline: 1.5px;
+  border-radius: 0 0 8px 8px;
+  background: var(--bg-sunken);
+  /* A finger on it plays. It never scrolls, zooms or selects. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.piano-key {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  container-type: inline-size;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 0 10px;
+  border: 0;
+  border-radius: 0 0 8px 8px;
+  background: var(--label-primary);
+  color: var(--accent-on-lamp);
+  font: var(--type-body-strong);
+}
+
+/* Reaches over the gap, so that no finger falls between two keys. */
+.piano-key:not(.piano-key--black)::after {
+  content: '';
+  position: absolute;
+  inset: 0 -1.5px;
+}
+
+.piano-key--black {
+  position: absolute;
+  top: 0;
+  left: calc(100% / var(--white-keys) * var(--white-keys-before));
+  z-index: 1;
+  width: calc(60.6% / var(--white-keys));
+  height: var(--black-height);
+  border-radius: 0 0 6px 6px;
+  background: var(--bg-sunken);
+  color: var(--label-primary);
+  transform: translateX(-50%);
+}
+
+.piano-key--pressed {
+  background: var(--accent-lamp);
+  color: var(--accent-on-lamp);
+}
+
+.piano-key:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -5px;
+}
+
+/* Keeps its height while empty, so the boxed letters line up. */
+.piano-key__name {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 26px;
+}
+
+.piano-key__middle {
+  font: var(--type-label);
+}
+
+/* Too narrow for the word beside a black key. */
+@container (max-width: 64px) {
+  .piano-key__middle {
+    display: none;
+  }
+}
+
+.piano-key__letter {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.piano-key__sharp {
+  width: 8px;
+  height: 20px;
+}
+
+.piano-key__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.piano-key__computer {
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid currentColor;
+  border-radius: 6px;
+  font: var(--type-label);
+  line-height: 25px;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .piano {
+    --black-height: 56.5%;
+
+    gap: 2px;
+    padding-inline: 1px;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .piano {
+    --black-height: 58%;
+
+    gap: 2px;
+    padding-inline: 1px;
+  }
+}
+
+/* Piano screen */
+
+.piano-screen {
+  display: grid;
+  grid-template:
+    'back back' auto
+    'staff panel' minmax(340px, 462px)
+    'piano piano' minmax(160px, 214px)
+    / 652fr 424fr;
+  gap: var(--space-20) var(--space-24);
+  /* Exactly the window, so that the staff and the piano give up height to fit. */
+  height: 100vh;
+  height: 100dvh;
+  align-content: start;
+  padding-bottom: max(var(--space-24), var(--safe-bottom));
+}
+
+.piano-screen__back {
+  grid-area: back;
+}
+
+.piano-screen .staff {
+  grid-area: staff;
+}
+
+.piano-screen .piano {
+  grid-area: piano;
+}
+
+.piano-screen__panel {
+  display: flex;
+  grid-area: panel;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-20);
+  padding-left: var(--space-16);
+}
+
+.piano-screen__played {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  color: var(--label-secondary);
+  font: var(--type-body-large);
+}
+
+.piano-screen__played--nothing {
+  padding-top: var(--space-24);
+}
+
+.piano-screen__played h1 {
+  color: var(--label-primary);
+  font: var(--type-display);
+  letter-spacing: -0.01em;
+}
+
+.piano-screen__played .piano-screen__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--type-note-name);
+}
+
+.piano-screen__name svg {
+  height: 84px;
+}
+
+.piano-screen__controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  color: var(--label-secondary);
+}
+
+.piano-screen__problem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  padding-bottom: var(--space-8);
+  color: var(--label-primary);
+  font: var(--type-body);
+}
+
+.piano-screen__octaves {
+  display: flex;
+  gap: var(--space-12);
+}
+
+.piano-screen__octaves .button {
+  flex: 1;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .piano-screen {
+    --side: max(var(--space-16), var(--safe-side));
+
+    grid-template:
+      'back panel' auto
+      'staff staff' minmax(120px, 140px)
+      'piano piano' minmax(104px, 170px)
+      / auto minmax(0, 1fr);
+    gap: var(--space-8) var(--space-16);
+    padding-bottom: max(var(--space-8), var(--safe-bottom));
+  }
+
+  .piano-screen .staff {
+    --staff-space: 14px;
+
+    margin-inline: calc(-1 * var(--side));
+  }
+
+  .piano-screen__panel {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-16);
+    padding-left: 0;
+  }
+
+  .piano-screen__short-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--type-title-small);
+    letter-spacing: -0.01em;
+  }
+
+  .piano-screen__controls {
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: center;
+    color: var(--label-primary);
+    white-space: nowrap;
+  }
+
+  .piano-screen__problem {
+    padding-bottom: 0;
+  }
+
+  .piano-screen__octaves {
+    gap: var(--space-16);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .piano-screen {
+    grid-template:
+      'back' auto
+      'staff' minmax(120px, 190px)
+      'panel' auto
+      'piano' minmax(130px, 280px)
+      / 100%;
+    gap: var(--space-16);
+  }
+
+  .piano-screen .staff {
+    --staff-space: 20px;
+  }
+
+  .piano-screen__panel {
+    gap: var(--space-16);
+    padding-left: 0;
+  }
+
+  /* Room for two lines, so that the keys below don't move under a finger. */
+  .piano-screen__played {
+    gap: var(--space-4);
+    min-height: 110px;
+    padding-top: 0;
+    font: var(--type-body);
+  }
+
+  .piano-screen__played h1 {
+    font: var(--type-title);
+  }
+
+  .piano-screen__played .piano-screen__name {
+    gap: var(--space-4);
+    font: var(--type-display);
+  }
+
+  .piano-screen__name svg {
+    height: 34px;
+  }
+
+  .piano-screen__problem {
+    justify-content: space-between;
+    gap: var(--space-12);
+    padding-bottom: 0;
   }
 }

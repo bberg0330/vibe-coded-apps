@@ -41,6 +41,11 @@ export function routineAt(now: Date, reminders: Reminders = DEFAULT_REMINDERS): 
   return inNight ? 'night' : 'morning'
 }
 
+/** True after midnight while the night routine still shows, so "tonight" is the evening before. */
+export function isLastNightStill(now: Date, reminders: Reminders): boolean {
+  return routineAt(now, reminders) === 'night' && now.getHours() * 60 + now.getMinutes() < reminders.evening - NIGHT_LEAD_MINUTES
+}
+
 /** The user's theme choice in Settings. */
 export type ThemePreference = 'sun' | 'morning' | 'night'
 
