@@ -99,7 +99,7 @@ describe('App tabs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Looks good' }))
     expect(screen.getByText('New retinol')).toBeInTheDocument()
-    expect(screen.queryByText('Old retinol')).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Retired' })).getByText('Old retinol')).toBeInTheDocument()
   })
 
   it('opens Today for a signed-in user who has taken the quiz, and switches to Week, Learn and Shelf', async () => {

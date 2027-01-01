@@ -250,4 +250,50 @@ describe('AddProduct when you already have one', () => {
     expect(screen.getByText('We never use two AHAs on the same night. Choose how to use them.')).toBeInTheDocument()
     expect(api).not.toHaveBeenCalled()
   })
+
+  it('undoes a swap that was saved with its answer lost when the next try alternates', async () => {
+    const { onAdded } = await choose([...basics, owned])
+    api.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByRole('alert')
+    const back = { ...owned, startedOn: '2026-12-09' }
+    api.mockResolvedValueOnce({ shelf: [...basics, { ...owned, inUse: false }, item] }).mockResolvedValueOnce({ item: back })
+    fireEvent.click(option('Alternate them on active nights'))
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'Added to your shelf' })).toBeInTheDocument()
+    expect(api).toHaveBeenLastCalledWith('shelf?id=old', { method: 'PATCH', body: { inUse: true } })
+    expect(onAdded).toHaveBeenCalledWith([...basics, back, item])
+  })
+
+  describe('a retired product', () => {
+    const retired = { ...item, id: 'back', inUse: false, usage: 'night' as const, retiredOn: '2026-11-01', startedOn: '2026-10-01' }
+    const restored = { ...retired, inUse: true, usage: 'auto' as const, retiredOn: null, startedOn: '2026-12-09' }
+
+    it('comes back instead of being added twice', async () => {
+      api.mockResolvedValueOnce({ products: [retinal] })
+      const onAdded = vi.fn()
+      render(<AddProduct shelf={[retired, ...basics]} plan={plan} onAdded={onAdded} onClose={() => {}} />)
+      await search('retinal')
+      fireEvent.click(await screen.findByRole('button', { name: 'Add Retinal serum 0.1% by Good Molecules' }))
+      api.mockResolvedValueOnce({ item: restored })
+      fireEvent.click(screen.getByRole('button', { name: 'Add to shelf' }))
+      expect(await screen.findByRole('heading', { name: 'Added to your shelf' })).toBeInTheDocument()
+      expect(api).toHaveBeenLastCalledWith('shelf?id=back', { method: 'PATCH', body: { inUse: true, usage: 'auto' } })
+      expect(onAdded).toHaveBeenCalledWith([restored, ...basics])
+    })
+
+    it('still asks when another of its kind is in use, and can be tried again', async () => {
+      const { onAdded } = await choose([retired, ...basics, owned])
+      expect(screen.getByText('Good Molecules · adding now')).toBeInTheDocument()
+      api.mockRejectedValueOnce(new Error('offline'))
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+      await screen.findByRole('alert')
+      const swapped = { ...owned, inUse: false, retiredOn: '2026-12-09' }
+      api.mockResolvedValueOnce({ shelf: [restored, ...basics, swapped] })
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(await screen.findByRole('heading', { name: 'Added to your shelf' })).toBeInTheDocument()
+      expect(api).toHaveBeenLastCalledWith('me') // the first try had saved it all
+      expect(onAdded).toHaveBeenCalledWith([restored, ...basics, swapped])
+    })
+  })
 })

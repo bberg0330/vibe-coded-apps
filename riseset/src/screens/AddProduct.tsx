@@ -12,11 +12,13 @@ import {
   sameKindScheduled,
   STEP_OPTIONS,
   USAGE_OPTIONS,
+  withItem,
   withRetired,
   type PlanContext,
   type Product,
   type ShelfRow,
 } from '../lib/shelf'
+import { changeProduct, savedShelf, stillInUse } from '../lib/saveShelf'
 import { AlreadyHave, type NewProduct } from './AlreadyHave'
 
 export const SEARCH_DELAY_MS = 250
@@ -42,59 +44,62 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
   const [view, setView] = useState<View>({ kind: 'search' })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Set once a save fails: the products those tries meant to retire. */
+  const [tried, setTried] = useState<string[] | null>(null)
+
+  /** This product's retired entry, which comes back instead of being added twice. */
+  const retiredEntry = (body: AddBody) => ('productId' in body ? shelf.find((i) => !i.inUse && i.productId === body.productId) : undefined)
 
   /** Asks how to use the products together if one of this kind is already scheduled; otherwise adds it. */
   function add(body: AddBody, product: NewProduct) {
     setError(null)
     const owned = sameKindScheduled(shelf, product, plan)
     if (owned.length) setView({ kind: 'alreadyHave', body, product, owned })
-    else void save(body)
+    else void save(body, product)
   }
 
-  /**
-   * Before a second try, checks what the first one did: its answer may have been
-   * lost after it saved, or another device may have retired a product since.
-   */
-  async function saveAgain(body: AddBody, product: NewProduct) {
-    setSaving(true)
-    try {
-      const me = await api<{ shelf?: ShelfRow[] }>('me')
-      const current = Array.isArray(me?.shelf) ? me.shelf : shelf
-      const saved = current.find((i) => i.inUse && i.name === product.name && i.activeClass === product.activeClass && !shelf.some((s) => s.id === i.id))
-      const retire = body.retire?.filter((id) => current.some((i) => i.id === id && i.inUse))
-      if (saved) finish(saved, body.retire)
-      else await save({ ...body, ...(retire && { retire }) }, body.retire)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  /** Shows the saved product; `retired` are the products it replaced. */
-  function finish(item: ShelfRow, retired: string[] = []) {
-    const after = [...withRetired(shelf, retired, item.startedOn ?? plan.changesOn), item]
+  /** Shows the new shelf, with the product that was added. */
+  function finish(after: ShelfRow[], id: string) {
     onAdded(after)
+    const item = after.find((i) => i.id === id)
     // Only a night active moves the week around; anything else goes straight back.
-    if (isNightActive(item) && fitsYourWeek(shelf, after, item.id, plan).scheduled) setView({ kind: 'fits', added: item, before: shelf, after })
+    if (item && isNightActive(item) && fitsYourWeek(shelf, after, id, plan).scheduled) setView({ kind: 'fits', added: item, before: shelf, after })
     else onClose()
   }
 
-  async function save(body: AddBody, retired = body.retire) {
+  /**
+   * Saves the product. Before a second try, checks what the first one did: its
+   * answer may have been lost after it saved, or another device may have retired
+   * a product since.
+   */
+  async function save(body: AddBody, product: NewProduct) {
     setSaving(true)
     setError(null)
     try {
-      const { item } = await api<{ item?: ShelfRow }>('shelf', { method: 'POST', body })
+      const now = tried ? await savedShelf() : shelf
+      const addedBefore = (i: ShelfRow) => i.inUse && i.name === product.name && i.activeClass === product.activeClass && !shelf.some((s) => s.id === i.id)
+      const entry = retiredEntry(body) ?? now.find(addedBefore)
+      if (entry) {
+        const change = { inUse: true, usage: body.usage ?? product.usage, ...(body.retire && { retire: body.retire }) }
+        finish(await changeProduct(now, entry.id, change, plan.changesOn, tried ?? []), entry.id)
+        return
+      }
+      const retire = body.retire && stillInUse(body.retire, now)
+      const { item } = await api<{ item?: ShelfRow }>('shelf', { method: 'POST', body: { ...body, ...(retire && { retire }) } })
       if (!item || typeof item.id !== 'string') throw new Error('We couldn’t add it. Try again in a moment.')
-      finish(item, retired)
+      finish(withItem(withRetired(now, retire ?? [], item.startedOn ?? plan.changesOn), item), item.id)
     } catch (e) {
+      setTried([...(tried ?? []), ...(body.retire ?? [])])
       setError((e as Error).message)
     } finally {
       setSaving(false)
     }
   }
 
-  const back = () => { setError(null); setView({ kind: 'search' }) }
+  /** A failed try may have been saved with its answer lost, so leaving it shows what the server has. */
+  const catchUp = () => { if (tried) savedShelf().then(onAdded, () => {}) }
+
+  const back = () => { catchUp(); setError(null); setTried(null); setView({ kind: 'search' }) }
 
   switch (view.kind) {
     case 'search':
@@ -107,13 +112,14 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
       return (
         <AlreadyHave
           product={view.product}
+          existing={retiredEntry(view.body)}
           owned={view.owned}
           shelf={shelf}
           plan={plan}
           saving={saving}
           failed={error !== null}
-          onSave={(choice) => void (error === null ? save({ ...view.body, ...choice }) : saveAgain({ ...view.body, ...choice }, view.product))}
-          onCancel={onClose}
+          onSave={(choice) => void save({ ...view.body, ...choice }, view.product)}
+          onCancel={() => { catchUp(); onClose() }}
         />
       )
     case 'fits':

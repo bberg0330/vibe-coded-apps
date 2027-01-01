@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ActiveClass, NightActiveClass, Usage } from '../engine/week'
 import { Button, TextButton } from '../components/Button'
 import { DayChip } from '../components/DayChip'
+import { SaveError } from '../components/SaveError'
 import { ProductRow } from '../components/ProductRow'
 import { QuizOption } from '../components/QuizOption'
-import { schedules, turnsPreview, type PlanContext, type ShelfRow } from '../lib/shelf'
+import { putBack, schedules, turnsPreview, withItem, type PlanContext, type ShelfRow } from '../lib/shelf'
 
-/** The product being added, before it is saved. */
+/** The product being added or brought back, with the usage it would get. */
 export type NewProduct = Pick<ShelfRow, 'name' | 'brand' | 'step' | 'activeClass' | 'usage'>
 
 type Choice = 'swap' | 'alternate' | 'later'
@@ -23,6 +24,10 @@ const NEW_ID = 'new-product'
 
 type Props = {
   product: NewProduct
+  /** Its entry on the shelf, if it has one (retired, or not scheduled). */
+  existing?: ShelfRow
+  /** Opened from the Shelf rather than Add product, which changes the wording. */
+  fromShelf?: boolean
   /** The same kind of products already in the routine; never empty. */
   owned: ShelfRow[]
   shelf: ShelfRow[]
@@ -35,17 +40,23 @@ type Props = {
 }
 
 /** Choose how to use two night actives of the same kind (Figma "Already have one — …"). Nothing is saved until Continue. */
-export function AlreadyHave({ product, owned, shelf, plan, saving, failed, onSave, onCancel }: Props) {
+export function AlreadyHave({ product, existing, fromShelf = false, owned, shelf, plan, saving, failed, onSave, onCancel }: Props) {
   const [choice, setChoice] = useState<Choice>('swap')
   const schedule = useMemo(() => schedules(shelf, plan), [shelf, plan])
   const { days, turns } = useMemo(() => {
-    const added: ShelfRow = { ...product, id: NEW_ID, productId: null, inUse: true, startedOn: plan.changesOn }
-    return turnsPreview([...shelf, added], NEW_ID, plan)
-  }, [shelf, product, plan])
+    const added: ShelfRow = existing
+      ? putBack(existing, product.usage, plan)
+      : { ...product, id: NEW_ID, productId: null, inUse: true, startedOn: plan.changesOn }
+    return turnsPreview(withItem(shelf, added), added.id, plan)
+  }, [shelf, product, existing, plan])
+  const now = fromShelf && existing ? schedule.get(existing.id) : undefined
   // It opens from the end of a long form, so start at the top and let screen readers announce it.
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [])
   const kind = kindOf(product.activeClass)
+  const swapLabel = fromShelf
+    ? `Use this one, retire the other${owned.length === 1 ? '' : 's'}`
+    : `Use the new one, retire the ${owned.length === 1 ? 'old one' : 'others'}`
   const withBrand = (brand: string | null, status: string) => (brand ? `${brand} · ${status}` : status)
 
   const option = (value: Choice, label: string) => (
@@ -65,10 +76,12 @@ export function AlreadyHave({ product, owned, shelf, plan, saving, failed, onSav
             const when = schedule.get(i.id)!
             return <ProductRow key={i.id} name={i.name} brand={withBrand(i.brand, 'in use')} schedule={when.label} tone={when.tone} />
           })}
-          <ProductRow name={product.name} brand={withBrand(product.brand, 'adding now')} schedule="New" tone="night" />
+          {now
+            ? <ProductRow name={product.name} brand={product.brand} schedule={now.label} tone={now.tone} />
+            : <ProductRow name={product.name} brand={withBrand(product.brand, 'adding now')} schedule="New" tone="night" />}
         </ul>
         <div className="options" role="radiogroup" aria-label="How to use them">
-          {option('swap', owned.length === 1 ? 'Use the new one, retire the old one' : 'Use the new one, retire the others')}
+          {option('swap', swapLabel)}
           {option('alternate', 'Alternate them on active nights')}
           {choice === 'alternate' && (
             <div className="turns">
@@ -80,14 +93,14 @@ export function AlreadyHave({ product, owned, shelf, plan, saving, failed, onSav
               </ul>
             </div>
           )}
-          {option('later', 'Add it, but don’t schedule it yet')}
+          {option('later', fromShelf ? 'Put it back, but don’t schedule it yet' : 'Add it, but don’t schedule it yet')}
         </div>
         {choice === 'later'
           ? <p className="tip">It stays on your shelf as Not scheduled. Your week doesn’t change.</p>
-          : <p className="tip tip--caution">New to your skin? Go gently. We’ll keep it to two active nights a week, with a rest night after each.</p>}
+          : <p className="tip tip--caution">{fromShelf ? 'Been a while?' : 'New to your skin?'} Go gently. We’ll keep it to two active nights a week, with a rest night after each.</p>}
       </div>
       <div className="footer footer--sticky">
-        {failed && !saving && <p role="alert" className="save-error">Couldn’t save that. Nothing has changed, so try again.</p>}
+        {failed && !saving && <SaveError />}
         <Button disabled={saving} onClick={save}>{saving ? 'Saving…' : failed ? 'Try again' : 'Continue'}</Button>
         <TextButton disabled={saving} onClick={onCancel}>Cancel</TextButton>
       </div>

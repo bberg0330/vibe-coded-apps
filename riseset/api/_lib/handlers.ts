@@ -1,6 +1,6 @@
 import { CHECKIN_KINDS, FEEDBACK_MAX, FEEDBACK_TOPICS, WOULD_MISS, type WouldMiss } from '../../src/lib/feedback.js'
 import { isIrritated } from '../../src/lib/feeling.js'
-import { IRRITATION_PAUSE_NIGHTS, isNightActive, planWeek, type ActiveClass, type PlanDates, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
+import { IRRITATION_PAUSE_NIGHTS, isNightActive, newSpell, planWeek, type ActiveClass, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
 import { addDays, isoDay, parseDay, weekdayIndex } from '../../src/lib/days.js'
 import type { Feeling, FeedbackContext, NewShelfItem, Profile, RisesetStore, ShelfPatch, ShelfRow } from './store.js'
 
@@ -172,14 +172,6 @@ export async function addToShelf(store: RisesetStore, userId: string, input: unk
 /** How far back the app ever shows a night; older spells are dropped. */
 const HISTORY_DAYS = 14
 
-/** Dates for an item used in a new way from `from`: how it was used until then moves into its history. */
-function newSpell(current: ShelfRow, from: string, today: string): PlanDates {
-  const until = current.inUse ? from : current.retiredOn
-  const last = until && (!current.startedOn || current.startedOn < until) ? [{ from: current.startedOn, until, usage: current.usage }] : []
-  const earlier = [...current.earlier, ...last].filter((e) => e.until > addDays(today, -HISTORY_DAYS))
-  return { startedOn: from, retiredOn: null, earlier }
-}
-
 /** `PATCH /api/shelf?id=`: change usage, or retire / restore an item, retiring any it replaces. */
 export async function updateShelf(store: RisesetStore, userId: string, itemId: unknown, input: unknown, now: Date): Promise<Result> {
   if (typeof itemId !== 'string' || !itemId) return bad('Missing item id.')
@@ -206,7 +198,10 @@ export async function updateShelf(store: RisesetStore, userId: string, itemId: u
   if (!nowInUse && patch.usage !== undefined) return bad('Bring the product back before changing when you use it.')
   if (!nowInUse && current.inUse) patch.retiredOn = changesOn
   const isNewSpell = nowInUse && (!current.inUse || (patch.usage !== undefined && patch.usage !== current.usage))
-  if (isNewSpell) Object.assign(patch, newSpell(current, changesOn, today))
+  if (isNewSpell) {
+    const spell = newSpell(current, changesOn)
+    Object.assign(patch, { ...spell, earlier: spell.earlier.filter((e) => e.until > addDays(today, -HISTORY_DAYS)) })
+  }
   const item = await store.updateShelfItem(userId, itemId, patch, ids.length ? { ids, on: changesOn } : undefined)
   return item ? ok({ item }) : notFound('That item isn’t on your shelf.')
 }

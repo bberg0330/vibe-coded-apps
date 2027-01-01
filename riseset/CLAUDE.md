@@ -30,7 +30,7 @@ Friends-and-family test (15–30 people). In scope: onboarding quiz → results 
 
 ## v2 order
 
-1. "You already have one": choose what happens when a new night active is the same kind as one already scheduled, and retire or bring back products. Ships during the friends-and-family test.
+1. "You already have one": choose what happens when a new night active is the same kind as one already scheduled, and retire or bring back products. Done: it ships during the friends-and-family test.
 2. Barcode scanner. Needs barcode data first: no catalogue product has one yet.
 3. Landing page, for a public launch.
 

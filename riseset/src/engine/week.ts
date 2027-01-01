@@ -114,6 +114,14 @@ function usageOn(i: ShelfItem, day: string): Usage | null {
   return inUse ? i.usage : null
 }
 
+/** Dates for an item used in a new way from `from` (YYYY-MM-DD): how it was used until then moves into its history. */
+export function newSpell(current: Pick<ShelfItem, 'usage' | 'inUse'> & Partial<PlanDates>, from: string): PlanDates {
+  const startedOn = current.startedOn ?? null
+  const until = current.inUse !== false ? from : current.retiredOn
+  const last = until && (!startedOn || startedOn < until) ? [{ from: startedOn, until, usage: current.usage }] : []
+  return { startedOn: from, retiredOn: null, earlier: [...(current.earlier ?? []), ...last] }
+}
+
 /** The items in the plan on a day, each with that day's usage. */
 const plannedOn = (shelf: ShelfItem[], date: Date): ShelfItem[] =>
   shelf.flatMap((i) => {

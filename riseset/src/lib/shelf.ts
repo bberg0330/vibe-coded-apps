@@ -1,4 +1,4 @@
-import { IRRITATION_PAUSE_NIGHTS, isNightActive, planWeek, type ActiveClass, type Night, type PlanDates, type Step, type Usage } from '../engine/week'
+import { IRRITATION_PAUSE_NIGHTS, isNightActive, newSpell, planWeek, type ActiveClass, type Night, type PlanDates, type Step, type Usage } from '../engine/week'
 import { addDays, isoDay, parseDay, weekdayIndex } from './days'
 import type { Week } from './today'
 
@@ -28,7 +28,7 @@ export type Product = {
 /** Which colour the schedule pill uses (Figma "Product Row" use variant). */
 export type PillTone = 'morning' | 'night' | 'addon'
 /** Which Shelf filters show an item: Morning, Night or Add-ons (All shows everything). */
-export type Schedule = { label: string; tone: PillTone; filters: ('morning' | 'night' | 'addon')[] }
+export type Schedule = { label: string; tone: PillTone; filters: ('morning' | 'night' | 'addon')[]; /** Nothing plans it: retired, or not scheduled. */ off?: true }
 
 const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -77,7 +77,7 @@ export function schedules(shelf: ShelfRow[], ctx: PlanContext): Map<string, Sche
   const out = new Map<string, Schedule>()
   for (const item of shelf) {
     if (!item.inUse) {
-      out.set(item.id, { label: 'Retired', tone: 'addon', filters: [] })
+      out.set(item.id, { label: 'Retired', tone: 'addon', filters: [], off: true })
       continue
     }
     if (item.usage === 'as_needed') {
@@ -95,7 +95,7 @@ export function schedules(shelf: ShelfRow[], ctx: PlanContext): Map<string, Sche
       const weeks = firstWeekWith(shelf, item.id, ctx, 1)
       // Waiting its turn, or left out by the engine (e.g. a retinoid while pregnant): that one only shows under All.
       if (weeks !== null) out.set(item.id, { label: weeks === 1 ? 'Next week' : `In ${weeks} weeks`, tone: 'night', filters: ['night'] })
-      else out.set(item.id, { label: 'Not scheduled', tone: 'addon', filters: [] })
+      else out.set(item.id, { label: 'Not scheduled', tone: 'addon', filters: [], off: true })
     }
   }
   return out
@@ -113,7 +113,22 @@ function firstWeekWith(shelf: ShelfRow[], id: string, ctx: PlanContext, from = 0
 export const withRetired = (shelf: ShelfRow[], ids: string[], on: string): ShelfRow[] =>
   shelf.map((i) => (ids.includes(i.id) ? { ...i, inUse: false, retiredOn: on } : i))
 
-/** Shelf sections in Figma order; add-ons (as needed) get their own. */
+/** The item back in the routine with this usage, as the server would save it: only a night active waits for the next open night. */
+export const putBack = (item: ShelfRow, usage: Usage, ctx: PlanContext): ShelfRow =>
+  ({ ...item, usage, inUse: true, ...newSpell(item, isNightActive(item) ? ctx.changesOn : isoDay(ctx.today)) })
+
+/** The usage a product gets when it goes back in the week: its own, unless that would leave it unscheduled. */
+export function usageInWeek(shelf: ShelfRow[], item: ShelfRow, ctx: PlanContext): Usage {
+  return isOff(withItem(shelf, putBack(item, item.usage, ctx)), item.id, ctx) ? 'auto' : item.usage
+}
+
+const isOff = (shelf: ShelfRow[], id: string, ctx: PlanContext) => schedules(shelf, ctx).get(id)?.off === true
+
+/** The shelf with `item` in place of its old entry, or added at the end. */
+export const withItem = (shelf: ShelfRow[], item: ShelfRow): ShelfRow[] =>
+  shelf.some((i) => i.id === item.id) ? shelf.map((i) => (i.id === item.id ? item : i)) : [...shelf, item]
+
+/** Shelf sections in Figma order; add-ons (as needed) and retired products get their own. */
 export function sections(shelf: ShelfRow[]): { title: string; items: ShelfRow[] }[] {
   const inUse = shelf.filter((i) => i.inUse)
   const addOns = inUse.filter((i) => i.usage === 'as_needed')
@@ -123,6 +138,7 @@ export function sections(shelf: ShelfRow[]): { title: string; items: ShelfRow[] 
     { title: 'Treat', items: routine.filter((i) => i.step === 'treat' || i.step === 'other') },
     { title: 'Moisturise & protect', items: routine.filter((i) => i.step === 'moisturise' || i.step === 'protect') },
     { title: 'Add-ons', items: addOns },
+    { title: 'Retired', items: shelf.filter((i) => !i.inUse) },
   ].filter((s) => s.items.length)
 }
 
@@ -146,6 +162,17 @@ export function sameKindScheduled(shelf: ShelfRow[], item: Pick<ShelfRow, 'activ
   const others = shelf.filter((i) => i.id !== item.id && i.inUse && takesActiveNights(i) && i.activeClass === item.activeClass)
   const nights = Array.from({ length: SOON_WEEKS }, (_, w) => weekFor(shelf, ctx, w).nights).flat()
   return nights.some((n) => n.date >= ctx.today && others.some((i) => i.id === n.active?.id)) ? others : []
+}
+
+/** What a product's sheet says and offers (Figma "Product sheet — …"). `left-out` reuses the not-scheduled words without the button, as scheduling it wouldn't help. */
+export type SheetState = 'in-use' | 'not-scheduled' | 'no-room' | 'left-out' | 'retired'
+
+export function sheetState(shelf: ShelfRow[], item: ShelfRow, ctx: PlanContext): SheetState {
+  if (!item.inUse) return 'retired'
+  if (!isOff(shelf, item.id, ctx)) return 'in-use'
+  if (!isOff(withItem(shelf, putBack(item, 'auto', ctx)), item.id, ctx)) return 'not-scheduled'
+  // Retinoids and BHAs always get a night, so only an AHA can find both nights taken.
+  return isNightActive(item) && item.activeClass === 'aha' ? 'no-room' : 'left-out'
 }
 
 /**
