@@ -31,9 +31,9 @@ Coding standards: the repo-root `docs/CODING_STANDARDS.md` applies, reading `src
 | --- | --- | --- |
 | Notation | `vexflow`, imported from `vexflow/core` | Gives each note its own SVG group to colour, and draws TAB. The core entry is 191 KB gzipped against 791 KB for the default entry, which embeds its fonts |
 | Music font | Bravura `.woff2`, self-hosted in `public/fonts/` | `vexflow/core` ships no font, and its loader defaults to a public CDN |
-| Sound | Our own sampler and scheduler on Web Audio, behind an `Instrument` interface. Until step 5 the tuner's reference note is a made-up pluck (`audio/pluck.ts`) | A new instrument is a new set of samples. If we ever need effects or multi-track mixing, Tone.js (61 KB gzipped) can replace it inside `audio/` alone |
-| Piano samples | Salamander Grand Piano MP3s (30 files, 5 MB), self-hosted, loaded on demand | CC BY 3.0: the app must credit Alexander Holm |
-| Guitar samples | Acoustic guitar MP3s, self-hosted, loaded on demand | Source to be chosen; confirm the recordings' own licence, not just the package's |
+| Sound | Our own sampler (`audio/sampler.ts`) and, from Phase 3, scheduler on Web Audio, behind an `Instrument` interface. Until the guitar recordings are in, the tuner's reference note is a made-up pluck (`audio/pluck.ts`) | A new instrument is a new set of samples. If we ever need effects or multi-track mixing, Tone.js (61 KB gzipped) can replace it inside `audio/` alone |
+| Piano samples | Salamander Grand Piano MP3s in `public/sounds/piano/`: C2 to D♯6 (18 files, 3.5 MB), and only those the screen needs are loaded. More are in the npm package its `LICENSE.txt` names | CC BY 3.0: the app must credit Alexander Holm |
+| Guitar samples | Acoustic guitar MP3s, self-hosted, loaded on demand | University of Iowa Musical Instrument Samples, free for any use without restrictions. The `tonejs-instrument-guitar-acoustic-mp3` npm package has them as MP3s |
 | Pitch and chord detection | Our own YIN and chord matcher | Small, pure functions we can test against recordings |
 | Progress on the device | IndexedDB through `idb` | Drills read and write it directly, so practice works offline and never waits on the network |
 | Progress in the cloud | Supabase | A copy that survives Safari clearing the site's data and follows the learner to other devices |
@@ -66,6 +66,7 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 ## Audio, MIDI and microphone
 
 - **One clock.** Musical time is `AudioContext.currentTime`. Schedule sound ahead on that clock with a short lookahead timer, and drive the beat light from the same schedule. `input/` converts MIDI timestamps (which use `performance.now()` time) before emitting an event.
+- **The sampler evens out its recordings.** It skips the silence before each note, plays only the louder of a recording's two microphones (mixed, some notes partly cancel) and sets every note to one loudness, so a new instrument needs recordings and nothing else. Check new ones by rendering them in an `OfflineAudioContext` in Chromium: start delay, loudness, tuning, and the peak of a full chord.
 - **Unlock on a tap.** Create or resume the `AudioContext` inside a user gesture; browsers start it suspended otherwise.
 - **MIDI and the microphone need HTTPS or `localhost`.** A phone opening the dev server by LAN address gets neither; use a Vercel preview.
 - **Raw microphone signal.** Request it with `echoCancellation`, `noiseSuppression` and `autoGainControl` off, since voice processing distorts sustained notes. Safari turns echo cancellation on by default. Run detection in an `AudioWorklet`.
