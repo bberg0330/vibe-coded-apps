@@ -237,6 +237,80 @@ describe('week: used nights, the next seven nights and recovery', () => {
   })
 })
 
+describe('a skin check-in and the nights around it', () => {
+  type Night = { date: string; kind: string; activeDone: boolean }
+  type Week = { nights: Night[]; lastNight: Night; recovery: { through: string; canUndo: boolean } | null; pauseStarts: string[] }
+  const at = (d: number, hour = 15) => new Date(Date.UTC(2026, 11, d, 0, hour * 60))
+  const week = async (store: Awaited<ReturnType<typeof setUp>>['store'], now: Date) => (await getWeek(store, ME, now)).body as Week
+  const activeDays = (w: Week) => w.nights.filter((n) => n.kind === 'active').map((n) => n.date.slice(-2))
+  /** Ticks (or unticks) the retinal on Tuesday the 8th. */
+  async function tick(store: Awaited<ReturnType<typeof setUp>>['store'], done = true, now = at(8, 23)) {
+    const retinal = (await store.listShelf(ME)).find((s) => s.activeClass === 'retinoid')!
+    await setCheck(store, ME, { day: '2026-12-08', routine: 'night', shelfItemId: retinal.id, done }, now)
+  }
+
+  it('keeps a used night when skin is red the next day', async () => {
+    const { store } = await setUp()
+    await tick(store)
+    await addSkinCheckin(store, ME, { feeling: 'red' }, at(9))
+    const w = await week(store, at(9))
+    expect(activeDays(w)).toEqual(['08'])
+    expect(w.nights[1].activeDone).toBe(true)
+    expect(w.lastNight).toMatchObject({ kind: 'active', activeDone: true })
+    expect(w.recovery).toEqual({ through: '2026-12-11', canUndo: true })
+  })
+
+  it('rests the next three nights when tonight’s active is already ticked', async () => {
+    const { store } = await setUp()
+    await tick(store)
+    await addSkinCheckin(store, ME, { feeling: 'red' }, at(8, 23))
+    const w = await week(store, at(8, 23))
+    expect(activeDays(w)).toEqual(['08'])
+    expect(w.nights[1].activeDone).toBe(true)
+    expect(w.recovery).toEqual({ through: '2026-12-11', canUndo: true })
+    expect(w.pauseStarts).toEqual(['2026-12-09'])
+    await tick(store, false)
+    const unticked = await week(store, at(8, 23))
+    expect(activeDays(unticked)).toEqual(['11'])
+    expect(unticked.recovery).toEqual({ through: '2026-12-10', canUndo: true })
+    await tick(store)
+    await deleteSkinCheckin(store, ME, at(8, 23))
+    expect(activeDays(await week(store, at(8, 23)))).toEqual(['08', '11'])
+  })
+
+  it('rests last night’s unused active too while the night routine is still showing', async () => {
+    const { store } = await setUp()
+    // 00:30 on Wednesday in New York: Today still shows Tuesday's routine.
+    await addSkinCheckin(store, ME, { feeling: 'red' }, at(9, 5.5))
+    const late = await week(store, at(9, 5.5))
+    expect(activeDays(late)).toEqual([])
+    expect(late.lastNight.kind).toBe('recovery')
+    expect(late.recovery).toEqual({ through: '2026-12-11', canUndo: true })
+    // By morning Tuesday is an earlier night again.
+    expect(activeDays(await week(store, at(9)))).toEqual(['08'])
+  })
+
+  it('keeps last night’s used active when skin turns red after midnight', async () => {
+    const { store } = await setUp()
+    await tick(store)
+    await addSkinCheckin(store, ME, { feeling: 'red' }, at(9, 5.5))
+    const late = await week(store, at(9, 5.5))
+    expect(activeDays(late)).toEqual(['08'])
+    expect(late.nights[1].activeDone).toBe(true)
+  })
+
+  it('remembers on Monday that Friday’s active was used before the check-in', async () => {
+    const { store } = await setUp()
+    const retinal = (await store.listShelf(ME)).find((s) => s.activeClass === 'retinoid')!
+    await setCheck(store, ME, { day: '2026-12-11', routine: 'night', shelfItemId: retinal.id, done: true }, at(11, 23))
+    await addSkinCheckin(store, ME, { feeling: 'tight' }, at(11, 23))
+    const w = await week(store, at(14))
+    expect(w.recovery).toEqual({ through: '2026-12-14', canUndo: false })
+    expect(w.lastNight).toMatchObject({ date: '2026-12-13', kind: 'recovery' })
+    expect(activeDays(w)).toEqual(['15', '18'])
+  })
+})
+
 describe('changing the shelf midweek', () => {
   type Night = { date: string; kind: string; active: { id: string } | null }
   type Week = { nights: Night[]; lastNight: { kind: string; activeName: string | null; activeDone: boolean } }

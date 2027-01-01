@@ -11,7 +11,8 @@
  *   benzoyl peroxide cleansers are morning-only.
  * - Pregnancy removes retinoids.
  * - A "red" or "tight" skin check-in turns that night and the next two into
- *   recovery nights.
+ *   recovery nights; earlier nights stay as they were. If that night's active
+ *   was already used, the caller dates the check-in the next day.
  * - Products of the same kind (two retinoids, say) take turns in that kind's
  *   nights; they never add a night.
  * - Each night is planned from the shelf as it was on that date (`PlanDates`),
@@ -22,6 +23,7 @@
  * Dates are local calendar days (construct them with `new Date(y, m, d)`).
  */
 import { isoDay } from '../lib/days.js'
+import { isIrritated } from '../lib/feeling.js'
 
 
 export type Step = 'cleanse' | 'treat' | 'moisturise' | 'protect' | 'other'
@@ -81,11 +83,11 @@ export type PlanInput = {
 }
 
 export const MAX_ACTIVE_NIGHTS = 2
-/** How many nights (including the check-in day) stay recovery after irritated skin. */
+/** How many nights stay recovery after irritated skin, counting the pause's first night. */
 export const IRRITATION_PAUSE_NIGHTS = 3
 
-const NIGHT_ACTIVES: NightActiveClass[] = ['retinoid', 'bha', 'aha']
-const MORNING_ACTIVES: ActiveClass[] = ['vitamin_c', 'benzoyl_peroxide']
+export const NIGHT_ACTIVES: NightActiveClass[] = ['retinoid', 'bha', 'aha']
+export const MORNING_ACTIVES: ActiveClass[] = ['vitamin_c', 'benzoyl_peroxide']
 /** Night indices (0 = first day of the week) for each number of active nights; each is followed by a recovery night. */
 const ACTIVE_SLOTS: Record<number, number[]> = { 1: [1], 2: [1, 4], 3: [0, 2, 4] }
 
@@ -170,7 +172,7 @@ export function planWeek({ profile, shelf, weekStart, today = weekStart, skinChe
     notes.push('Your cleanser has an active in it, so it’s kept to mornings. Add a gentle cleanser for nights.')
   }
 
-  const pausedUntil = irritationPauseEnd(skinCheckins)
+  const pauses = irritationPauses(skinCheckins)
   const week = weekNumber(weekStart)
 
   let activeCount = 0
@@ -184,7 +186,7 @@ export function planWeek({ profile, shelf, weekStart, today = weekStart, skinChe
       ...items.filter((p) => p.step === 'treat' && !p.activeClass && p.usage === 'night'),
       plainProduct(items, 'moisturise'),
     ].filter((p): p is ShelfItem => !!p)
-    const paused = pausedUntil !== null && dayNumber(date) <= pausedUntil
+    const paused = pauses.some((from) => from <= dayNumber(date) && dayNumber(date) < from + IRRITATION_PAUSE_NIGHTS)
     const isSlot = kinds.length > 0 && ACTIVE_SLOTS[MAX_ACTIVE_NIGHTS].includes(i)
     const afterSlot = lastWasSlot
     lastWasSlot = isSlot
@@ -229,9 +231,6 @@ function buildMorning(usable: ShelfItem[], notes: string[]): ShelfItem[] {
     .sort(byStep)
 }
 
-/** Last day number of the irritation pause, or null when skin is calm. */
-function irritationPauseEnd(checkins: SkinCheckin[]): number | null {
-  const irritated = checkins.filter((c) => c.feeling === 'red' || c.feeling === 'tight')
-  if (!irritated.length) return null
-  return Math.max(...irritated.map((c) => dayNumber(c.day))) + IRRITATION_PAUSE_NIGHTS - 1
-}
+/** The first days (as day numbers) of the recovery nights that irritated skin asked for. */
+const irritationPauses = (checkins: SkinCheckin[]) =>
+  checkins.filter((c) => isIrritated(c.feeling)).map((c) => dayNumber(c.day))

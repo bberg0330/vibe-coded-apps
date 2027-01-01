@@ -41,6 +41,8 @@ describe('week', () => {
       { when: 'Sun', text: 'Retinoid is back, if your skin feels calm' },
     ])
     expect(planChanges(after, after, '2026-12-09')).toEqual([])
+    // Tonight's active was already used, so only later nights change.
+    expect(planChanges(before, [before[0], ...after.slice(1)], '2026-12-09')[0]).toEqual({ when: 'Fri', text: 'BHA → recovery night' })
     expect(planUpdatedLead('tight')).toMatch(/^Tight or flaky skin/)
   })
 })
