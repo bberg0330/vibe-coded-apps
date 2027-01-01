@@ -10,7 +10,7 @@ import { stringOrdinal } from '../music/tuning'
 import { MicrophoneScreen } from './MicrophoneScreen'
 import { tunerWords } from './tunerWords'
 
-/** Tunes the guitar, once the learner has turned the microphone on. */
+/** Tunes the guitar, once the learner has turned the microphone on. CSS class: .tuner */
 export function TunerScreen({ onDone }: { onDone: () => void }) {
   const { microphone, problem, turnOn } = useMicrophone()
   return microphone ? (
@@ -43,7 +43,8 @@ function Tuner({ microphone, onDone }: { microphone: Microphone; onDone: () => v
           <span className="portrait-only">it</span>
         </Button>
       </div>
-      <TunerGauge cents={tuner.cents} isInTune={isInTune} />
+      {/* What is heard then is another string, so the needle would point the wrong way. */}
+      <TunerGauge cents={verdict === 'drowned out' ? null : tuner.cents} isInTune={isInTune} />
       <Feedback {...tunerWords(verdict, shown, tuner.current, isPlaying)} />
       <div className="tuner__strings" role="group" aria-label="Strings">
         {tuner.strings.map((string) => (

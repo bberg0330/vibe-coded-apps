@@ -121,8 +121,7 @@ export function createListener(
     if (!sounding) return null
     const { note } = sounding
     if (whole && isSame(whole.midi, note)) return whole
-    const others = ringing.filter((other) => other.note !== note)
-    const beneath = others.length > 0 ? pitchWithout(others, level) : null
+    const beneath = pitchBeneathOthers(note, level)
     return beneath && isSame(beneath.midi, note) ? beneath : null
   }
 
@@ -193,9 +192,14 @@ export function createListener(
     if (!sounding) return false
     const { note } = sounding
     if (whole && comesFrom(note, whole)) return true
-    const others = ringing.filter((other) => other.note !== note)
-    const beneath = others.length > 0 ? pitchWithout(others, level) : null
+    const beneath = pitchBeneathOthers(note, level)
     return beneath !== null && comesFrom(note, beneath)
+  }
+
+  /** What is heard once every ringing note but this one is taken away, or null if there are none. */
+  function pitchBeneathOthers(note: number, level: number): Heard | null {
+    const others = ringing.filter((other) => other.note !== note)
+    return others.length > 0 ? pitchWithout(others, level) : null
   }
 
   function pitchWithout(notes: readonly Ringing[], level: number): Heard | null {

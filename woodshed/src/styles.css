@@ -454,7 +454,7 @@ button {
 .gauge__needle::after {
   content: '';
   position: absolute;
-  top: -14px;
+  top: calc(var(--needle-head) / -2);
   left: 50%;
   width: var(--needle-head);
   height: var(--needle-head);
@@ -491,10 +491,6 @@ button {
   .gauge__end {
     font: var(--type-body-strong);
     letter-spacing: 0;
-  }
-
-  .gauge__needle::after {
-    top: -11px;
   }
 
   .gauge__check {

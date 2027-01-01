@@ -1,7 +1,7 @@
 import { Button } from '../components/Button'
 import { PhoneTurningPicture } from '../components/icons'
 
-/** Asks for the phone to be turned before practice starts, since no web page can turn it. */
+/** Asks for the phone to be turned before practice starts, since no web page can turn it. CSS class: .screen--centered */
 export function TurnPhoneScreen({ onStay }: { onStay: () => void }) {
   return (
     <main className="screen screen--centered">

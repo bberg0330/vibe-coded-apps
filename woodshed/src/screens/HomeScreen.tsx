@@ -1,6 +1,6 @@
 import { Button } from '../components/Button'
 
-/** Where the app opens. Lessons join the tuner here in a later step. */
+/** Where the app opens. Lessons join the tuner here in a later step. CSS class: .top-bar */
 export function HomeScreen({ onTune }: { onTune: () => void }) {
   return (
     <main className="screen">

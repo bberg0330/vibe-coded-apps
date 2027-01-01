@@ -24,6 +24,11 @@ export function tunerWords(
   switch (verdict) {
     case 'waiting':
       return listening(`Pluck the ${ordinal} string`, `${whichString(shown)}Let it ring.`)
+    case 'drowned out':
+      return listening(
+        'Other strings are ringing',
+        `Lay your hand on them to stop them, then pluck the ${ordinal} string.`,
+      )
     case 'far too low':
       return listening('Much too low', `${isItThisOne} tighten it slowly.`)
     case 'too low':
@@ -32,6 +37,8 @@ export function tunerWords(
       return listening('A little low', `Tighten ${untilMiddle}`)
     case 'holding':
       return listening('Right there', 'Let it ring.')
+    case 'stopped too soon':
+      return listening('Nearly there', `Pluck the ${ordinal} string again and let it ring.`)
     case 'a little high':
       return listening('A little high', `Loosen ${untilMiddle}`)
     case 'too high':

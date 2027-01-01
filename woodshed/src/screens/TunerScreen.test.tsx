@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { PitchReading } from '../input/listener'
+import type { NoteEvent } from '../input/noteSource'
 import { MicrophoneError, openMicrophone } from '../input/microphone'
 import { midiToFrequency } from '../music/frequency'
 import { TunerScreen } from './TunerScreen'
 
-vi.mock('../audio/context', () => ({ audioContext: () => ({}) }))
-vi.mock('../audio/pluck', () => ({ playPluck: () => now + 2.5 }))
+vi.mock('../audio/context', () => ({ audioContext: () => ({ currentTime: now }) }))
+vi.mock('../audio/pluck', () => ({ playPluck: () => ({ end: now + 2.5, stop: stopSound }) }))
 vi.mock('../input/microphone', async (original) => ({
   ...(await original<typeof import('../input/microphone')>()),
   openMicrophone: vi.fn(),
@@ -13,12 +14,17 @@ vi.mock('../input/microphone', async (original) => ({
 
 const [E2, A2, D3] = [40, 45, 50]
 const close = vi.fn()
+const stopSound = vi.fn()
 let now = 0
 let hear: (reading: PitchReading) => void
+let noteOn: (event: NoteEvent) => void
 let unplug: () => void
 
 const fakeMicrophone = {
-  onNote: () => () => {},
+  onNote(listener: typeof noteOn) {
+    noteOn = listener
+    return () => {}
+  },
   onPitch(listener: typeof hear) {
     hear = listener
     return () => {}
@@ -33,6 +39,7 @@ const fakeMicrophone = {
 /** Plucks a string so many cents out of tune, and lets it ring. */
 function pluck(midi: number, cents = 0, seconds = 1) {
   act(() => {
+    noteOn({ type: 'on', midi, velocity: 1, source: 'microphone', time: now })
     for (const end = now + seconds; now < end; now += 0.02) {
       hear({ frequency: midiToFrequency(midi + cents / 100), level: 0.1, time: now })
     }
@@ -77,6 +84,14 @@ test('checks which string it is before having one tightened a long way', async (
   expect(screen.getByRole('status')).toHaveTextContent('Is it the 5th string you’re plucking?')
 })
 
+test('has ringing strings stopped when they drown out the one being tuned', async () => {
+  const { container } = await openTuner()
+  await tap('E, 1st string')
+  pluck(E2)
+  expect(screen.getByRole('status')).toHaveTextContent('Other strings are ringing')
+  expect(container.querySelector('.gauge__needle')).toBeNull()
+})
+
 test('moves on to the next string once one is in tune', async () => {
   await openTuner()
   pluck(E2)
@@ -102,6 +117,30 @@ test('does not take its own sound for the string', async () => {
   now = 3
   pluck(E2)
   expect(screen.getByRole('button', { name: 'E, 6th string, in tune' })).toBeInTheDocument()
+})
+
+test('picking another string stops the sound of the last one', async () => {
+  await openTuner()
+  await tap('Hear this stringit')
+  await tap('A, 5th string')
+  expect(stopSound).toHaveBeenCalled()
+  expect(screen.getByRole('status')).toHaveTextContent('Pluck the 5th string')
+})
+
+test('says how to allow the microphone in Safari', async () => {
+  const safari =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15'
+  const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(safari)
+  vi.mocked(openMicrophone).mockRejectedValueOnce(new MicrophoneError('blocked'))
+  await openTuner()
+  expect(screen.getByRole('alert')).toHaveTextContent('Safari is blocking the microphone')
+  userAgent.mockRestore()
+})
+
+test('says so when the microphone fails to start', async () => {
+  vi.mocked(openMicrophone).mockRejectedValueOnce(new MicrophoneError('unsupported'))
+  await openTuner()
+  expect(screen.getByRole('alert')).toHaveTextContent('The microphone didn’t start')
 })
 
 test('explains a blocked microphone, and tries again', async () => {

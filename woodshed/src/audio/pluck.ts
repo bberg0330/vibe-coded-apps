@@ -5,18 +5,20 @@ const RING = 2.5
 /** Loudness of the first overtones, from the string's own tone up. They carry a low string through a phone's speaker. */
 const OVERTONES = [1, 0.7, 0.5, 0.4, 0.25, 0.2, 0.12, 0.1, 0.06, 0.05]
 
-/** Plays one plucked string, exactly in tune. Returns when it ends, on the context's clock. */
-export function playPluck(context: AudioContext, midi: number): number {
+export type Pluck = {
+  /** When it ends by itself, on the context's clock. */
+  end: number
+  stop: () => void
+}
+
+/** Plays one plucked string, exactly in tune. Simple, until the real recordings replace it. */
+export function playPluck(context: AudioContext, midi: number): Pluck {
   const start = context.currentTime
   const end = start + RING
   const frequency = midiToFrequency(midi)
 
   const string = context.createOscillator()
-  string.setPeriodicWave(
-    context.createPeriodicWave([0, ...OVERTONES.map(() => 0)], [0, ...OVERTONES], {
-      disableNormalization: false,
-    }),
-  )
+  string.setPeriodicWave(context.createPeriodicWave([0, ...OVERTONES.map(() => 0)], [0, ...OVERTONES]))
   string.frequency.value = frequency
 
   // A real string is bright when plucked and mellows as it rings.
@@ -32,5 +34,14 @@ export function playPluck(context: AudioContext, midi: number): number {
   string.connect(mellow).connect(volume).connect(context.destination)
   string.start(start)
   string.stop(end)
-  return end
+  return {
+    end,
+    stop() {
+      const now = context.currentTime
+      // A short fade: cutting it dead would click.
+      volume.gain.cancelScheduledValues(now)
+      volume.gain.setTargetAtTime(0, now, 0.02)
+      string.stop(now + 0.1)
+    },
+  }
 }

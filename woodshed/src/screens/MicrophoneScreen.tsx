@@ -8,7 +8,7 @@ type Props = {
   onBack: () => void
 }
 
-/** Asks for the microphone, and says what to do when it can't be used. */
+/** Asks for the microphone, and says what to do when it can't be used. CSS class: .message */
 export function MicrophoneScreen({ problem, onTurnOn, onBack }: Props) {
   const { title, body } = words(problem, browserName(navigator.userAgent))
   return (
