@@ -31,7 +31,7 @@ Coding standards: the repo-root `docs/CODING_STANDARDS.md` applies, reading `src
 | --- | --- | --- |
 | Notation | `vexflow`, imported from `vexflow/core` | Gives each note its own SVG group to colour, and draws TAB. The core entry is 191 KB gzipped against 791 KB for the default entry, which embeds its fonts |
 | Music font | Bravura `.woff2`, self-hosted in `public/fonts/` | `vexflow/core` ships no font, and its loader defaults to a public CDN |
-| Sound | Our own sampler and scheduler on Web Audio, behind an `Instrument` interface | A new instrument is a new set of samples. If we ever need effects or multi-track mixing, Tone.js (61 KB gzipped) can replace it inside `audio/` alone |
+| Sound | Our own sampler and scheduler on Web Audio, behind an `Instrument` interface. Until step 5 the tuner's reference note is a made-up pluck (`audio/pluck.ts`) | A new instrument is a new set of samples. If we ever need effects or multi-track mixing, Tone.js (61 KB gzipped) can replace it inside `audio/` alone |
 | Piano samples | Salamander Grand Piano MP3s (30 files, 5 MB), self-hosted, loaded on demand | CC BY 3.0: the app must credit Alexander Holm |
 | Guitar samples | Acoustic guitar MP3s, self-hosted, loaded on demand | Source to be chosen; confirm the recordings' own licence, not just the package's |
 | Pitch and chord detection | Our own YIN and chord matcher | Small, pure functions we can test against recordings |
@@ -44,7 +44,7 @@ Coding standards: the repo-root `docs/CODING_STANDARDS.md` applies, reading `src
 ```
 src/
   music/       Theory: pitch, interval, key, scale, chord, tuning, fretboard. Pure.
-  engine/      Exercise generation, grading, chord matching, spaced repetition. Pure.
+  engine/      Tuning, exercise generation, grading, chord matching, spaced repetition. Pure.
   audio/       The AudioContext, samplers, metronome and scheduler.
   input/       Note sources: microphone, on-screen, computer keyboard, MIDI.
   notation/    Turns a Score into SVG. The only importer of vexflow.
@@ -73,6 +73,8 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - **Two listeners.** YIN names single notes. For chords, `engine/` compares the strum's chroma with chord templates, to check the chord an exercise asked for (and say which notes are missing) or to name what was played. Show the closest matches when the top two are near: in planning tests G7 was usually heard as G, because only one string plays its seventh.
 - **Strings ring on.** Two notes at once read as a third, lower note nobody played, so `input/listener.ts` cancels the notes still ringing before it names a new one. Known limit: a note one octave, two octaves, or an octave and a fifth above a ringing note (low E to high E, for example) is heard as the ringing note plucked again. Keep those jumps out of single-note drills, or ask the learner to stop the string first. Low strings ringing together can also be misheard.
 - **Test the listener on real recordings when its rules change.** Made-up plucks (`input/testSounds.ts`) run in CI but are kinder than a guitar. The notes used so far are the `tonejs-instrument-guitar-acoustic-mp3` npm package, mixed so that they overlap; keep recordings out of the repo. Include long waits after the last note: beginners take their time, and old strings are misheard then.
+- **The tuner follows the listener, not the raw sound.** A `PitchReading` is only the newest note's pitch, with older strings cancelled; the raw pitch jumps to an overtone as a thick string fades. The tuner never says to tighten a string that is more than two semitones out without first asking whether it is the right one, because tightening the wrong string can snap it. A reading counts only after a new pluck, since older strings ring on; one that is exactly an overtone interval below the string asked for means a ringing string is drowning it out.
+- **The app's own sound is always in tune.** Ignore the microphone while a reference note plays (`hooks/useTuner.ts`).
 - **MIDI is an optional extra.** Safari has no Web MIDI, on Mac, iPhone or iPad; it needs Chrome, Edge or Firefox on a computer. Detect the feature and offer the microphone where it is missing.
 - **Audio stays on the device.** Never record or upload it.
 
@@ -89,6 +91,7 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - **The look is a lamp-lit practice shed:** dark green felt, sheet music on spruce-coloured paper, and the marigold lamp colour (`accent/lamp`) for what to do next, so a screen has at most one button in it. Colour, spacing and type tokens live in `src/styles.css`.
 - **Practice is landscape on a phone.** The tuner, lessons and drills run the music edge to edge, in 340px of height, because Safari's toolbars take the rest. Home works both ways.
 - **Ask the learner to turn the phone; never trap them.** Safari can't lock or rotate the screen. Starting practice in portrait shows the turn screen, whose "Stay in portrait" button opens the portrait layouts.
+- **Three layouts, two media queries.** Mac and iPad is the default; `(orientation: landscape) and (max-height: 500px)` is a phone held sideways, and `(orientation: portrait) and (max-width: 600px)` one held upright. Compact sizes come from these, not from a prop.
 - **One instrument at a time on a phone.** The on-screen piano has its own layout and stays hidden while the guitar is being played.
 - Write UI copy in American English.
 - Correct and wrong always carry a second cue besides green and red (an icon, shape or label).
@@ -100,7 +103,7 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 File `AyqatTUabGSfuEqwxhRQB1` (Woodshed — App Design, Framebridge workspace). The CSS tokens in `src/styles.css` mirror its variables by name (`paper/ink` becomes `--paper-ink`). The repo-root "Design first" rule applies to every screen.
 
 - `01 Foundations`: Color (one mode, **Green felt**) and Layout variables, and text styles (Caprasimo for display, Instrument Sans for UI).
-- `02 Components`: Button, Lesson Row, String Button, Feedback. Button and Feedback have a Compact size for phones.
+- `02 Components`: Button, Lesson Row, String Button, Feedback. Button and Feedback have a Compact size: Feedback's is for every phone, Button's for a phone held sideways. Code Connect publishes from `figma.config.json` here.
 - `03 Screens`: iPad and Mac, iPhone landscape, iPhone portrait.
 - `04 Flows`: the order of the first-notes screens.
 

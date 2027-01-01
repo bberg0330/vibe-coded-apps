@@ -6,6 +6,8 @@ import type { NoteEvent, NoteSource } from './noteSource'
 export type Microphone = NoteSource & {
   /** Calls `listener` about 47 times a second with what is heard, until the returned function is called. */
   onPitch: (listener: (reading: PitchReading) => void) => () => void
+  /** Calls `listener` if the microphone goes away by itself: unplugged, or taken back by the browser. */
+  onLost: (listener: () => void) => () => void
 }
 
 /** Why the microphone can't be used: refused, not there or busy, or not possible in this browser or page. */
@@ -49,6 +51,11 @@ async function listenTo(stream: MediaStream, context: AudioContext): Promise<Mic
 
   const noteListeners = new Set<(event: NoteEvent) => void>()
   const pitchListeners = new Set<(reading: PitchReading) => void>()
+  const lostListeners = new Set<() => void>()
+  // Not sent when we stop the tracks ourselves.
+  stream.getTracks().forEach((track) => {
+    track.addEventListener('ended', () => lostListeners.forEach((listener) => listener()))
+  })
   let sounding: NoteEvent | null = null
   const sendNote = (note: NoteEvent) => {
     sounding = note.type === 'on' ? note : null
@@ -62,6 +69,7 @@ async function listenTo(stream: MediaStream, context: AudioContext): Promise<Mic
   return {
     onNote: (listener) => subscribe(noteListeners, listener),
     onPitch: (listener) => subscribe(pitchListeners, listener),
+    onLost: (listener) => subscribe(lostListeners, listener),
     close() {
       if (sounding) sendNote({ ...sounding, type: 'off', velocity: 0, time: context.currentTime })
       worklet.port.onmessage = null

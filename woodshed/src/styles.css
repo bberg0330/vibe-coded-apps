@@ -1,0 +1,640 @@
+/* Tokens mirror the Figma variables and text styles by name: paper/ink is
+   --paper-ink. Practice runs in three layouts: a Mac or iPad (the default), a
+   phone held sideways, and a phone held upright. */
+
+/* Both fonts are self-hosted under the SIL Open Font License, kept beside them. */
+@font-face {
+  font-family: Caprasimo;
+  src: url('/fonts/caprasimo.woff2') format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/instrument-sans.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  --bg-base: #14302a;
+  --bg-raised: #1e4239;
+  --bg-sunken: #0e241f;
+  --label-primary: #f5ecd7;
+  --label-secondary: #b4c9be;
+  --control-outline: #76988c;
+  --accent-lamp: #f2b33d;
+  --accent-on-lamp: #2b1912;
+  --paper-base: #f3dda8;
+  --paper-mark: #ddb965;
+  --paper-ink: #2b1912;
+  --paper-ink-soft: #5e4330;
+  --paper-right: #17602f;
+  --paper-wrong: #a3271d;
+  --feedback-right: #8fd9a8;
+  --feedback-wrong: #ffb4a3;
+
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+  --space-48: 48px;
+
+  --radius-paper: 6px;
+  --radius-control: 14px;
+
+  --display: Caprasimo, Georgia, serif;
+  --sans: 'Instrument Sans', system-ui, sans-serif;
+  --type-display: 400 48px/54px var(--display);
+  --type-title: 400 32px/38px var(--display);
+  --type-title-small: 400 24px/30px var(--display);
+  --type-wordmark: 400 26px/30px var(--display);
+  --type-body-large: 400 22px/30px var(--sans);
+  --type-body: 400 18px/26px var(--sans);
+  --type-body-strong: 600 18px/26px var(--sans);
+  --type-button: 600 20px/26px var(--sans);
+  --type-label: 500 15px/20px var(--sans);
+
+  /* What a phone's rounded corners, notch and home bar cover. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-side: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg-base);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  color: var(--label-primary);
+  font: var(--type-body);
+}
+
+h1,
+p {
+  margin: 0;
+}
+
+button {
+  margin: 0;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid var(--label-primary);
+  outline-offset: 3px;
+}
+
+/* Words a layout leaves out. */
+.portrait-only {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .wide-only {
+    display: none;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .wide-only,
+  .not-portrait {
+    display: none;
+  }
+
+  .portrait-only {
+    display: inline;
+  }
+}
+
+/* Screens */
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  min-height: 100vh;
+  min-height: 100dvh;
+  /* No wider than the iPad design, however big the window. */
+  padding: max(var(--space-24), var(--safe-top)) max(var(--space-40), var(--safe-side), 50% - 550px)
+    max(var(--space-32), var(--safe-bottom));
+}
+
+.screen--centered {
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.wordmark {
+  font: var(--type-wordmark);
+  letter-spacing: -0.01em;
+}
+
+.title {
+  font: var(--type-title);
+  letter-spacing: -0.01em;
+}
+
+.body {
+  font: var(--type-body);
+}
+
+.message {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--space-24);
+}
+
+.message__title {
+  max-width: 820px;
+  font: var(--type-display);
+  letter-spacing: -0.01em;
+}
+
+.message__body {
+  max-width: 720px;
+  font: var(--type-body-large);
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .screen {
+    gap: var(--space-8);
+    padding: max(var(--space-8), var(--safe-top)) max(var(--space-16), var(--safe-side))
+      max(var(--space-12), var(--safe-bottom));
+  }
+
+  .wordmark {
+    font: var(--type-title-small);
+  }
+
+  .message {
+    gap: var(--space-12);
+  }
+
+  .message__title {
+    font: var(--type-title);
+  }
+
+  .message__body {
+    font: var(--type-body);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .screen {
+    gap: var(--space-20);
+    padding: max(var(--space-16), var(--safe-top)) var(--space-16) max(var(--space-32), var(--safe-bottom));
+  }
+
+  .screen--centered {
+    padding-inline: var(--space-24);
+  }
+
+  .message {
+    gap: var(--space-20);
+  }
+
+  .message__title {
+    font: var(--type-title);
+  }
+
+  .message__body {
+    font: var(--type-body);
+  }
+}
+
+/* Button */
+
+.button {
+  flex-shrink: 0;
+  min-height: 56px;
+  /* Figma draws the border inside the padding. */
+  padding: 10px 22px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  font: var(--type-button);
+  white-space: nowrap;
+}
+
+.button--primary {
+  background: var(--accent-lamp);
+  color: var(--accent-on-lamp);
+}
+
+.button--secondary {
+  border-color: var(--control-outline);
+  background: none;
+  color: var(--label-primary);
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .button {
+    min-height: 44px;
+    padding: 6px 14px;
+    font: var(--type-body-strong);
+  }
+}
+
+/* Feedback */
+
+.feedback {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.feedback__icon {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+}
+
+.feedback__headline {
+  font: var(--type-title);
+  letter-spacing: -0.01em;
+}
+
+.feedback__detail {
+  margin-top: var(--space-4);
+  font: var(--type-body-large);
+}
+
+.feedback--right .feedback__icon,
+.feedback--right .feedback__headline {
+  color: var(--feedback-right);
+}
+
+.feedback--wrong .feedback__icon,
+.feedback--wrong .feedback__headline {
+  color: var(--feedback-wrong);
+}
+
+@media (orientation: landscape) and (max-height: 500px), (orientation: portrait) and (max-width: 600px) {
+  .feedback {
+    gap: var(--space-12);
+  }
+
+  .feedback__icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .feedback__headline {
+    font: var(--type-title-small);
+  }
+
+  .feedback__detail {
+    margin-top: 0;
+    font: var(--type-body);
+  }
+}
+
+/* String button */
+
+.string-button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 84px;
+  padding: 0;
+  border: 2px solid var(--control-outline);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--label-primary);
+}
+
+.string-button__note {
+  font: var(--type-title);
+  letter-spacing: -0.01em;
+}
+
+.string-button__number {
+  color: var(--label-secondary);
+  font: var(--type-label);
+}
+
+.string-button__check {
+  width: 22px;
+  height: 22px;
+}
+
+.string-button--current {
+  border-color: var(--accent-lamp);
+  background: var(--accent-lamp);
+  color: var(--accent-on-lamp);
+}
+
+.string-button--current .string-button__number {
+  color: inherit;
+}
+
+.string-button--in-tune {
+  border-color: var(--feedback-right);
+  color: var(--feedback-right);
+}
+
+/* Tuner gauge. Sizes are the Mac and iPad ones; the phone layouts set their own. */
+
+.gauge {
+  --middle: 57.8%;
+  --reach: 41.8%;
+  --target-width: 8%;
+  --target-height: 130px;
+  --target-radius: 12px;
+  --long-mark: 70px;
+  --short-mark: 30px;
+  --needle-width: 8px;
+  --needle-height: 150px;
+  --needle-head: 28px;
+  --end-side: var(--space-48);
+  --end-bottom: 16.7%;
+
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-paper);
+  background: var(--paper-base);
+  color: var(--paper-ink);
+}
+
+.gauge__end {
+  position: absolute;
+  bottom: var(--end-bottom);
+  left: var(--end-side);
+  font: var(--type-title-small);
+  letter-spacing: -0.01em;
+}
+
+.gauge__end:last-child {
+  right: var(--end-side);
+  left: auto;
+}
+
+/* A line across the paper that everything on the scale is centered on. */
+.gauge__scale {
+  position: absolute;
+  inset: var(--middle) 0 auto;
+}
+
+.gauge__scale > * {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.gauge__target {
+  width: var(--target-width);
+  height: var(--target-height);
+  border-radius: var(--target-radius);
+  background: var(--paper-mark);
+}
+
+/* As wide as the paper, so that moving it by a share of itself places it. */
+.gauge__scale > .gauge__at {
+  left: 0;
+  width: 100%;
+  transform: translate(calc(var(--place) * var(--reach)), -50%);
+}
+
+.gauge__at::before {
+  content: '';
+  display: block;
+  margin: auto;
+  background: currentColor;
+}
+
+.gauge__mark::before {
+  width: 3px;
+  height: var(--short-mark);
+}
+
+.gauge__mark--long::before {
+  height: var(--long-mark);
+}
+
+.gauge__needle {
+  transition: transform 90ms linear;
+}
+
+.gauge__needle::before {
+  width: var(--needle-width);
+  height: var(--needle-height);
+  border-radius: 99px;
+}
+
+.gauge__needle::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--needle-head) / -2);
+  left: 50%;
+  width: var(--needle-head);
+  height: var(--needle-head);
+  border-radius: 50%;
+  background: currentColor;
+  transform: translateX(-50%);
+}
+
+.gauge--in-tune .gauge__target {
+  background: var(--paper-right);
+}
+
+.gauge--in-tune .gauge__mark--middle {
+  color: var(--paper-mark);
+}
+
+.gauge__check {
+  width: 64px;
+  color: var(--paper-base);
+}
+
+@media (orientation: landscape) and (max-height: 500px), (orientation: portrait) and (max-width: 600px) {
+  .gauge {
+    --target-height: 96px;
+    --target-radius: 10px;
+    --needle-width: 6px;
+    --needle-head: 22px;
+  }
+
+  .gauge__mark--wide-only {
+    display: none;
+  }
+
+  .gauge__end {
+    font: var(--type-body-strong);
+    letter-spacing: 0;
+  }
+
+  .gauge__check {
+    width: 44px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .gauge {
+    --middle: 47%;
+    --reach: 42.25%;
+    --target-width: 56px;
+    --long-mark: 60px;
+    --short-mark: 32px;
+    --needle-height: 104px;
+    --end-side: var(--space-20);
+    --end-bottom: var(--space-12);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .gauge {
+    --middle: 57.6%;
+    --reach: 41.9%;
+    --target-width: 52px;
+    --long-mark: 56px;
+    --short-mark: 28px;
+    --needle-height: 110px;
+    --end-side: var(--space-16);
+    --end-bottom: var(--space-12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gauge__needle {
+    transition: none;
+  }
+}
+
+/* Tuner. The title lies on the gauge's paper, except on a phone held sideways,
+   where it sits in the top bar. */
+
+.tuner {
+  display: grid;
+  grid-template:
+    'done . play' auto
+    'gauge gauge gauge' minmax(260px, 450px)
+    'feedback feedback feedback' auto
+    'strings strings strings' 104px
+    / auto 1fr auto;
+  /* Exactly the window, so the gauge gives up height first. */
+  height: 100vh;
+  height: 100dvh;
+  align-content: start;
+}
+
+.tuner__done {
+  grid-area: done;
+}
+
+.tuner__play {
+  grid-area: play;
+}
+
+.tuner .gauge {
+  grid-area: gauge;
+}
+
+.tuner .feedback {
+  grid-area: feedback;
+}
+
+.tuner__title {
+  display: grid;
+  grid-area: gauge;
+  /* The gap above it, the title, and the rest of the paper. */
+  grid-template-rows: 105fr auto 307fr;
+  z-index: 1;
+  color: var(--paper-ink);
+  font: var(--type-title);
+  letter-spacing: -0.01em;
+  text-align: center;
+  pointer-events: none;
+}
+
+.tuner__title > span {
+  grid-row: 2;
+}
+
+.tuner__strings {
+  display: grid;
+  grid-area: strings;
+  grid-template-columns: repeat(6, 1fr);
+  gap: var(--space-16);
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .tuner {
+    grid-template:
+      'done title play' auto
+      'gauge gauge strings' minmax(172px, 1fr)
+      'feedback feedback feedback' auto
+      / auto 1fr calc((100% - var(--space-16)) * 0.4);
+    gap: var(--space-8) var(--space-16);
+  }
+
+  .tuner__play {
+    justify-self: end;
+  }
+
+  .tuner__title {
+    display: block;
+    grid-area: title;
+    align-self: center;
+    color: inherit;
+    font: var(--type-title-small);
+    text-align: left;
+  }
+
+  .tuner__strings {
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-8);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .tuner {
+    grid-template-rows: auto minmax(190px, 250px) auto auto;
+  }
+
+  /* Room for two lines of advice, so the strings below don't move under a finger. */
+  .tuner .feedback {
+    min-height: 82px;
+  }
+
+  .tuner__title {
+    grid-template-rows: var(--space-24) auto;
+    align-content: start;
+    font: var(--type-title-small);
+  }
+
+  .tuner__strings {
+    grid-template-columns: repeat(3, 1fr);
+    grid-auto-rows: 104px;
+    gap: var(--space-12);
+  }
+}

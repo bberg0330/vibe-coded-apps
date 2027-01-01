@@ -15,7 +15,7 @@ import { cancelNotes, hasOwnTone } from './ringing'
 
 /** What is heard at one moment, for the tuner. */
 export type PitchReading = {
-  /** In hertz, or null for silence, noise or a chord. */
+  /** Of the note sounding, in hertz, even while older ones ring. Null when none is, or only its overtones are left. */
   frequency: number | null
   /** Loudness from 0 to 1. */
   level: number
@@ -112,7 +112,20 @@ export function createListener(
   function read(time: number) {
     const level = levelOf(latest)
     const whole = pitchOf(latest)
-    onPitch({ frequency: whole?.frequency ?? null, level, time })
+    followNotes(whole, level, time)
+    onPitch({ frequency: soundingPitch(whole, level)?.frequency ?? null, level, time })
+  }
+
+  /** The pitch of the note sounding, apart from older notes still ringing. */
+  function soundingPitch(whole: Heard | null, level: number): Heard | null {
+    if (!sounding) return null
+    const { note } = sounding
+    if (whole && isSame(whole.midi, note)) return whole
+    const beneath = pitchBeneathOthers(note, level)
+    return beneath && isSame(beneath.midi, note) ? beneath : null
+  }
+
+  function followNotes(whole: Heard | null, level: number, time: number) {
     if (level < SILENCE) ringing = []
 
     let pitch = whole
@@ -179,9 +192,14 @@ export function createListener(
     if (!sounding) return false
     const { note } = sounding
     if (whole && comesFrom(note, whole)) return true
-    const others = ringing.filter((other) => other.note !== note)
-    const beneath = others.length > 0 ? pitchWithout(others, level) : null
+    const beneath = pitchBeneathOthers(note, level)
     return beneath !== null && comesFrom(note, beneath)
+  }
+
+  /** What is heard once every ringing note but this one is taken away, or null if there are none. */
+  function pitchBeneathOthers(note: number, level: number): Heard | null {
+    const others = ringing.filter((other) => other.note !== note)
+    return others.length > 0 ? pitchWithout(others, level) : null
   }
 
   function pitchWithout(notes: readonly Ringing[], level: number): Heard | null {

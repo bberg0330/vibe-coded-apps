@@ -5,6 +5,7 @@ vi.mock('./listener.worklet.ts?worker&url', () => ({ default: '/listener.js' }))
 
 const stopTrack = vi.fn()
 const getUserMedia = vi.fn()
+let track: EventTarget & { stop: () => void }
 let port: { onmessage: ((event: { data: ListenerMessage }) => void) | null; postMessage: () => void }
 
 class FakeWorkletNode {
@@ -24,7 +25,8 @@ function fakeContext(addModule = () => Promise.resolve()) {
 
 beforeEach(() => {
   stopTrack.mockClear()
-  getUserMedia.mockReset().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] })
+  track = Object.assign(new EventTarget(), { stop: stopTrack })
+  getUserMedia.mockReset().mockResolvedValue({ getTracks: () => [track] })
   port = { onmessage: null, postMessage: vi.fn() }
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } })
   vi.stubGlobal('AudioWorkletNode', FakeWorkletNode)
@@ -106,4 +108,12 @@ test('passes notes and pitches on until told to stop, and turns the microphone o
   microphone.close()
   expect(stopTrack).toHaveBeenCalled()
   expect(port.onmessage).toBeNull()
+})
+
+test('says when the microphone is unplugged', async () => {
+  const microphone = await openMicrophone(fakeContext())
+  const onLost = vi.fn()
+  microphone.onLost(onLost)
+  track.dispatchEvent(new Event('ended'))
+  expect(onLost).toHaveBeenCalledOnce()
 })
