@@ -11,6 +11,7 @@ mkdir "$WORK/bin"
 cat >"$WORK/bin/gh" <<'GH'
 #!/usr/bin/env bash
 # gh api repos/me/apps/commits/<sha>/status?per_page=100 --jq '… "Vercel – <app>" …'
+[[ -z ${GH_DOWN:-} ]] || exit 1
 sha=${2#*/commits/}; sha=${sha%%/*}
 app=${4#*Vercel – }; app=${app%%\"*}
 if [[ -f $STATUSES/$app.$sha ]]; then cat "$STATUSES/$app.$sha"; else cat "$STATUSES/$app" 2>/dev/null || true; fi
@@ -74,7 +75,6 @@ check 'and says why' 1 "$(grep -c 'riseset did not deploy: Deployment rate limit
 echo 'success Deployment has completed' >"$STATUSES/riseset"
 failed_at=$(git rev-parse origin/production/riseset)
 echo 'failure Deployment rate limited' >"$STATUSES/riseset.$failed_at"
-sleep 1 # A commit made in the same second would be the same one.
 run changed
 check 'and is tried again, even with nothing new on main' 1 "$([[ $(git rev-parse origin/production/riseset) != "$failed_at" ]] && echo 1)"
 check 'with the same files' '' "$(git diff origin/main origin/production/riseset)"
@@ -95,6 +95,28 @@ check 'so can all of them' 'movie-night riseset woodshed' "$(moved)"
 fresh; git push -q origin :production/riseset; git fetch -q --prune; run changed
 check 'a missing production branch is made' '' "$(git diff origin/main origin/production/riseset)"
 check 'without deploying the others' riseset "$(moved)"
+
+fresh; echo 1 >riseset/src/a; commit
+printf '#!/bin/sh\nexit 1\n' >"$WORK/origin/hooks/pre-receive"; chmod +x "$WORK/origin/hooks/pre-receive"; run changed
+check 'a push that is refused fails the run' 1 "$code"
+check 'and says so at once' 1 "$(grep -c 'riseset did not deploy: its production branch could not be pushed' <<<"$output")"
+
+fresh; echo 1 >riseset/src/a; commit
+printf '#!/bin/sh\n[ "$5" = commit-tree ] && exit 1\nexec %s "$@"\n' "$(command -v git)" >"$WORK/bin/git"; chmod +x "$WORK/bin/git"; hash -r; run changed
+rm "$WORK/bin/git"; hash -r; git fetch -q --prune
+check 'a commit that cannot be made fails the run' 1 "$code"
+check 'and leaves the production branch alone' "$first" "$(git rev-parse origin/production/riseset)"
+
+fresh; echo 'pending Vercel is deploying your app' >"$STATUSES/riseset"; run changed
+check 'an app still deploying is waited for' 1 "$code"
+check 'and not deployed twice' '' "$(moved)"
+
+fresh; echo 1 >riseset/src/a; commit; run changed; one=$(git rev-parse origin/production/riseset); echo 2 >riseset/src/a; commit; run changed
+check 'earlier deploys stay on the branch' 0 "$(git merge-base --is-ancestor "$one" origin/production/riseset; echo $?)"
+
+fresh; export GH_DOWN=1; run changed; unset GH_DOWN
+check 'GitHub failing to answer fails the run' 1 "$code"
+check 'and deploys nothing' '' "$(moved)"
 
 fresh; run nonsense
 check 'an unknown app is refused' 2 "$code"

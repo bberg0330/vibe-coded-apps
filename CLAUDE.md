@@ -15,7 +15,7 @@ All apps share one limit of 100 Vercel deployments a day, and every push that de
 - Finish one PR before starting the next, across all apps, unless I ask for a stack: each merge makes every other open PR out of date, and updating it costs another push.
 - Never push or redeploy just to trigger a deployment; to retry a failed production deploy, or after changing an environment variable, run the *Deploy* workflow for that app. If the limit is hit, keep working locally; CI, not Vercel, is what `main` requires.
 - Don't use Vercel's Ignored Build Step to save deployments: the builds it cancels still count.
-- A new app gets its own `vercel.json` with the same rule, its own CI job added to the checks `main` requires, its Vercel project's production branch set to `production/<app>`, and its name added to *Branches* above, `.github/workflows/deploy.yml`, `.github/scripts/deploy-apps.sh` and `docs/RUNNING.md`.
+- A new app gets its own `vercel.json` with the same rule, its own CI job added to the checks `main` requires, its Vercel project's production branch set to `production/<app>`, and its name added to *Branches* above, `.github/workflows/deploy.yml`, `.github/scripts/deploy-apps.sh` (and its test) and `docs/RUNNING.md`.
 
 ## Commits, pushes and PRs
 

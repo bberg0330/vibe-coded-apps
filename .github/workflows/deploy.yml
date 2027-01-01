@@ -14,9 +14,11 @@ on:
         default: changed
         options: [changed, all, movie-night, riseset, woodshed]
 
-# One at a time, and never cut off halfway.
+# One at a time, and never cut off halfway. GitHub drops a waiting run when a newer
+# one joins its group, which is safe only if the newer one covers it: a merge's run
+# covers every change since the last. So each choice made by hand gets its own group.
 concurrency:
-  group: deploy
+  group: deploy-${{ inputs.app || 'changed' }}
   cancel-in-progress: false
 
 permissions:
