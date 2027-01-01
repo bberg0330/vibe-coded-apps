@@ -101,6 +101,22 @@ describe('Today', () => {
     await waitFor(() => expect(onWeekChanged).toHaveBeenCalled())
   })
 
+  it('counts recovery from tomorrow when tonight’s active is already used', async () => {
+    api.mockResolvedValue({})
+    const lastNight = { ...week().lastNight, kind: 'active' as const, activeName: 'Retinal serum 0.1%', activeDone: true }
+    render(<Today week={week({ lastNight, changesOn: '2026-12-10' })} now={morning} {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Red' }))
+    expect(await screen.findByText('Thanks. Recovery nights through Saturday.')).toBeInTheDocument()
+  })
+
+  it.each([true, false])('asks nothing about last night while skin is resting (active used: %s)', (activeDone) => {
+    localStorage.clear()
+    const lastNight = { ...week().lastNight, kind: 'active' as const, activeName: 'Retinal serum 0.1%', activeDone }
+    render(<Today week={week({ lastNight, recovery: { through: '2026-12-11', canUndo: true } })} now={morning} {...props} />)
+    expect(screen.queryByText('You skipped last night')).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Skin check-in' })).toBeNull()
+  })
+
   it('shows the empty state when nothing is scheduled', () => {
     const onAddProducts = vi.fn()
     const empty = week({ morning: [], nights: week().nights.map((n) => ({ ...n, kind: 'recovery' as const, active: null, steps: [] })) })
