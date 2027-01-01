@@ -1,22 +1,11 @@
 import { useState } from 'react'
-import type { ActiveClass } from '../engine/week'
 import { Button } from '../components/Button'
 import { NavBar } from '../components/NavBar'
 import { ProductHead } from '../components/ProductHead'
-import { activesOnList, mergeActives } from '../lib/ingredients'
+import { activesNamed, activesOnList, mergeActives } from '../lib/ingredients'
 import type { FoundProduct } from '../lib/productLink'
-import { ACTIVE_OPTIONS, activeHint, STEP_OPTIONS } from '../lib/shelf'
-
-const ALSO_HAS: Record<ActiveClass, string> = {
-  retinoid: 'a retinoid',
-  aha: 'an AHA (glycolic or lactic acid)',
-  bha: 'a BHA (salicylic acid)',
-  vitamin_c: 'vitamin C',
-  benzoyl_peroxide: 'benzoyl peroxide',
-}
-
-/** "a, b and c" */
-const listed = (parts: string[]) => parts.join(', ').replace(/, ([^,]*)$/, ' and $1')
+import { ACTIVE_OPTIONS, ACTIVE_PHRASE, activeHint, STEP_OPTIONS } from '../lib/shelf'
+import { joinWithAnd } from '../lib/text'
 
 /** What a link told us, to confirm before it's added (Figma "Add by link — Check, …"). */
 export function CheckDetails({ found, saving, error, onBack, onAdd, onChange }: {
@@ -50,7 +39,7 @@ export function CheckDetails({ found, saving, error, onBack, onAdd, onChange }: 
           </li>
         </ul>
         {hint && <p className="footnote secondary">{hint}</p>}
-        {others.length > 0 && <p className="footnote secondary">It also has {listed(others.map((c) => ALSO_HAS[c]))}. Riseset plans it by the strong active above.</p>}
+        {others.length > 0 && <p className="footnote secondary">It also has {joinWithAnd(others.map((c) => ACTIVE_PHRASE[c]))}. Riseset plans it by the strong active above.</p>}
       </section>
       <div className="note">
         <p className="headline note__title">Check it against the packaging</p>
@@ -72,7 +61,8 @@ export function PasteIngredients({ found, start, onBack, onRead, onSkip }: {
   start: string
   onBack: () => void
   onRead: (found: FoundProduct, text: string) => void
-  onSkip: (text: string) => void
+  /** `found` has any active named in what was pasted, even if the list isn't whole. */
+  onSkip: (found: FoundProduct, text: string) => void
 }) {
   const [text, setText] = useState(start)
   const [incomplete, setIncomplete] = useState(false)
@@ -106,7 +96,7 @@ export function PasteIngredients({ found, start, onBack, onRead, onSkip }: {
       </div>
       <div className="footer footer--sticky">
         <Button onClick={check}>Check ingredients</Button>
-        <Button variant="secondary" onClick={() => onSkip(text)}>Fill it in myself</Button>
+        <Button variant="secondary" onClick={() => onSkip({ ...found, actives: mergeActives(found.actives, activesNamed(text)) }, text)}>Fill it in myself</Button>
       </div>
     </main>
   )

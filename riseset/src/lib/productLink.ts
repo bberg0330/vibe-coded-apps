@@ -1,4 +1,4 @@
-import type { ActiveClass, Step } from '../engine/week.js'
+import { MORNING_ACTIVES, NIGHT_ACTIVES, type ActiveClass, type Step } from '../engine/week.js'
 import type { Product } from './shelf.js'
 
 /** A product read from its page, for the person to check before it's added. */
@@ -16,18 +16,33 @@ export type FoundProduct = {
 /** What a pasted link turned out to be. Nothing is saved yet. */
 export type LinkResult = { kind: 'inLibrary'; product: Product } | ({ kind: 'found' } & FoundProduct) | { kind: 'notProduct' }
 
-/** Whether an answer from `POST /api/link` has the shape the screens need. */
+const STEPS: Step[] = ['cleanse', 'treat', 'moisturise', 'protect', 'other']
+const isStep = (v: unknown) => STEPS.includes(v as Step)
+const isActive = (v: unknown) => [...NIGHT_ACTIVES, ...MORNING_ACTIVES].includes(v as ActiveClass)
+const isText = (v: unknown) => typeof v === 'string'
+
+/** Whether an answer from `POST /api/link` has everything the screens read. */
 export function isLinkResult(data: unknown): data is LinkResult {
-  const r = data as Partial<Record<string, unknown>> | null | undefined
-  if (r?.kind === 'notProduct') return true
-  if (r?.kind === 'inLibrary') return typeof (r.product as Product | undefined)?.id === 'string'
-  return r?.kind === 'found' && typeof r.name === 'string' && typeof r.step === 'string' && Array.isArray(r.actives)
+  const r = (data ?? {}) as Record<string, unknown>
+  switch (r.kind) {
+    case 'notProduct':
+      return true
+    case 'found':
+      return isText(r.name) && (r.brand === null || isText(r.brand)) && isStep(r.step) && Array.isArray(r.actives) && r.actives.every(isActive) && typeof r.ingredientsRead === 'boolean'
+    case 'inLibrary': {
+      const p = (r.product ?? {}) as Record<string, unknown>
+      return [p.id, p.name, p.brand, p.defaultUsage].every(isText) && isStep(p.step) && (p.activeClass === null || isActive(p.activeClass)) && Array.isArray(p.keyIngredients) && p.keyIngredients.every(isText)
+    }
+    default:
+      return false
+  }
 }
 
 /**
  * The link in what someone typed or pasted, if there is one. Shop apps share
  * "Look at this https://…", and browsers may copy "shop.com/…" without https.
- * A bare "st.ives" is a search.
+ * A bare "st.ives" is a search. Punctuation from the sentence around it isn't
+ * part of the link.
  */
 export const linkIn = (text: string): string | null =>
-  text.match(/https?:\/\/\S+/i)?.[0] ?? text.match(/^\s*((?:[a-z\d-]+\.)+[a-z]{2,}\/\S*)\s*$/i)?.[1] ?? null
+  (text.match(/https?:\/\/[^\s/]+\.\S+/i)?.[0] ?? text.match(/^\s*((?:[a-z\d-]+\.)+[a-z]{2,}\/\S*)\s*$/i)?.[1])?.replace(/[).,;:!?'"”’\]>]+$/, '') ?? null

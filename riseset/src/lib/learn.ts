@@ -2,6 +2,7 @@ import { ARTICLES, type Article, type ArticleId, type Section } from '../content
 import type { ActiveClass, ShelfItem } from '../engine/week'
 import type { Week } from './today'
 import { shortDay } from './week'
+import { joinWithAnd } from './text'
 
 export const SECTIONS: { id: Section; title: string }[] = [
   { id: 'basics', title: 'The basics' },
@@ -49,9 +50,6 @@ export function articleForItem(item: Pick<ShelfItem, 'activeClass' | 'step'>): A
   return item.step === 'protect' ? articleById('sunscreen') : null
 }
 
-/** "Tue and Sat", "Mon, Wed and Fri" */
-const listDays = (days: string[]) => (days.length < 2 ? days.join('') : `${days.slice(0, -1).join(', ')} and ${days.at(-1)}`)
-
 /** "In your routine": when this week's plan uses the article's active (nights named), or null. */
 export function routineLine(article: Article, week: Week | null): string | null {
   if (!week || !article.actives) return null
@@ -60,7 +58,7 @@ export function routineLine(article: Article, week: Week | null): string | null 
   const nights = week.nights.filter((n) => n.active?.activeClass && article.actives!.includes(n.active.activeClass))
   if (!nights.length) return null
   const noun = nights.every((n) => n.active!.activeClass === 'retinoid') ? 'retinoid' : 'active'
-  const days = listDays(nights.map((n) => shortDay(n.date)))
+  const days = joinWithAnd(nights.map((n) => shortDay(n.date)))
   return nights.length === 1
     ? `${days} is your ${noun} night, followed by recovery`
     : `${days} are ${noun} nights, each followed by recovery`

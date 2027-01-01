@@ -5,7 +5,7 @@ import { DayChip } from '../components/DayChip'
 import { NavBar } from '../components/NavBar'
 import { ProductHead } from '../components/ProductHead'
 import { QuizOption } from '../components/QuizOption'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { isLinkResult, linkIn, type FoundProduct } from '../lib/productLink'
 import {
   ACTIVE_LABEL,
@@ -26,8 +26,9 @@ import { CheckDetails, PasteIngredients } from './AddByLink'
 import { AlreadyHave, type NewProduct } from './AlreadyHave'
 
 export const SEARCH_DELAY_MS = 250
-/** Longer for links, so one typed by hand isn't opened at every letter. */
-export const LINK_DELAY_MS = 500
+/** A pasted link is whole; one typed by hand gets time to be finished. */
+export const LINK_DELAY_MS = 300
+export const TYPED_LINK_DELAY_MS = 1500
 
 type View = { kind: 'search' } | { kind: 'confirm'; product: Product }
   /** `from` is where Back goes, when that isn't the search. */
@@ -87,7 +88,9 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
     setError(null)
     try {
       const now = tried ? await savedShelf() : shelf
-      const addedBefore = (i: ShelfRow) => i.inUse && i.name === product.name && i.activeClass === product.activeClass && !shelf.some((s) => s.id === i.id)
+      // One typed in or read from a link may have been corrected since, so all of it has to match.
+      const sameDetails = (i: ShelfRow) => 'productId' in body || (i.step === product.step && i.brand === product.brand)
+      const addedBefore = (i: ShelfRow) => i.inUse && i.name === product.name && i.activeClass === product.activeClass && sameDetails(i) && !shelf.some((s) => s.id === i.id)
       const entry = retiredEntry(body) ?? now.find(addedBefore)
       if (entry) {
         const change = { inUse: true, usage: body.usage ?? product.usage, ...(body.retire && { retire: body.retire }) }
@@ -143,7 +146,7 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
           start={view.text}
           onBack={() => back()}
           onRead={(found, text) => show(found, { ...view, text })}
-          onSkip={(text) => fillIn(view.found, { ...view, text })}
+          onSkip={(found, text) => fillIn(found, { ...view, text })}
         />
       )
     case 'alreadyHave':
@@ -165,6 +168,8 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
   }
 }
 
+const isTyping = (before: string, after: string) => after.slice(0, -1) === before || before.slice(0, -1) === after
+
 /** Debounced search of the catalogue, or a look at a pasted product link; products already on the shelf can't be added twice. */
 function Search({ shelf, onCancel, onPick, onFound, onByName }: {
   shelf: ShelfRow[]
@@ -177,6 +182,8 @@ function Search({ shelf, onCancel, onPick, onFound, onByName }: {
   const [results, setResults] = useState<{ query: string; products: Product[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notProduct, setNotProduct] = useState(false)
+  /** The last change was more than one letter added or removed at the end. */
+  const [pasted, setPasted] = useState(false)
   const q = query.trim()
   const link = linkIn(q)
   const owned = new Set(shelf.filter((i) => i.inUse && i.productId).map((i) => i.productId))
@@ -190,16 +197,16 @@ function Search({ shelf, onCancel, onPick, onFound, onByName }: {
         const result = await api<unknown>('link', { method: 'POST', body: { url: link } })
         if (cancelled) return
         setError(null)
-        if (!isLinkResult(result)) throw new Error('We couldn’t read that link. Try again in a moment.')
+        if (!isLinkResult(result)) throw new Error('Unexpected answer')
         if (result.kind === 'found') return onFound(result)
         if (result.kind === 'notProduct') setNotProduct(true)
         // One already on the shelf shows as a result, which can't be added twice.
         else if (owned.has(result.product.id)) setResults({ query: q, products: [result.product] })
         else onPick(result.product)
       } catch (e) {
-        if (!cancelled) setError((e as Error).message)
+        if (!cancelled) setError(e instanceof ApiError ? e.message : 'We couldn’t read that link. Try again in a moment, or add it by name.')
       }
-    }, LINK_DELAY_MS)
+    }, pasted ? LINK_DELAY_MS : TYPED_LINK_DELAY_MS)
     return () => { cancelled = true; clearTimeout(id) }
     // The shelf can't change while this screen is open.
   }, [q])
@@ -236,7 +243,7 @@ function Search({ shelf, onCancel, onPick, onFound, onByName }: {
             aria-describedby={notProduct ? 'link-error' : q.length < 2 ? 'link-help' : undefined}
             autoFocus
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setPasted(!isTyping(query, e.target.value)); setQuery(e.target.value) }}
           />
         </label>
         {q.length < 2 && <p id="link-help" className="footnote secondary">Paste the link to a product page from a brand or shop.</p>}

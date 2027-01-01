@@ -315,7 +315,7 @@ button.product-row:focus-visible { outline: 2px solid var(--accent); outline-off
 /* Figma puts content 8pt under the nav bar; the screen's 20pt gap applies elsewhere. */
 .nav-bar + * { margin-top: -12px; }
 .nav-bar__title { margin: 0; text-align: center; }
-.nav-bar__button { padding: 0; font: var(--text-body); }
+.nav-bar__button { min-width: 44px; padding: 0; text-align: left; font: var(--text-body); }
 .search-field { display: flex; align-items: center; gap: var(--space-8); min-height: 44px; padding: 0 var(--space-12); border-radius: var(--radius-md); background: var(--bg-sunken); color: var(--label-secondary); }
 .search-field input { flex: 1; min-width: 0; border: 0; background: none; color: var(--label-primary); font: var(--text-body); outline: none; }
 .search-field input::placeholder { color: var(--label-secondary); }

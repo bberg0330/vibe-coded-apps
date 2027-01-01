@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { PlanContext, Product, ShelfRow } from '../lib/shelf'
-import { AddProduct, LINK_DELAY_MS } from './AddProduct'
+import { AddProduct, LINK_DELAY_MS, TYPED_LINK_DELAY_MS } from './AddProduct'
 
 const api = vi.hoisted(() => vi.fn())
 vi.mock('../lib/api', async (orig) => ({ ...(await orig<typeof import('../lib/api')>()), api }))
@@ -104,6 +104,38 @@ describe('adding a product by link', () => {
     expect(screen.getByText('Retinol or retinal')).toBeInTheDocument()
     click('Back')
     expect(screen.getByLabelText('Ingredients list')).toHaveValue(`${LIST}, Retinol`)
+  })
+
+  it('keeps an active from part of a list when filling it in by hand', async () => {
+    await paste(found({ actives: [], ingredientsRead: false }))
+    fireEvent.change(screen.getByLabelText('Ingredients list'), { target: { value: 'Niacinamide, Retinol' } })
+    click('Fill it in myself')
+    expect(screen.getByRole('radio', { name: 'Retinol or retinal' })).toBeChecked()
+  })
+
+  it('waits for a link typed by hand to be finished', async () => {
+    api.mockResolvedValue(found())
+    render(<AddProduct shelf={shelf} plan={plan} onAdded={() => {}} onClose={() => {}} />)
+    type('shop.com/p/ni')
+    type('shop.com/p/nig')
+    await settle()
+    expect(api).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(TYPED_LINK_DELAY_MS) })
+    expect(api).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a correction made after a save whose answer was lost', async () => {
+    await paste(found({ actives: [] }))
+    api.mockRejectedValueOnce(new Error('offline'))
+    click('Looks right, add it')
+    await act(async () => {})
+    click('Change details')
+    fireEvent.click(screen.getByRole('radio', { name: 'Moisturiser' }))
+    api.mockResolvedValueOnce({ shelf: [...shelf, row({ id: 'lost', name: 'Night Serum', brand: 'Acme' })] })
+    api.mockResolvedValueOnce({ item: row({ name: 'Night Serum', brand: 'Acme', step: 'moisturise' }) })
+    click('Add to shelf')
+    await act(async () => {})
+    expect(api.mock.lastCall![1]).toMatchObject({ method: 'POST', body: { custom: { step: 'moisturise' } } })
   })
 
   it('keeps an active from the name when the pasted list doesn’t show it', async () => {

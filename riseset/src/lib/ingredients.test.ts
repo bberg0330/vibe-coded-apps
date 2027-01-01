@@ -42,6 +42,7 @@ describe('strong actives on an ingredients list', () => {
 
   it('doesn’t claim anything about text that isn’t a whole list', () => {
     expect(activesOnList('')).toBeNull()
+    expect(activesOnList(`${list()},`)).toBeNull()
     expect(activesOnList('Ceramides, hyaluronic acid')).toBeNull()
     expect(activesOnList(`Inactive ingredients: ${list()}`)).toBeNull()
     for (const text of [`${list()}...`, `${list()} Read more`, `Key ingredients: ${list()}`, `Free from: ${list()}`, `Inactive: ${list()}`, `Other ingredients: ${list()}`, `${list()}, レチノール`])

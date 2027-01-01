@@ -5,6 +5,8 @@ describe('finding a link in the search box', () => {
     ['https://shop.com/p/serum', 'https://shop.com/p/serum'],
     [' shop.com/p/serum ', 'shop.com/p/serum'],
     ['CeraVe Cream https://a.co/d/abc', 'https://a.co/d/abc'],
+    ['(https://shop.com/p/serum).', 'https://shop.com/p/serum'],
+    ['https://sh', null],
     ['st.ives', null],
     ['retinol 0.3%', null],
     ['AHA/BHA toner', null],
@@ -12,8 +14,20 @@ describe('finding a link in the search box', () => {
   ])('%s', (text, link) => expect(linkIn(text)).toBe(link))
 })
 
-it('only trusts answers with the shape the screens need', () => {
-  expect(isLinkResult({ kind: 'notProduct' })).toBe(true)
-  expect(isLinkResult({ kind: 'found', name: '', brand: null, step: 'treat', actives: [], ingredientsRead: false })).toBe(true)
-  for (const bad of [null, undefined, {}, 'x', { kind: 'found' }, { kind: 'inLibrary' }]) expect(isLinkResult(bad)).toBe(false)
+describe('checking the server’s answer', () => {
+  const found = { kind: 'found', name: '', brand: null, step: 'treat', actives: ['bha'], ingredientsRead: false }
+  const product = { id: 'p1', brand: 'Acme', name: 'Serum', step: 'treat', activeClass: null, keyIngredients: [], defaultUsage: 'auto' }
+
+  it('accepts each kind', () => {
+    for (const ok of [{ kind: 'notProduct' }, found, { kind: 'inLibrary', product }]) expect(isLinkResult(ok)).toBe(true)
+  })
+
+  it('refuses anything the screens couldn’t show', () => {
+    const bad = [
+      null, undefined, {}, 'x', { kind: 'found' }, { kind: 'inLibrary' },
+      { ...found, step: 'polish' }, { ...found, actives: ['zinc'] }, { ...found, brand: {} }, { ...found, ingredientsRead: undefined },
+      { kind: 'inLibrary', product: { ...product, keyIngredients: undefined } },
+    ]
+    for (const b of bad) expect(isLinkResult(b)).toBe(false)
+  })
 })

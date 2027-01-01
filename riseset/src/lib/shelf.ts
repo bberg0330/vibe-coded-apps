@@ -228,6 +228,15 @@ export const ACTIVE_LABEL: Record<ActiveClass, string> = {
   benzoyl_peroxide: 'Benzoyl peroxide',
 }
 
+/** An active inside a sentence: "It also has an AHA (glycolic or lactic acid)." */
+export const ACTIVE_PHRASE: Record<ActiveClass, string> = {
+  retinoid: 'a retinoid',
+  aha: 'an AHA (glycolic or lactic acid)',
+  bha: 'a BHA (salicylic acid)',
+  vitamin_c: 'vitamin C',
+  benzoyl_peroxide: 'benzoyl peroxide',
+}
+
 /** The one-line usage hint under a product's ingredients. */
 export function activeHint(c: ActiveClass | null): string | null {
   switch (c) {
