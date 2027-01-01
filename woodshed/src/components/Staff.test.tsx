@@ -1,0 +1,55 @@
+import { render, screen } from '@testing-library/react'
+import { parsePitch } from '../music/pitch'
+import type { Score } from '../notation/score'
+import { Staff } from './Staff'
+
+// VexFlow can't draw in jsdom. What it is asked to draw is tested in layout.test.ts.
+const engrave = vi.hoisted(() => vi.fn())
+vi.mock('../notation/engrave', () => ({ engrave, loadMusicFont: () => Promise.resolve() }))
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1100)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(370)
+  const style = document.createElement('style')
+  style.textContent = '.staff { --staff-space: 34px; line-height: 38px; padding-left: 34px }'
+  document.head.append(style)
+  return () => {
+    style.remove()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  }
+})
+
+const score: Score = {
+  clef: 'treble',
+  measures: [
+    [
+      { pitch: parsePitch('E5'), mark: 'right' },
+      { pitch: parsePitch('F5'), mark: 'current', playedInstead: parsePitch('G5') },
+      { pitch: parsePitch('G5'), label: 'G' },
+    ],
+  ],
+}
+
+test('marks the notes once the music is drawn', async () => {
+  const { container } = render(<Staff score={score} label="Three notes" />)
+  expect(container.querySelector('.staff__check')).toBeNull()
+
+  await screen.findByText('G')
+  expect(engrave).toHaveBeenCalledWith(expect.any(SVGGElement), score, expect.objectContaining({ space: 34 }))
+  for (const mark of ['check', 'column', 'pointer', 'cross']) {
+    expect(container.querySelectorAll(`.staff__${mark}`)).toHaveLength(1)
+  }
+})
+
+test('tells a screen reader what the music is', () => {
+  render(<Staff score={score} label="Note 2 of 3" />)
+  expect(screen.getByRole('img', { name: 'Note 2 of 3' })).toBeInTheDocument()
+})
