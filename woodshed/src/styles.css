@@ -362,6 +362,87 @@ button {
   color: var(--feedback-right);
 }
 
+/* Staff. A screen sets its height, and may set --staff-space: the gap between
+   two lines, which everything on the staff is sized by. Its font is the one
+   note names are in. --staff-ends: open runs the lines off both edges. */
+
+.staff {
+  --staff-space: 34px;
+
+  position: relative;
+  overflow: hidden;
+  padding-inline: var(--staff-space);
+  border-radius: var(--radius-paper);
+  background: var(--paper-base);
+  color: var(--paper-ink);
+  font: var(--type-title);
+}
+
+.staff__music {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.staff__column {
+  fill: var(--paper-mark);
+  rx: 14px;
+}
+
+.staff__pointer,
+.staff__label {
+  fill: var(--paper-ink);
+}
+
+.staff__check,
+.staff__cross {
+  fill: none;
+  stroke: var(--paper-right);
+  stroke-width: 0.16;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.staff__cross {
+  stroke: var(--paper-wrong);
+}
+
+.staff__label {
+  dominant-baseline: central;
+  text-anchor: middle;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .staff {
+    --staff-space: 23px;
+
+    padding-inline: var(--space-16);
+    font: var(--type-title-small);
+  }
+
+  .staff--edge-to-edge {
+    --staff-ends: open;
+
+    padding-inline: max(var(--space-48), var(--safe-side));
+    border-radius: 0;
+  }
+
+  .staff--edge-to-edge .staff__column {
+    rx: 0;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .staff {
+    --staff-space: 23px;
+
+    padding-inline: var(--space-16);
+  }
+}
+
 /* Tuner gauge. Sizes are the Mac and iPad ones; the phone layouts set their own. */
 
 .gauge {
