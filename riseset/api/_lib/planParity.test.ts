@@ -1,8 +1,8 @@
 import { addDays, isoDay } from '../../src/lib/days'
-import { planContext, turnsPreview, weekFor, type ShelfRow } from '../../src/lib/shelf'
+import { planContext, putBack, turnsPreview, weekFor, withItem, type ShelfRow } from '../../src/lib/shelf'
 import type { Week } from '../../src/lib/today'
 import { fakeStore } from './fakeStore'
-import { addSkinCheckin, addToShelf, getMe, getWeek, putProfile, setCheck } from './handlers'
+import { addSkinCheckin, addToShelf, getMe, getWeek, putProfile, setCheck, updateShelf } from './handlers'
 import type { Product } from './store'
 
 const product = (id: string, activeClass: Product['activeClass'], step: Product['step'] = 'treat'): Product => ({
@@ -64,5 +64,21 @@ describe('the app’s plan matches the server’s', () => {
     const after = (await getWeek(store, ME, tuesday)).body as Week
     const names = after.nights.flatMap((n) => (n.active ? [n.active.name.replace('Brand ', '')] : []))
     expect(preview.turns.slice(0, names.length).map((t) => t.name)).toEqual(names)
+  })
+
+  it.each([false, true])('for a product brought back in its old place (retired this week: %s)', async (thisWeek) => {
+    const store = await setUp()
+    const at = (day: number) => new Date(Date.UTC(2026, 11, day, 15))
+    const find = async (name: string) => (await plans(store, at(10))).shelf.find((s) => s.name === name)!
+    const retinal = await find('retinal')
+    await updateShelf(store, ME, retinal.id, { inUse: false }, at(thisWeek ? 9 : 1))
+    const { ctx, shelf } = await plans(store, at(10))
+    const old = shelf.find((s) => s.id === retinal.id)!
+    const preview = turnsPreview(withItem(shelf, putBack(old, 'auto', ctx.changesOn)), old.id, ctx)
+    await updateShelf(store, ME, retinal.id, { inUse: true, usage: 'auto' }, at(10))
+    const after = (await getWeek(store, ME, at(10))).body as Week
+    const names = after.nights.flatMap((n) => (n.active ? [n.active.name.replace('Brand ', '')] : []))
+    expect(names).toHaveLength(2)
+    expect(preview.turns.slice(0, 2).map((t) => t.name)).toEqual(names)
   })
 })

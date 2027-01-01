@@ -5,7 +5,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
  * focus is trapped and Esc closes it; focus goes back to the opener afterwards.
  * CSS class: .sheet
  */
-export function Sheet({ labelledBy, onClose, children }: { labelledBy: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ labelledBy, className = '', onClose, children }: { labelledBy: string; className?: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current
@@ -19,7 +19,7 @@ export function Sheet({ labelledBy, onClose, children }: { labelledBy: string; o
     }
   }, [])
   return (
-    <dialog ref={ref} className="sheet" aria-labelledby={labelledBy} onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose() }}>
+    <dialog ref={ref} className={`sheet ${className}`.trim()} aria-labelledby={labelledBy} onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose() }}>
       <div className="sheet__grabber" aria-hidden="true" />
       {children}
     </dialog>

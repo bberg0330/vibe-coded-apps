@@ -1,8 +1,11 @@
 import { SendFeedback } from '../components/SendFeedback'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../components/Button'
 import { ProductRow } from '../components/ProductRow'
-import { schedules, sections, type PlanContext, type ShelfRow } from '../lib/shelf'
+import { ProductSheet } from '../components/ProductSheet'
+import { changeProduct, type ShelfChange } from '../lib/saveShelf'
+import { sameKindScheduled, schedules, sections, sheetState, withItem, withRetired, type PlanContext, type ShelfRow } from '../lib/shelf'
+import { AlreadyHave } from './AlreadyHave'
 
 type Filter = 'all' | 'morning' | 'night' | 'addon'
 const FILTERS: { value: Filter; label: string }[] = [
@@ -12,14 +15,91 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'addon', label: 'Add-ons' },
 ]
 
-/** The user's products, grouped by step (Figma "Shelf — Your products" and "Shelf — Empty"). */
-export function Shelf({ shelf, plan, onAdd }: { shelf: ShelfRow[]; plan: PlanContext; onAdd: () => void }) {
+const rowId = (id: string) => `shelf-${id}`
+
+type Props = {
+  shelf: ShelfRow[]
+  plan: PlanContext
+  onAdd: () => void
+  /** Called with the new shelf once a change is saved. */
+  onChanged: (shelf: ShelfRow[]) => void
+  /** The tab bar; hidden while choosing how to use two products. */
+  tabs?: ReactNode
+}
+
+/** The user's products, grouped by step (Figma "Shelf — With Retired" and "Shelf — Empty"); tap one to change it. */
+export function Shelf({ shelf, plan, onAdd, onChanged, tabs }: Props) {
   const [filter, setFilter] = useState<Filter>('all')
+  const [openId, setOpenId] = useState<string | null>(null)
+  /** The product going back into the week, and the ones of its kind already there. */
+  const [choosing, setChoosing] = useState<{ item: ShelfRow; change: ShelfChange; owned: ShelfRow[] } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
   const schedule = useMemo(() => schedules(shelf, plan), [shelf, plan])
   const inUse = shelf.filter((i) => i.inUse)
+  const open = shelf.find((i) => i.id === openId)
 
-  if (!inUse.length) {
+  // Saving can move a row to another group, and the choice screen replaces the list: put focus back on the row.
+  const title = useRef<HTMLHeadingElement>(null)
+  const [returnTo, setReturnTo] = useState<string | null>(null)
+  useEffect(() => {
+    if (returnTo === null) return
+    ;(document.getElementById(rowId(returnTo)) ?? title.current)?.focus()
+    setReturnTo(null)
+  }, [returnTo])
+
+  function leave(id: string) {
+    setOpenId(null)
+    setChoosing(null)
+    setFailed(false)
+    setReturnTo(id)
+  }
+
+  async function save(item: ShelfRow, change: ShelfChange) {
+    setSaving(true)
+    try {
+      const saved = await changeProduct(item.id, change, failed)
+      onChanged(withItem(withRetired(shelf, change.retire ?? [], saved.startedOn ?? plan.changesOn), saved))
+      leave(item.id)
+    } catch {
+      setFailed(true)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /** Puts a product in the week, asking how first if one of its kind is already there. */
+  function use(item: ShelfRow) {
+    const usage = item.usage === 'not_scheduled' || item.inUse ? 'auto' : item.usage
+    const change: ShelfChange = { inUse: true, usage }
+    const owned = sameKindScheduled(shelf, { ...item, usage }, plan)
+    if (!owned.length) { void save(item, change); return }
+    setOpenId(null)
+    setFailed(false)
+    setChoosing({ item, change, owned })
+  }
+
+  if (choosing) {
+    const { item, change, owned } = choosing
     return (
+      <AlreadyHave
+        fromShelf
+        product={{ ...item, usage: change.usage ?? item.usage }}
+        existing={item}
+        owned={owned}
+        shelf={shelf}
+        plan={plan}
+        saving={saving}
+        failed={failed}
+        onSave={(choice) => void save(item, { ...change, ...choice })}
+        onCancel={() => leave(item.id)}
+      />
+    )
+  }
+
+  if (!shelf.length) {
+    return (
+      <div className="tabbed__page">
       <main className="screen shelf">
         <h1 className="large-title">Shelf</h1>
         <div className="stack stack--center empty-state">
@@ -36,6 +116,8 @@ export function Shelf({ shelf, plan, onAdd }: { shelf: ShelfRow[]; plan: PlanCon
           <Button onClick={onAdd}>Add your first product</Button>
         </div>
       </main>
+      {tabs}
+      </div>
     )
   }
 
@@ -45,12 +127,13 @@ export function Shelf({ shelf, plan, onAdd }: { shelf: ShelfRow[]; plan: PlanCon
     .filter((s) => s.items.length)
 
   return (
+    <div className="tabbed__page">
     <main className="screen shelf">
       <header className="shelf__header">
         <div className="shelf__titles">
-          <h1 className="large-title">Shelf</h1>
+          <h1 ref={title} tabIndex={-1} className="large-title">Shelf</h1>
           <p className="subheadline">
-            {inUse.length === 1 ? '1 product' : `${inUse.length} products`}. Your week is built from these.
+            {inUse.length === 1 ? '1 product. Tap it' : `${inUse.length} products. Tap one`} to change it.
           </p>
         </div>
         <button type="button" className="fab" aria-label="Add a product" onClick={onAdd}>+</button>
@@ -74,7 +157,7 @@ export function Shelf({ shelf, plan, onAdd }: { shelf: ShelfRow[]; plan: PlanCon
           <ul className="list">
             {g.items.map((i) => {
               const when = schedule.get(i.id)!
-              return <ProductRow key={i.id} name={i.name} brand={i.brand} schedule={when.label} tone={when.tone} />
+              return <ProductRow key={i.id} id={rowId(i.id)} onSelect={() => { setFailed(false); setOpenId(i.id) }} name={i.name} brand={i.brand} schedule={when.label} tone={when.tone} />
             })}
           </ul>
         </section>
@@ -82,5 +165,21 @@ export function Shelf({ shelf, plan, onAdd }: { shelf: ShelfRow[]; plan: PlanCon
       {!groups.length && <p className="footnote secondary">Nothing here yet.</p>}
       <SendFeedback screen="shelf" />
     </main>
+    {tabs}
+    {open && (
+      <ProductSheet
+        name={open.name}
+        brand={open.brand}
+        schedule={schedule.get(open.id)!.label}
+        state={sheetState(shelf, open, plan)}
+        saving={saving}
+        failed={failed}
+        onSchedule={() => use(open)}
+        onBringBack={() => use(open)}
+        onRetire={() => void save(open, { inUse: false })}
+        onClose={() => leave(open.id)}
+      />
+    )}
+    </div>
   )
 }

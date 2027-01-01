@@ -12,11 +12,13 @@ import {
   sameKindScheduled,
   STEP_OPTIONS,
   USAGE_OPTIONS,
+  withItem,
   withRetired,
   type PlanContext,
   type Product,
   type ShelfRow,
 } from '../lib/shelf'
+import { changeProduct, savedShelf, stillInUse } from '../lib/saveShelf'
 import { AlreadyHave, type NewProduct } from './AlreadyHave'
 
 export const SEARCH_DELAY_MS = 250
@@ -43,6 +45,9 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  /** This product's retired entry, which comes back instead of being added twice. */
+  const retiredEntry = (body: AddBody) => ('productId' in body ? shelf.find((i) => !i.inUse && i.productId === body.productId) : undefined)
+
   /** Asks how to use the products together if one of this kind is already scheduled; otherwise adds it. */
   function add(body: AddBody, product: NewProduct) {
     setError(null)
@@ -56,12 +61,12 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
    * lost after it saved, or another device may have retired a product since.
    */
   async function saveAgain(body: AddBody, product: NewProduct) {
+    if (retiredEntry(body)) return save(body, body.retire, true)
     setSaving(true)
     try {
-      const me = await api<{ shelf?: ShelfRow[] }>('me')
-      const current = Array.isArray(me?.shelf) ? me.shelf : shelf
+      const current = await savedShelf()
       const saved = current.find((i) => i.inUse && i.name === product.name && i.activeClass === product.activeClass && !shelf.some((s) => s.id === i.id))
-      const retire = body.retire?.filter((id) => current.some((i) => i.id === id && i.inUse))
+      const retire = body.retire && stillInUse(body.retire, current)
       if (saved) finish(saved, body.retire)
       else await save({ ...body, ...(retire && { retire }) }, body.retire)
     } catch (e) {
@@ -73,17 +78,22 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
 
   /** Shows the saved product; `retired` are the products it replaced. */
   function finish(item: ShelfRow, retired: string[] = []) {
-    const after = [...withRetired(shelf, retired, item.startedOn ?? plan.changesOn), item]
+    const after = withItem(withRetired(shelf, retired, item.startedOn ?? plan.changesOn), item)
     onAdded(after)
     // Only a night active moves the week around; anything else goes straight back.
     if (isNightActive(item) && fitsYourWeek(shelf, after, item.id, plan).scheduled) setView({ kind: 'fits', added: item, before: shelf, after })
     else onClose()
   }
 
-  async function save(body: AddBody, retired = body.retire) {
+  async function save(body: AddBody, retired = body.retire, again = false) {
     setSaving(true)
     setError(null)
     try {
+      const entry = retiredEntry(body)
+      if (entry) {
+        finish(await changeProduct(entry.id, { inUse: true, usage: body.usage, retire: body.retire }, again), retired)
+        return
+      }
       const { item } = await api<{ item?: ShelfRow }>('shelf', { method: 'POST', body })
       if (!item || typeof item.id !== 'string') throw new Error('We couldn’t add it. Try again in a moment.')
       finish(item, retired)
@@ -107,6 +117,7 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
       return (
         <AlreadyHave
           product={view.product}
+          existing={retiredEntry(view.body)}
           owned={view.owned}
           shelf={shelf}
           plan={plan}

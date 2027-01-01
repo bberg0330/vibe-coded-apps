@@ -235,10 +235,7 @@ export default function App() {
   )
   return (
     <div className="tabbed">
-      <div className="tabbed__page">
-        <Shelf shelf={shelf} plan={plan} onAdd={() => { setAddFrom('shelf'); setStage('add') }} />
-        {tabs}
-      </div>
+      <Shelf shelf={shelf} plan={plan} onAdd={() => { setAddFrom('shelf'); setStage('add') }} onChanged={setShelf} tabs={tabs} />
       {checkinSheet}
     </div>
   )

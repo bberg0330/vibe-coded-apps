@@ -1,6 +1,6 @@
 import { isoDay } from './days'
 import type { Week } from './today'
-import { fitsYourWeek, mondayOf, planContext, sameKindScheduled, schedules, sections, turnsPreview, withRetired, type PlanContext, type ShelfRow } from './shelf'
+import { fitsYourWeek, mondayOf, planContext, sameKindScheduled, schedules, sections, sheetState, turnsPreview, withRetired, type PlanContext, type ShelfRow } from './shelf'
 
 const row = (over: Partial<ShelfRow> & Pick<ShelfRow, 'id' | 'step'>): ShelfRow => ({
   productId: null, brand: null, name: over.id, activeClass: null, usage: 'auto', inUse: true, ...over,
@@ -32,13 +32,41 @@ describe('shelf', () => {
     expect(schedules(shelf, ctx(now, true)).get('retinal')).toMatchObject({ label: 'Not scheduled', filters: [] })
   })
 
-  it('groups the shelf by step and leaves retired items out', () => {
+  it('groups the shelf by step with retired items last', () => {
     const shelf = [...basics, row({ id: 'old', step: 'treat', inUse: false }), row({ id: 'patch', step: 'other', usage: 'as_needed' })]
     expect(sections(shelf).map((s) => [s.title, s.items.map((i) => i.id)])).toEqual([
       ['Cleanse', ['cleanser']],
       ['Moisturise & protect', ['cream', 'spf']],
       ['Add-ons', ['patch']],
+      ['Retired', ['old']],
     ])
+  })
+
+  describe('what a product’s sheet offers', () => {
+    const retinal = row({ id: 'r', step: 'treat', activeClass: 'retinoid' })
+    const bha = row({ id: 'b', step: 'treat', activeClass: 'bha' })
+    const lactic = row({ id: 'a', step: 'treat', activeClass: 'aha' })
+    const state = (item: ShelfRow, others: ShelfRow[] = [], pregnant = false) => sheetState([...basics, ...others, item], item, ctx(now, pregnant))
+
+    it('follows whether it is in the week', () => {
+      expect(state(retinal)).toBe('in-use')
+      expect(state(retinal, [{ ...retinal, id: 'r2' }, bha])).toBe('in-use') // waiting its turn
+      expect(state({ ...retinal, usage: 'not_scheduled' })).toBe('not-scheduled')
+      expect(state({ ...retinal, inUse: false })).toBe('retired')
+      expect(state(row({ id: 'p', step: 'other', usage: 'as_needed' }))).toBe('in-use')
+    })
+
+    it('says there is no room for an AHA next to a retinoid and a BHA, however it is set', () => {
+      expect(state(lactic, [retinal, bha])).toBe('no-room')
+      expect(state({ ...lactic, usage: 'not_scheduled' }, [retinal, bha])).toBe('no-room')
+      expect(state({ ...lactic, usage: 'not_scheduled' }, [retinal])).toBe('not-scheduled')
+    })
+
+    it('never offers to schedule a retinoid during pregnancy, or a second moisturiser', () => {
+      expect(state(retinal, [], true)).toBe('left-out')
+      expect(state({ ...retinal, usage: 'not_scheduled' }, [], true)).toBe('left-out')
+      expect(state(row({ id: 'm2', step: 'moisturise' }))).toBe('left-out')
+    })
   })
 
   it('shows where a new active lands and keeps it apart from the existing one', () => {
