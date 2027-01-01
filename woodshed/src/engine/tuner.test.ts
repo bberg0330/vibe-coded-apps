@@ -85,6 +85,12 @@ test('a picked string is not judged by an older one ringing', () => {
   expect(verdictOn(play(picked, fifth, -20, 0.2, 3))).toBe('a little low')
 })
 
+test('picking the same string again forgets how long it was in tune', () => {
+  const held = play(startTuning(STANDARD_TUNING), sixth, 0, 0.3)
+  const again = chooseString(held, sixth!)
+  expect(verdictOn(ring(again, sixth, 0, 1, 0.3))).toBe('waiting')
+})
+
 test('a string that an older one drowns out is never called too low', () => {
   // The listener hears either of these, in tune over a ringing 6th, as a low E.
   const start = startTuning(STANDARD_TUNING)

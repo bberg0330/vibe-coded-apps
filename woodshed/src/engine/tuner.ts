@@ -73,7 +73,7 @@ const UNHEARD = {
   inTuneSince: null,
 } as const
 
-/** Goes to the string the learner picked, tuned or not, and waits for it to be plucked afresh. */
+/** Goes to the string the learner picked or asked to hear, tuned or not, and waits for it to be plucked afresh. */
 export function chooseString(state: TunerState, string: GuitarString): TunerState {
   const tuned = state.tuned.filter((number) => number !== string.number)
   return { ...state, current: string, tuned, justTuned: null, ...UNHEARD }
