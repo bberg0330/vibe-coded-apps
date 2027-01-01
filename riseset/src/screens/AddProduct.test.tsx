@@ -5,7 +5,7 @@ import { AddProduct, SEARCH_DELAY_MS } from './AddProduct'
 const api = vi.hoisted(() => vi.fn())
 vi.mock('../lib/api', async (orig) => ({ ...(await orig<typeof import('../lib/api')>()), api }))
 
-const plan: PlanContext = { pregnant: false, today: new Date(2026, 11, 9), changesOn: '2026-12-09', pausedThrough: null }
+const plan: PlanContext = { pregnant: false, today: new Date(2026, 11, 9), changesOn: '2026-12-09', pauseStarts: [] }
 const basics: ShelfRow[] = (['cleanse', 'moisturise', 'protect'] as const).map((step) => ({
   id: step, productId: null, brand: null, name: step, step, activeClass: null, usage: 'auto', inUse: true,
 }))

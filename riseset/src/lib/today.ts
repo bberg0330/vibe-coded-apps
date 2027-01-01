@@ -1,7 +1,7 @@
 import { isIrritated } from './feeling'
 import { IRRITATION_PAUSE_NIGHTS } from '../engine/week'
 import type { ActiveClass, ShelfItem, Step } from '../engine/week'
-import { routineAt, type Reminders, type Routine } from './mode'
+import { isLastNightStill, routineAt, type Reminders, type Routine } from './mode'
 import { addDays, DAY_NAMES, daysBetween, parseDay, weekdayName } from './days'
 import { ACTIVE_LABEL } from './shelf'
 
@@ -25,8 +25,8 @@ export type Week = {
   /** Last night in full (it may sit in the previous week), plus whether its active was ticked. */
   lastNight: WeekNight & { activeName: string | null }
   checkinToday: Feeling | null
-  /** The last night an irritated check-in made recovery, even if it has passed (it still moves later turns). */
-  pausedThrough: string | null
+  /** The first night of each recovery pause from irritated skin, even ones that have passed (they still move later turns). */
+  pauseStarts: string[]
   /** The first night a change to the night actives applies: tonight, or tomorrow once tonight's is ticked. */
   changesOn: string
   /** A skin check-in has made nights recovery through `through`; `canUndo` while that check-in is today's. */
@@ -81,8 +81,7 @@ function morningWhy(steps: ShelfItem[]) {
  */
 export function currentRoutine(week: Week, now: Date): { routine: Routine; day: string } {
   const routine = routineAt(now, week.reminders)
-  const afterMidnight = routine === 'night' && now.getHours() * 60 + now.getMinutes() < week.reminders.evening - 120
-  return { routine, day: afterMidnight ? addDays(week.today, -1) : week.today }
+  return { routine, day: isLastNightStill(now, week.reminders) ? addDays(week.today, -1) : week.today }
 }
 
 /** The steps of one routine on one day, or null if the plan doesn't cover that day. */

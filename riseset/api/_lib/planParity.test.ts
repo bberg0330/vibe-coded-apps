@@ -49,6 +49,16 @@ describe('the app’s plan matches the server’s', () => {
     }
   })
 
+  it('after two check-ins in one week, for the nights already past too', async () => {
+    const store = await setUp()
+    const at = (d: number) => new Date(Date.UTC(2026, 11, d, 15))
+    await addSkinCheckin(store, ME, { feeling: 'red' }, at(7))
+    await addSkinCheckin(store, ME, { feeling: 'red' }, at(10))
+    const { week, shelf, ctx } = await plans(store, at(10))
+    expect(week.nights.every((n) => n.kind === 'recovery')).toBe(true)
+    expect(weekFor(shelf, ctx).nights.every((n) => n.kind === 'recovery')).toBe(true)
+  })
+
   it('when skin turns red on a night whose active is ticked', async () => {
     const store = await setUp()
     const at = (d: number) => new Date(Date.UTC(2026, 11, d, 23))

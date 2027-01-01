@@ -23,6 +23,7 @@
  * Dates are local calendar days (construct them with `new Date(y, m, d)`).
  */
 import { isoDay } from '../lib/days.js'
+import { isIrritated } from '../lib/feeling.js'
 
 
 export type Step = 'cleanse' | 'treat' | 'moisturise' | 'protect' | 'other'
@@ -82,7 +83,7 @@ export type PlanInput = {
 }
 
 export const MAX_ACTIVE_NIGHTS = 2
-/** How many nights (including the check-in day) stay recovery after irritated skin. */
+/** How many nights stay recovery after irritated skin, counting the pause's first night. */
 export const IRRITATION_PAUSE_NIGHTS = 3
 
 const NIGHT_ACTIVES: NightActiveClass[] = ['retinoid', 'bha', 'aha']
@@ -232,4 +233,4 @@ function buildMorning(usable: ShelfItem[], notes: string[]): ShelfItem[] {
 
 /** The first days (as day numbers) of the recovery nights that irritated skin asked for. */
 const irritationPauses = (checkins: SkinCheckin[]) =>
-  checkins.filter((c) => c.feeling === 'red' || c.feeling === 'tight').map((c) => dayNumber(c.day))
+  checkins.filter((c) => isIrritated(c.feeling)).map((c) => dayNumber(c.day))

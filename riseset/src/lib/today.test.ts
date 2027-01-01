@@ -20,7 +20,7 @@ const week = (over: Partial<Week> = {}): Week => ({
   lastNight: { date: '2026-12-08', kind: 'active', active: null, steps: [], reason: '', activeName: 'retinal', activeDone: false },
   checkinToday: null,
   ahead: [],
-  pausedThrough: null,
+  pauseStarts: [],
   changesOn: '2026-12-09',
   recovery: null,
   shelfHasNightActives: true,
