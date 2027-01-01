@@ -6,7 +6,7 @@ const row = (over: Partial<ShelfRow> & Pick<ShelfRow, 'id' | 'step'>): ShelfRow 
   productId: null, brand: null, name: over.id, activeClass: null, usage: 'auto', inUse: true, ...over,
 })
 const now = new Date(2026, 11, 9) // Wednesday 9 Dec 2026
-const ctx = (today: Date, pregnant = false, over: Partial<PlanContext> = {}): PlanContext => ({ pregnant, today, changesOn: isoDay(today), pausedThrough: null, ...over })
+const ctx = (today: Date, pregnant = false, over: Partial<PlanContext> = {}): PlanContext => ({ pregnant, today, changesOn: isoDay(today), pauseStarts: [], ...over })
 const basics = [
   row({ id: 'cleanser', step: 'cleanse' }),
   row({ id: 'cream', step: 'moisturise' }),
@@ -139,7 +139,7 @@ describe('shelf', () => {
     })
 
     it('still asks when a recovery pause hides this week’s nights', () => {
-      expect(ids(sameKindScheduled([...basics, retinal], newRetinoid, ctx(now, false, { pausedThrough: '2026-12-11' })))).toEqual(['retinal'])
+      expect(ids(sameKindScheduled([...basics, retinal], newRetinoid, ctx(now, false, { pauseStarts: ['2026-12-09'] })))).toEqual(['retinal'])
     })
 
     it('says whose turn it is, and when a later first turn comes', () => {

@@ -1,5 +1,5 @@
-import { IRRITATION_PAUSE_NIGHTS, isNightActive, newSpell, planWeek, type ActiveClass, type Night, type PlanDates, type Step, type Usage } from '../engine/week'
-import { addDays, isoDay, parseDay, weekdayIndex } from './days'
+import { isNightActive, newSpell, planWeek, type ActiveClass, type Night, type PlanDates, type Step, type Usage } from '../engine/week'
+import { isoDay, parseDay, weekdayIndex } from './days'
 import type { Week } from './today'
 
 /** A shelf item as `GET /api/me` returns it. */
@@ -44,22 +44,22 @@ export type PlanContext = {
   today: Date
   /** The first night a change to the night actives applies (YYYY-MM-DD): tonight, or tomorrow once tonight's is ticked. */
   changesOn: string
-  /** The last night a skin check-in made recovery (YYYY-MM-DD). */
-  pausedThrough: string | null
+  /** The first night of each recovery pause from irritated skin (YYYY-MM-DD). */
+  pauseStarts: string[]
 }
 
 /** The context from `GET /api/week`, or from the device's date when there is no current one. */
 export function planContext(week: Week | null, pregnant: boolean, now = new Date()): PlanContext {
   const today = week?.today ?? isoDay(now)
-  return { pregnant, today: parseDay(today), changesOn: week?.changesOn ?? today, pausedThrough: week?.pausedThrough ?? null }
+  return { pregnant, today: parseDay(today), changesOn: week?.changesOn ?? today, pauseStarts: week?.pauseStarts ?? [] }
 }
 
 /** The plan for the week `weeksAhead` of this one; earlier nights keep the products they had. */
-export function weekFor(shelf: ShelfRow[], { pregnant, today, pausedThrough }: PlanContext, weeksAhead = 0) {
+export function weekFor(shelf: ShelfRow[], { pregnant, today, pauseStarts }: PlanContext, weeksAhead = 0) {
   const monday = mondayOf(today)
   const weekStart = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + weeksAhead * 7)
-  // The engine takes check-ins; this is the one that would pause nights through that date.
-  const skinCheckins = pausedThrough ? [{ day: parseDay(addDays(pausedThrough, 1 - IRRITATION_PAUSE_NIGHTS)), feeling: 'red' as const }] : []
+  // The engine takes check-ins; these are the ones that would start those pauses.
+  const skinCheckins = pauseStarts.map((day) => ({ day: parseDay(day), feeling: 'red' as const }))
   return planWeek({ profile: { pregnant }, shelf, weekStart, today, skinCheckins })
 }
 
