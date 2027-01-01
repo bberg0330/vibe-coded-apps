@@ -106,6 +106,25 @@ test('hears no notes in hiss', () => {
   expect(listen(hiss(3, 0.05)).notes).toEqual([])
 })
 
+test('reads the pitch of the newest string, not of two together or of an overtone', () => {
+  const sound = pluckedStrings(4, [
+    { midi: 40.1, at: 0, sustain: 4 },
+    { midi: 44.8, at: 1, sustain: 4 },
+  ])
+  const pitches = listen(sound).readings.filter(({ frequency }) => frequency !== null)
+  const near = (from: number, to: number, midi: number) =>
+    pitches
+      .filter(({ time }) => time > from && time < to)
+      .map(({ frequency }) => Math.abs(frequencyToMidi(frequency!) - midi))
+  for (const [from, to, midi] of [
+    [0.3, 1, 40.1],
+    [1.5, 4, 44.8],
+  ] as const) {
+    expect(near(from, to, midi).length).toBeGreaterThan(20)
+    expect(Math.max(...near(from, to, midi))).toBeLessThan(0.1)
+  }
+})
+
 test('gives the tuner a steady reading of how far off a string is', () => {
   const { readings } = listen(pluckedStrings(1.5, [{ midi: 44.8, at: 0 }]))
   const pitches = readings

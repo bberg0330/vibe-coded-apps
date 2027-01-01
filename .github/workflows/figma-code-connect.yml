@@ -9,6 +9,8 @@ on:
       - "figma.config.json"
       - "riseset/src/**/*.figma.ts"
       - "riseset/figma.config.json"
+      - "woodshed/src/**/*.figma.ts"
+      - "woodshed/figma.config.json"
   workflow_dispatch: {}
 
 jobs:
@@ -28,6 +30,12 @@ jobs:
 
       - name: Publish Code Connect (Riseset)
         working-directory: riseset
+        run: npx @figma/code-connect connect publish --token "$FIGMA_ACCESS_TOKEN"
+        env:
+          FIGMA_ACCESS_TOKEN: ${{ secrets.FIGMA_ACCESS_TOKEN }}
+
+      - name: Publish Code Connect (Woodshed)
+        working-directory: woodshed
         run: npx @figma/code-connect connect publish --token "$FIGMA_ACCESS_TOKEN"
         env:
           FIGMA_ACCESS_TOKEN: ${{ secrets.FIGMA_ACCESS_TOKEN }}

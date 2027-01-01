@@ -1,0 +1,135 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import type { PitchReading } from '../input/listener'
+import { MicrophoneError, openMicrophone } from '../input/microphone'
+import { midiToFrequency } from '../music/frequency'
+import { TunerScreen } from './TunerScreen'
+
+vi.mock('../audio/context', () => ({ audioContext: () => ({}) }))
+vi.mock('../audio/pluck', () => ({ playPluck: () => now + 2.5 }))
+vi.mock('../input/microphone', async (original) => ({
+  ...(await original<typeof import('../input/microphone')>()),
+  openMicrophone: vi.fn(),
+}))
+
+const [E2, A2, D3] = [40, 45, 50]
+const close = vi.fn()
+let now = 0
+let hear: (reading: PitchReading) => void
+let unplug: () => void
+
+const fakeMicrophone = {
+  onNote: () => () => {},
+  onPitch(listener: typeof hear) {
+    hear = listener
+    return () => {}
+  },
+  onLost(listener: typeof unplug) {
+    unplug = listener
+    return () => {}
+  },
+  close,
+}
+
+/** Plucks a string so many cents out of tune, and lets it ring. */
+function pluck(midi: number, cents = 0, seconds = 1) {
+  act(() => {
+    for (const end = now + seconds; now < end; now += 0.02) {
+      hear({ frequency: midiToFrequency(midi + cents / 100), level: 0.1, time: now })
+    }
+  })
+}
+
+const tap = (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })))
+const onDone = vi.fn()
+
+async function openTuner() {
+  const view = render(<TunerScreen onDone={onDone} />)
+  await tap('Turn on microphone')
+  return view
+}
+
+beforeEach(() => {
+  now = 0
+  close.mockClear()
+  onDone.mockClear()
+  vi.mocked(openMicrophone).mockReset().mockResolvedValue(fakeMicrophone)
+})
+
+test('asks for the 6th string first', async () => {
+  await openTuner()
+  expect(screen.getByRole('heading', { name: '6th string, E' })).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('Pluck the 6th string')
+  expect(screen.getByRole('button', { name: 'E, 6th string' })).toHaveAttribute('aria-current', 'true')
+})
+
+test('says which way to turn the peg', async () => {
+  await openTuner()
+  pluck(E2, -20)
+  expect(screen.getByRole('status')).toHaveTextContent('A little lowTighten the 6th string slowly')
+  pluck(E2, 20)
+  expect(screen.getByRole('status')).toHaveTextContent('A little highLoosen the 6th string slowly')
+})
+
+test('checks which string it is before having one tightened a long way', async () => {
+  await openTuner()
+  await tap('A, 5th string')
+  pluck(E2)
+  expect(screen.getByRole('status')).toHaveTextContent('Is it the 5th string you’re plucking?')
+})
+
+test('moves on to the next string once one is in tune', async () => {
+  await openTuner()
+  pluck(E2)
+  expect(screen.getByRole('status')).toHaveTextContent('That’s ENext, pluck the 5th string.')
+  expect(screen.getByRole('button', { name: 'E, 6th string, in tune' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'A, 5th string' })).toHaveAttribute('aria-current', 'true')
+  pluck(A2, -20)
+  expect(screen.getByRole('heading', { name: '5th string, A' })).toBeInTheDocument()
+})
+
+test('says when the whole guitar is in tune', async () => {
+  await openTuner()
+  for (const midi of [E2, A2, D3, 55, 59, 64]) pluck(midi)
+  expect(screen.getByRole('status')).toHaveTextContent('All six are in tune')
+})
+
+test('does not take its own sound for the string', async () => {
+  await openTuner()
+  await tap('Hear this stringit')
+  pluck(E2, 0, 2)
+  expect(screen.getByRole('status')).toHaveTextContent('This is E')
+  expect(screen.queryByRole('button', { name: /in tune/ })).not.toBeInTheDocument()
+  now = 3
+  pluck(E2)
+  expect(screen.getByRole('button', { name: 'E, 6th string, in tune' })).toBeInTheDocument()
+})
+
+test('explains a blocked microphone, and tries again', async () => {
+  vi.mocked(openMicrophone).mockRejectedValueOnce(new MicrophoneError('blocked'))
+  await openTuner()
+  expect(screen.getByRole('alert')).toHaveTextContent('is blocking the microphone')
+  await tap('Try again')
+  expect(screen.getByRole('heading', { name: '6th string, E' })).toBeInTheDocument()
+})
+
+test('says so when the microphone is unplugged', async () => {
+  await openTuner()
+  act(() => unplug())
+  expect(screen.getByRole('alert')).toHaveTextContent('can’t find a microphone')
+  expect(close).toHaveBeenCalled()
+})
+
+test('turns the microphone off on leaving, even if it was still being asked for', async () => {
+  const { unmount } = await openTuner()
+  await tap('Done')
+  expect(onDone).toHaveBeenCalled()
+  unmount()
+  expect(close).toHaveBeenCalledOnce()
+
+  let allow: () => void
+  vi.mocked(openMicrophone).mockReturnValue(new Promise((resolve) => (allow = () => resolve(fakeMicrophone))))
+  const asking = await openTuner()
+  asking.unmount()
+  await act(async () => allow())
+  expect(close).toHaveBeenCalledTimes(2)
+})
