@@ -10,36 +10,42 @@ interface Schema extends DBSchema {
   [ANSWERS]: { key: string; value: Answer }
 }
 
+type Connection = Promise<IDBPDatabase<Schema>>
+
 /** Keeps answers in this browser with IndexedDB, so practice never waits for the network. */
 export function createDeviceProgressStore(): ProgressStore {
-  let connection: Promise<IDBPDatabase<Schema>> | null = null
+  let current: Connection | null = null
 
-  function connect(): Promise<IDBPDatabase<Schema>> {
-    connection ??= openDB<Schema>(DATABASE, 1, {
+  function connect(): Connection {
+    if (current) return current
+    const connection: Connection = openDB<Schema>(DATABASE, 1, {
       upgrade: (database) => void database.createObjectStore(ANSWERS, { keyPath: 'id' }),
       // A newer version of the app, open in another tab, is waiting to change the database.
-      blocking: disconnect,
+      blocking: () => drop(connection),
     })
+    connection.catch(() => drop(connection))
+    current = connection
     return connection
   }
 
-  function disconnect() {
-    connection?.then((database) => database.close()).catch(() => {})
-    connection = null
+  function drop(connection: Connection) {
+    if (current === connection) current = null
+    connection.then((database) => database.close()).catch(() => {})
   }
 
   /** Tries twice, because iPhone and iPad can drop the connection while Safari is in the background. */
-  async function use<T>(work: (database: IDBPDatabase<Schema>) => Promise<T>): Promise<T> {
+  async function withDatabase<T>(work: (database: IDBPDatabase<Schema>) => Promise<T>): Promise<T> {
+    const connection = connect()
     try {
-      return await work(await connect())
+      return await work(await connection)
     } catch {
-      disconnect()
+      drop(connection)
       return work(await connect())
     }
   }
 
   return {
-    loadAnswers: () => use((database) => database.getAll(ANSWERS)),
-    saveAnswer: (answer) => use(async (database) => void (await database.put(ANSWERS, answer))),
+    loadAnswers: () => withDatabase((database) => database.getAll(ANSWERS)),
+    saveAnswer: (answer) => withDatabase(async (database) => void (await database.put(ANSWERS, answer))),
   }
 }

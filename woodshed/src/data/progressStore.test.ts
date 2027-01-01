@@ -1,11 +1,23 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
+import { openDB } from 'idb'
 import type { Answer } from '../engine/schedule'
 import { createDeviceProgressStore } from './deviceProgressStore'
 import { createMemoryProgressStore } from './memoryProgressStore'
 
 function answer(id: string, firstTry = true): Answer {
   return { id, cardId: 'treble:E5', instrument: 'guitar', firstTry, at: 1_800_000_000_000 }
+}
+
+/** Opening the database fails this many times, the way browsers report it: a moment later. */
+async function failToOpen(times: number) {
+  // Asking for an older version than there is fails.
+  const database = await openDB('newer', 2)
+  database.close()
+  const realOpen = indexedDB.open.bind(indexedDB)
+  const open = vi.spyOn(indexedDB, 'open')
+  for (let i = 0; i < times; i++) open.mockImplementationOnce(() => realOpen('newer', 1))
+  return open
 }
 
 beforeEach(() => {
@@ -44,20 +56,30 @@ test('answers are still on the device when the app opens again', async () => {
 test('an answer is saved even if the browser dropped the connection', async () => {
   const store = createDeviceProgressStore()
   await store.saveAnswer(answer('a'))
-  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(() => {
-    throw new DOMException('The connection was lost', 'InvalidStateError')
+  const { transaction } = IDBDatabase.prototype
+  let lost: IDBDatabase | null = null
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+    lost ??= this
+    if (this === lost) throw new DOMException('The connection was lost', 'InvalidStateError')
+    return transaction.apply(this, args)
   })
-  await store.saveAnswer(answer('b'))
-  expect(await store.loadAnswers()).toEqual([answer('a'), answer('b')])
+  await Promise.all([store.saveAnswer(answer('b')), store.saveAnswer(answer('c'))])
+  expect(await store.loadAnswers()).toEqual([answer('a'), answer('b'), answer('c')])
 })
 
 test('says so when the browser will not keep anything, and works again once it will', async () => {
   const store = createDeviceProgressStore()
-  const open = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
-    throw new DOMException('Storage is turned off', 'SecurityError')
-  })
-  await expect(store.saveAnswer(answer('a'))).rejects.toThrow('Storage is turned off')
-  open.mockRestore()
+  const open = await failToOpen(2)
+  await expect(store.saveAnswer(answer('a'))).rejects.toThrow()
+  expect(open).toHaveBeenCalledTimes(2)
+  await store.saveAnswer(answer('b'))
+  expect(await store.loadAnswers()).toEqual([answer('b')])
+})
+
+test('every save gets its second try, even right after one that failed', async () => {
+  const store = createDeviceProgressStore()
+  await failToOpen(3)
+  await expect(store.saveAnswer(answer('a'))).rejects.toThrow()
   await store.saveAnswer(answer('b'))
   expect(await store.loadAnswers()).toEqual([answer('b')])
 })
