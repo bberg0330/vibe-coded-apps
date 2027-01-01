@@ -364,10 +364,12 @@ button {
 
 /* Staff. A screen sets its height, and may set --staff-space: the gap between
    two lines, which everything on the staff is sized by. Its font is the one
-   note names are in. --staff-ends: open runs the lines off both edges. */
+   note names are in. --staff-hands is the room for the names of the hands.
+   --staff-ends: open runs the lines off the edges. */
 
 .staff {
   --staff-space: 34px;
+  --staff-hands: 46px;
 
   position: relative;
   overflow: hidden;
@@ -376,6 +378,12 @@ button {
   background: var(--paper-base);
   color: var(--paper-ink);
   font: var(--type-title);
+}
+
+.staff--grand {
+  --staff-space: 23px;
+
+  padding-inline: var(--space-32);
 }
 
 .staff__music {
@@ -393,7 +401,8 @@ button {
 }
 
 .staff__pointer,
-.staff__label {
+.staff__label,
+.staff__hand {
   fill: var(--paper-ink);
 }
 
@@ -415,6 +424,11 @@ button {
   text-anchor: middle;
 }
 
+.staff__hand {
+  dominant-baseline: central;
+  font: var(--type-label);
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .staff {
     --staff-space: 23px;
@@ -423,11 +437,24 @@ button {
     font: var(--type-title-small);
   }
 
+  .staff--grand {
+    --staff-space: 17px;
+
+    padding-inline: var(--space-12);
+  }
+
   .staff--edge-to-edge {
     --staff-ends: open;
 
     padding-inline: max(var(--space-48), var(--safe-side));
     border-radius: 0;
+  }
+
+  /* Tall enough to reach the bottom of the screen, where the home bar is. */
+  .staff--edge-to-edge.staff--grand {
+    --staff-space: 16px;
+
+    padding-bottom: max(var(--space-20), var(--safe-bottom));
   }
 
   .staff--edge-to-edge .staff__column {
@@ -440,6 +467,12 @@ button {
     --staff-space: 23px;
 
     padding-inline: var(--space-16);
+  }
+
+  .staff--grand {
+    --staff-space: 21px;
+
+    font: var(--type-title-small);
   }
 }
 

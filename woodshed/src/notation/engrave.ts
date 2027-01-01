@@ -11,13 +11,16 @@ import {
   VoiceMode,
 } from 'vexflow/core'
 import type { Pitch } from '../music/pitch'
-import type { Layout } from './layout'
-import type { Score } from './score'
+import type { Layout, StaffPlace } from './layout'
 
 /** VexFlow's staff space. Music is drawn at this size, then scaled. */
 const SPACE = 10
 const LINE_WIDTH = 1.1
 const BARLINE_WIDTH = 1.2
+/** The font's brace in staff spaces: as tall as one staff, so a grand staff's is stretched. */
+const BRACE = { character: '\ue000', height: 3.988, width: 0.328 }
+/** A music font's size is the height of a staff. */
+const FONT_SIZE = 4 * SPACE
 
 const INK = styleFor('var(--paper-ink)')
 const RIGHT = styleFor('var(--paper-right)')
@@ -36,8 +39,8 @@ export function loadMusicFont(): Promise<void> {
 }
 let fontLoaded: Promise<void> | undefined
 
-/** Draws the lines, clef, notes and barlines into `target`, in place of what was there. */
-export function engrave(target: SVGGElement, score: Score, layout: Layout): void {
+/** Draws the lines, clefs, brace, notes and barlines into `target`, in place of what was there. */
+export function engrave(target: SVGGElement, layout: Layout): void {
   const scale = layout.space / SPACE
   const place = (px: number) => px / scale
 
@@ -50,29 +53,42 @@ export function engrave(target: SVGGElement, score: Score, layout: Layout): void
   context.setFillStyle(INK.fillStyle).setStrokeStyle(INK.strokeStyle)
 
   // VexFlow would draw the lines half a unit below where it puts the notes, so they are drawn here.
-  for (let line = 0; line < 5; line++) {
-    const y = line * SPACE - LINE_WIDTH / 2
-    context.fillRect(place(layout.lineStart), y, place(layout.lineEnd - layout.lineStart), LINE_WIDTH)
+  const heightOf = (staff: StaffPlace) => place(staff.top - layout.top)
+  for (const staff of layout.staffs) {
+    for (let line = 0; line < 5; line++) {
+      const y = heightOf(staff) + line * SPACE - LINE_WIDTH / 2
+      context.fillRect(place(layout.lineStart), y, place(layout.lineEnd - layout.lineStart), LINE_WIDTH)
+    }
   }
+  const bottomLine = heightOf(layout.staffs.at(-1)!) + 4 * SPACE
   for (const x of layout.barlines) {
-    context.fillRect(place(x) - BARLINE_WIDTH / 2, -LINE_WIDTH / 2, BARLINE_WIDTH, 4 * SPACE + LINE_WIDTH)
+    context.fillRect(place(x) - BARLINE_WIDTH / 2, -LINE_WIDTH / 2, BARLINE_WIDTH, bottomLine + LINE_WIDTH)
+  }
+  if (layout.brace) {
+    context.svg.append(drawBrace(place(layout.brace.left), place(layout.brace.width), bottomLine))
   }
 
-  const stave = new Stave(0, 0, place(layout.lineEnd), { spaceAboveStaffLn: 0 }).setContext(context)
-  const clef = new Clef(score.clef).setStave(stave)
-  clef.setX(place(layout.clefLeft)).setContext(context).drawWithStyle()
+  const staves = new Map(
+    layout.staffs.map((staff) => {
+      const options = { spaceAboveStaffLn: 0 }
+      const stave = new Stave(0, heightOf(staff), place(layout.lineEnd), options).setContext(context)
+      const clef = new Clef(staff.clef).setStave(stave)
+      clef.setX(place(layout.clefLeft)).setContext(context).drawWithStyle()
+      return [staff.clef, stave]
+    }),
+  )
 
-  const notes = layout.notes.map(({ note, sign }) => {
+  const notes = layout.notes.map(({ note, clef, sign }) => {
     const drawn = new StaveNote({
       keys: [keyOf(note.pitch)],
       duration: 'q',
-      clef: score.clef,
+      clef,
       autoStem: true,
     })
     if (sign) drawn.addModifier(new Accidental(sign))
     const ink = note.mark === 'right' ? RIGHT : INK
     drawn.setStyle(ink).setLedgerLineStyle({ ...ink, lineWidth: LINE_WIDTH })
-    return drawn.setStave(stave)
+    return drawn.setStave(staves.get(clef)!)
   })
   const voice = new Voice().setMode(VoiceMode.SOFT).addTickables(notes)
   new Formatter().joinVoices([voice]).format([voice])
@@ -82,6 +98,22 @@ export function engrave(target: SVGGElement, score: Score, layout: Layout): void
     column.setX(column.getX() + place(layout.notes[index]!.x) - middle)
     note.setContext(context).drawWithStyle()
   })
+}
+
+/** VexFlow's own brace is a plain curve, so this stretches the music font's from the top line to `bottom`. */
+function drawBrace(left: number, width: number, bottom: number): SVGTextElement {
+  const brace = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+  const scaleX = width / (BRACE.width * SPACE)
+  const scaleY = bottom / (BRACE.height * SPACE)
+  brace.setAttribute('class', 'vf-brace')
+  brace.setAttribute('transform', `translate(${left} ${bottom}) scale(${scaleX} ${scaleY})`)
+  brace.setAttribute('font-family', 'Bravura')
+  brace.setAttribute('font-size', `${FONT_SIZE}px`)
+  brace.setAttribute('font-weight', 'normal')
+  brace.setAttribute('fill', INK.fillStyle)
+  brace.setAttribute('stroke', 'none')
+  brace.textContent = BRACE.character
+  return brace
 }
 
 /** VexFlow's name for a place on the staff: `f/5`. Signs are added to the note separately. */

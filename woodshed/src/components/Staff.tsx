@@ -8,20 +8,22 @@ type Props = {
   score: Score
   /** What a screen reader says in place of the music. In a drill, don't give away the answers. */
   label: string
-  /** On a phone held sideways, runs the lines to both edges of the paper. */
+  /** On a phone held sideways, runs the lines to the edges of the paper. */
   isEdgeToEdge?: boolean
 }
 
 /**
- * Sheet music on its paper, with a check, pointer or ✕ on the notes that have
- * one. Give it a height; the music shrinks if it doesn't fit. CSS class:
- * .staff, which sets how large the music is.
+ * Sheet music on its paper, on one staff or a grand staff, with a check,
+ * pointer or ✕ on the notes that have one. Give it a height; the music shrinks
+ * if it doesn't fit. CSS classes: .staff, which sets how large the music is,
+ * and .staff--grand.
  */
 export function Staff({ score, label, isEdgeToEdge = false }: Props) {
   const paper = useRef<HTMLDivElement>(null)
   const music = useRef<SVGGElement>(null)
   const engraver = useEngraver()
   const [frame, setFrame] = useState<Frame | null>(null)
+  const isGrand = score.staff === 'grand'
   const layout = useMemo(() => frame && layOut(score, frame), [score, frame])
 
   useLayoutEffect(() => {
@@ -30,18 +32,20 @@ export function Staff({ score, label, isEdgeToEdge = false }: Props) {
     const observer = new ResizeObserver(measure)
     observer.observe(paper.current!)
     return () => observer.disconnect()
-  }, [isEdgeToEdge])
+  }, [isEdgeToEdge, isGrand])
 
   useLayoutEffect(() => {
-    if (engraver && layout) engraver.engrave(music.current!, score, layout)
-  }, [engraver, score, layout])
+    if (engraver && layout) engraver.engrave(music.current!, layout)
+  }, [engraver, layout])
 
+  const classes = ['staff', isGrand && 'staff--grand', isEdgeToEdge && 'staff--edge-to-edge']
   return (
-    <div className={`staff${isEdgeToEdge ? ' staff--edge-to-edge' : ''}`} ref={paper}>
+    <div className={classes.filter(Boolean).join(' ')} ref={paper}>
       <svg className="staff__music" role="img" aria-label={label}>
         {engraver && layout && <Columns layout={layout} />}
         <g ref={music} />
         {engraver && layout && <Marks layout={layout} />}
+        {engraver && layout && <Hands layout={layout} />}
       </svg>
     </div>
   )
@@ -91,6 +95,21 @@ function Marks({ layout: { notes, space, markRow, labelMiddle } }: { layout: Lay
   ))
 }
 
+/** Which hand plays each staff of a grand staff, each name on two lines. */
+function Hands({ layout: { staffs, space, handsLeft } }: { layout: Layout }) {
+  if (handsLeft === null) return null
+  return staffs.map(({ clef, top }) => (
+    <text key={clef} className="staff__hand" y={top + 2 * space}>
+      <tspan x={handsLeft} dy="-0.67em">
+        {clef === 'treble' ? 'Right' : 'Left'}
+      </tspan>
+      <tspan x={handsLeft} dy="1.33em">
+        hand
+      </tspan>
+    </text>
+  ))
+}
+
 /** Loads VexFlow and its font the first time a staff is shown, so the rest of the app doesn't wait for them. */
 function useEngraver(): Engraver | null {
   const [engraver, setEngraver] = useState<Engraver | null>(null)
@@ -116,7 +135,9 @@ function frameOf(paper: HTMLElement): Frame | null {
     heightPx: paper.clientHeight,
     spacePx: parseFloat(style.getPropertyValue('--staff-space')),
     labelPx: parseFloat(style.lineHeight),
+    handsPx: parseFloat(style.getPropertyValue('--staff-hands')),
     paddingPx: parseFloat(style.paddingLeft),
+    paddingBottomPx: parseFloat(style.paddingBottom),
     isEdgeToEdge: style.getPropertyValue('--staff-ends').trim() === 'open',
   }
 }
