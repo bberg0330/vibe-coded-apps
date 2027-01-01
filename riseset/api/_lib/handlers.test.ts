@@ -30,7 +30,16 @@ describe('profile', () => {
     const { store } = fakeStore()
     const res = await getMe(store, ME)
     expect(res.status).toBe(200)
-    expect(res.body).toMatchObject({ onboarded: false, profile: { themePreference: 'sun', timeZone: 'UTC' }, shelf: [] })
+    expect(res.body).toMatchObject({ onboarded: false, profile: { themePreference: 'sun', timeZone: 'UTC' }, shelf: [], checkins: null })
+  })
+
+  it('gives the check-in start day in the user’s time zone and which check-ins are answered', async () => {
+    const { store, createdAt } = fakeStore()
+    await putProfile(store, ME, { timeZone: 'America/Los_Angeles' })
+    createdAt.set(ME, '2026-12-10T05:00:00Z') // 9pm on the 9th in Los Angeles
+    await addFeedback(store, ME, { kind: 'week1', wouldMiss: 'very' })
+    await addFeedback(store, ME, { body: 'A note', topic: 'idea' })
+    expect((await getMe(store, ME)).body).toMatchObject({ checkins: { startedOn: '2026-12-09', answered: ['week1'] } })
   })
 
   it('saves valid answers and keeps fields that were not sent', async () => {

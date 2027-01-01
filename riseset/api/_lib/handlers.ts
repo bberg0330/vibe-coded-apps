@@ -50,10 +50,14 @@ export function todayIn(timeZone: string, now: Date): string {
   return `${get('year')}-${get('month')}-${get('day')}`
 }
 
-/** `GET /api/me`: profile (or defaults) and shelf. */
+/** `GET /api/me`: profile (or defaults), shelf, and the week check-ins (start day in the user's time zone, and which are answered). */
 export async function getMe(store: RisesetStore, userId: string): Promise<Result> {
-  const [profile, shelf] = await Promise.all([store.getProfile(userId), store.listShelf(userId)])
-  return ok({ profile: profile ?? DEFAULT_PROFILE, onboarded: profile !== null, shelf })
+  const [profile, shelf, status] = await Promise.all([store.getProfile(userId), store.listShelf(userId), store.checkinStatus(userId)])
+  const started = profile && status.createdAt ? new Date(status.createdAt) : null
+  const checkins = started && !Number.isNaN(started.getTime())
+    ? { startedOn: todayIn(profile!.timeZone, started), answered: [...new Set(status.answered)] }
+    : null
+  return ok({ profile: profile ?? DEFAULT_PROFILE, onboarded: profile !== null, shelf, checkins })
 }
 
 /** `PUT /api/me`: validates and saves quiz answers and settings. */

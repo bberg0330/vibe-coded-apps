@@ -42,6 +42,7 @@ export type NewShelfItem =
 
 export type Feeling = 'tight' | 'red' | 'breakout' | 'fine'
 export type FeedbackKind = 'note' | 'week1' | 'week4'
+export type CheckinKind = Exclude<FeedbackKind, 'note'>
 export type WouldMiss = 'very' | 'somewhat' | 'not'
 /** Non-personal context sent with a note: never shelf contents or skin answers. */
 export type FeedbackContext = { screen?: string; version?: string; userAgent?: string; mode?: Theme; standalone?: boolean }
@@ -69,4 +70,6 @@ export interface RisesetStore {
   /** Ticks from `from` to `to` inclusive (YYYY-MM-DD). */
   stepChecksBetween(userId: string, from: string, to: string): Promise<{ day: string; routine: 'morning' | 'night'; shelfItemId: string }[]>
   addFeedback(userId: string, feedback: NewFeedback): Promise<'saved' | 'duplicate'>
+  /** When the profile was created (ISO timestamp, null before the quiz) and which week check-ins are answered. */
+  checkinStatus(userId: string): Promise<{ createdAt: string | null; answered: CheckinKind[] }>
 }

@@ -19,11 +19,12 @@ import { Week as WeekScreen } from './screens/Week'
 import { Article, Learn } from './screens/Learn'
 import { articleById, markRead, ownedActives, readArticles } from './lib/learn'
 import type { ArticleId } from './content/learn'
+import type { Checkins } from './lib/checkins'
 
 type Stage = 'loading' | 'error' | 'quiz' | 'results' | 'today' | 'week' | 'learn' | 'shelf' | 'add'
 const isTab = (s: Stage): s is 'today' | 'week' | 'learn' => s === 'today' || s === 'week' || s === 'learn'
 
-type Me = { onboarded: boolean; profile: { pregnant: boolean; skinType?: string | null }; shelf: ShelfRow[] }
+type Me = { onboarded: boolean; profile: { pregnant: boolean; skinType?: string | null }; shelf: ShelfRow[]; checkins?: Checkins | null }
 
 /** Routes between sign-in, the quiz, the results and the four tabs (Today, Week, Learn and Shelf). */
 export default function App() {
@@ -36,6 +37,7 @@ export default function App() {
   const [shelf, setShelf] = useState<ShelfRow[]>([])
   const [pregnant, setPregnant] = useState(true)
   const [skinType, setSkinType] = useState<string | null>(null)
+  const [checkins, setCheckins] = useState<Checkins | null>(null)
   // An open Learn article sits over the tab it was opened from, which keeps its scroll position.
   const [articleId, setArticleId] = useState<ArticleId | null>(null)
   // Back returns focus to whatever opened the article, if it is still on screen.
@@ -60,6 +62,7 @@ export default function App() {
         setShelf(Array.isArray(me?.shelf) ? me.shelf.filter((i) => i && typeof i.id === 'string') : [])
         setPregnant(me.profile?.pregnant ?? true)
         setSkinType(typeof me.profile?.skinType === 'string' ? me.profile.skinType : null)
+        setCheckins(me.checkins && typeof me.checkins.startedOn === 'string' && Array.isArray(me.checkins.answered) ? me.checkins : null)
         setStage(me.onboarded ? 'today' : 'quiz')
       })
       .catch((e: Error) => {
@@ -170,7 +173,7 @@ export default function App() {
       <div className="tabbed__page" {...behind}>
       {week ? (
         stage === 'today'
-          ? <Today key={week.today} week={week} onWeekChanged={weekChanged} onAddProducts={() => { setAddFrom('today'); setStage('add') }} onOpenArticle={openArticle} />
+          ? <Today key={week.today} week={week} checkins={checkins} onCheckinAnswered={(k) => setCheckins((c) => c && { ...c, answered: [...c.answered, k] })} onWeekChanged={weekChanged} onAddProducts={() => { setAddFrom('today'); setStage('add') }} onOpenArticle={openArticle} />
           : <WeekScreen key={week.today} week={week} skinType={skinType} onWeekChanged={weekChanged} onGoToShelf={() => setStage('shelf')} onOpenArticle={openArticle} />
       ) : weekError ? (
         <main className="screen screen--centered">

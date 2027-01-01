@@ -42,6 +42,28 @@ describe('App tabs', () => {
     nights: Array.from({ length: 7 }, (_, i) => ({ date: `2026-12-${String(7 + i).padStart(2, '0')}`, kind: 'recovery', active: null, steps: [], reason: '' })),
     notes: [], checked: [], checkedYesterday: [], lastNight: { date: '2026-12-08', kind: 'recovery', active: null, steps: [], reason: '', activeName: null, activeDone: false }, checkinToday: null, ahead: [], recovery: null, shelfHasNightActives: false,
   }
+  it('shows the week 1 check-in on day 7 and drops it for good once answered', async () => {
+    localStorage.clear()
+    session.current = { access_token: 't', user: { id: 'u1' } } as never
+    const cleanser = { id: 's1', name: 'Gel cleanser', step: 'cleanse', active: null }
+    api.mockImplementation((path: string) => Promise.resolve(
+      path === 'week' ? { ...emptyWeek, morning: [cleanser], nights: emptyWeek.nights.map((n) => ({ ...n, steps: [cleanser] })) }
+        : path === 'feedback' ? { saved: true }
+          : { onboarded: true, profile: { pregnant: false }, shelf: [], checkins: { startedOn: '2026-12-02', answered: [] } },
+    ))
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Answer' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Very disappointed' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('heading', { name: /One week in/ })).not.toBeInTheDocument()
+    // Leaving Today and coming back doesn't bring it back.
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    fireEvent.click(within(nav).getByRole('button', { name: 'Learn' }))
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Today' }))
+    expect(screen.queryByRole('button', { name: 'Not now' })).not.toBeInTheDocument()
+  })
+
   it('opens Today for a signed-in user who has taken the quiz, and switches to Week, Learn and Shelf', async () => {
     session.current = { access_token: 't', user: { id: 'u1' } } as never
     api.mockImplementation((path: string) => Promise.resolve(path === 'week' ? emptyWeek : { onboarded: true, profile: { pregnant: false }, shelf: [] }))

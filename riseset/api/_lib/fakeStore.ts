@@ -1,5 +1,5 @@
 import { DEFAULT_PROFILE } from './handlers.js'
-import type { Feeling, NewFeedback, Product, Profile, RisesetStore, ShelfRow } from './store.js'
+import type { CheckinKind, Feeling, NewFeedback, Product, Profile, RisesetStore, ShelfRow } from './store.js'
 
 /** In-memory RisesetStore for tests. Keeps rows per user, like the real tables. */
 export function fakeStore(products: Product[] = []) {
@@ -8,6 +8,7 @@ export function fakeStore(products: Product[] = []) {
   const skin: { userId: string; day: string; feeling: Feeling }[] = []
   const checks = new Set<string>()
   const feedback: ({ userId: string } & NewFeedback)[] = []
+  const createdAt = new Map<string, string>()
   let nextId = 1
 
   const store: RisesetStore = {
@@ -16,6 +17,7 @@ export function fakeStore(products: Product[] = []) {
     },
     async updateProfile(userId, patch) {
       const next = { ...(profiles.get(userId) ?? DEFAULT_PROFILE), ...patch }
+      if (!profiles.has(userId)) createdAt.set(userId, new Date().toISOString())
       profiles.set(userId, next)
       return { ...next }
     },
@@ -72,6 +74,10 @@ export function fakeStore(products: Product[] = []) {
       feedback.push({ userId, ...f })
       return 'saved'
     },
+    async checkinStatus(userId) {
+      const answered = feedback.filter((f) => f.userId === userId && f.kind !== 'note').map((f) => f.kind as CheckinKind)
+      return { createdAt: profiles.has(userId) ? createdAt.get(userId) ?? null : null, answered }
+    },
   }
-  return { store, feedback, skin }
+  return { store, feedback, skin, createdAt }
 }

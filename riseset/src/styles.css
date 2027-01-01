@@ -369,6 +369,10 @@ button.list-row { cursor: pointer; }
 .note-card__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .note-card__text > * { margin: 0; }
 .note-card__dismiss { flex: none; width: 44px; height: 44px; border: 0; background: none; color: var(--label-secondary); font: var(--text-subheadline); cursor: pointer; }
+.checkin-card { padding: 13px 13px 3px; } /* 14/14/4 in Figma, less the 1px border */
+.checkin-card__actions { display: flex; gap: 24px; }
+.checkin-card__action { height: 44px; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; }
+.checkin-card__action--quiet { color: var(--label-secondary); }
 .checkin { gap: var(--space-12); }
 .checkin__options { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 .checkin__option { height: 44px; padding: 0 var(--space-16); border: 0; border-radius: var(--radius-md); background: var(--bg-sunken); color: var(--label-secondary); font: var(--text-subheadline); cursor: pointer; }
@@ -385,7 +389,7 @@ button.list-row { cursor: pointer; }
 .tab-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: space-between; height: 83px; box-sizing: border-box; padding: var(--space-8) var(--space-24) 34px; border-top: 0.5px solid var(--separator); background: color-mix(in srgb, var(--bg-surface) 85%, transparent); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
 .tab-bar__item { flex: 0 0 64px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: 0; border: 0; background: none; color: var(--label-secondary); font: var(--text-caption); cursor: pointer; }
 .tab-bar__item[aria-current='page'] { color: var(--accent); }
-:where(.routine-step__toggle, .routine-step__why, .summary-row__action, .note-card__dismiss, .checkin__option, .tab-bar__item):focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+:where(.routine-step__toggle, .routine-step__why, .summary-row__action, .note-card__dismiss, .checkin-card__action, .checkin__option, .tab-bar__item):focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 @media (prefers-reduced-motion: reduce) {
   .routine-step__toggle:active { transform: none; }
   .sheet { animation: sheet-fade var(--duration-reduced) ease-out; }

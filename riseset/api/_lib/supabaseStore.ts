@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import type { Feeling, Product, Profile, RisesetStore, ShelfRow } from './store.js'
+import type { CheckinKind, Feeling, Product, Profile, RisesetStore, ShelfRow } from './store.js'
 
 /** The service-role client. Server-only: the key never reaches the browser. */
 export function serviceClient(): SupabaseClient | null {
@@ -191,6 +191,18 @@ export function supabaseStore(db: SupabaseClient): RisesetStore {
       if (error?.code === '23505') return 'duplicate'
       fail('add feedback', error)
       return 'saved'
+    },
+    async checkinStatus(userId) {
+      const [profile, answers] = await Promise.all([
+        db.from('profiles').select('created_at').eq('user_id', userId).maybeSingle(),
+        db.from('feedback').select('kind').eq('user_id', userId).in('kind', ['week1', 'week4']),
+      ])
+      fail('read profile start', profile.error)
+      fail('read check-ins', answers.error)
+      return {
+        createdAt: (profile.data?.created_at as string | undefined) ?? null,
+        answered: (answers.data ?? []).map((r) => r.kind as CheckinKind),
+      }
     },
   }
 }
