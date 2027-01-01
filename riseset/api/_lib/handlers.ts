@@ -1,8 +1,8 @@
-import { FEEDBACK_MAX, FEEDBACK_TOPICS } from '../../src/lib/feedback.js'
+import { CHECKIN_KINDS, FEEDBACK_MAX, FEEDBACK_TOPICS, WOULD_MISS, type WouldMiss } from '../../src/lib/feedback.js'
 import { isIrritated } from '../../src/lib/feeling.js'
 import { IRRITATION_PAUSE_NIGHTS, planWeek, type ActiveClass, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
 import { addDays, isoDay, parseDay } from '../../src/lib/days.js'
-import type { Feeling, FeedbackContext, NewShelfItem, WouldMiss, Profile, RisesetStore } from './store.js'
+import type { Feeling, FeedbackContext, NewShelfItem, Profile, RisesetStore } from './store.js'
 
 /** What every handler returns; the route file writes it out. */
 export type Result = { status: number; body: unknown }
@@ -50,10 +50,13 @@ export function todayIn(timeZone: string, now: Date): string {
   return `${get('year')}-${get('month')}-${get('day')}`
 }
 
-/** `GET /api/me`: profile (or defaults) and shelf. */
+/** `GET /api/me`: profile (or defaults), shelf, and the week check-ins (start day in the user's time zone, and which are answered). */
 export async function getMe(store: RisesetStore, userId: string): Promise<Result> {
-  const [profile, shelf] = await Promise.all([store.getProfile(userId), store.listShelf(userId)])
-  return ok({ profile: profile ?? DEFAULT_PROFILE, onboarded: profile !== null, shelf })
+  const [profile, shelf, status] = await Promise.all([store.getProfile(userId), store.listShelf(userId), store.checkinStatus(userId)])
+  const checkins = profile && status.createdAt
+    ? { startedOn: todayIn(profile.timeZone, new Date(status.createdAt)), answered: status.answered }
+    : null
+  return ok({ profile: profile ?? DEFAULT_PROFILE, onboarded: profile !== null, shelf, checkins })
 }
 
 /** `PUT /api/me`: validates and saves quiz answers and settings. */
@@ -258,7 +261,7 @@ function sanitizeFeedbackContext(input: unknown): FeedbackContext {
 export async function addFeedback(store: RisesetStore, userId: string, input: unknown): Promise<Result> {
   if (!isObject(input)) return bad('Send feedback as a JSON object.')
   const kind = input.kind ?? 'note'
-  if (!oneOf(['note', 'week1', 'week4'] as const, kind)) return bad('Unknown feedback kind.')
+  if (!oneOf(['note', ...CHECKIN_KINDS] as const, kind)) return bad('Unknown feedback kind.')
   const text = typeof input.body === 'string' ? input.body.trim() : ''
   // Notes are capped by the Send feedback box; check-in comments keep the old 4,000-character trim.
   const body = kind === 'note' ? text : text.slice(0, 4000)
@@ -270,7 +273,7 @@ export async function addFeedback(store: RisesetStore, userId: string, input: un
     if (!oneOf(FEEDBACK_TOPICS, topic)) return bad('Pick what it’s about: broken, idea or other.')
     if (wouldMiss !== null) return bad('wouldMiss is only for check-ins.')
   } else {
-    if (!oneOf(['very', 'somewhat', 'not'] as const, wouldMiss)) return bad('Answer "Would you miss Riseset?" with very, somewhat or not.')
+    if (!oneOf(WOULD_MISS, wouldMiss)) return bad('Answer "Would you miss Riseset?" with very, somewhat or not.')
     if (topic !== null) return bad('topic is only for notes.')
   }
   const saved = await store.addFeedback(userId, {

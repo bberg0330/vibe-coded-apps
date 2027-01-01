@@ -2,7 +2,7 @@ import { isIrritated } from './feeling'
 import { IRRITATION_PAUSE_NIGHTS } from '../engine/week'
 import type { ActiveClass, ShelfItem, Step } from '../engine/week'
 import { routineAt, type Reminders, type Routine } from './mode'
-import { addDays, DAY_NAMES, parseDay, weekdayName } from './days'
+import { addDays, DAY_NAMES, daysBetween, parseDay, weekdayName } from './days'
 import { ACTIVE_LABEL } from './shelf'
 
 /** One night as `GET /api/week` returns it; `activeDone` says its active was ticked. */
@@ -43,7 +43,7 @@ export type RoutineView = {
 
 const STEP_WORD: Record<Step, string> = { cleanse: 'Cleanse', treat: 'Treat', moisturise: 'Moisturise', protect: 'Protect', other: 'Treat' }
 
-const indexIn = (week: Week, day: string) => Math.round((parseDay(day).getTime() - parseDay(week.weekStart).getTime()) / 86_400_000)
+const indexIn = (week: Week, day: string) => daysBetween(week.weekStart, day)
 
 /** "WEDNESDAY 15 · MORNING" */
 export const dateLabel = (day: string, routine: Routine) => {
