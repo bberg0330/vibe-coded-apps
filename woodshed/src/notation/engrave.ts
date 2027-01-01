@@ -1,6 +1,5 @@
 import {
   Accidental,
-  BarlineType,
   Clef,
   Font,
   Formatter,
@@ -11,7 +10,7 @@ import {
   Voice,
   VoiceMode,
 } from 'vexflow/core'
-import { pitchId, type Pitch } from '../music/pitch'
+import type { Pitch } from '../music/pitch'
 import type { Layout } from './layout'
 import type { Score } from './score'
 
@@ -20,8 +19,8 @@ const SPACE = 10
 const LINE_WIDTH = 1.1
 const BARLINE_WIDTH = 1.2
 
-const INK = inkOf('var(--paper-ink)')
-const RIGHT = inkOf('var(--paper-right)')
+const INK = styleFor('var(--paper-ink)')
+const RIGHT = styleFor('var(--paper-right)')
 
 /** VexFlow measures the music font as it draws, so this has to finish first. Its own loader would use a public CDN. */
 export function loadMusicFont(): Promise<void> {
@@ -50,29 +49,27 @@ export function engrave(target: SVGGElement, score: Score, layout: Layout): void
   context.setDefaultStyle(INK)
   context.setFillStyle(INK.fillStyle).setStrokeStyle(INK.strokeStyle)
 
-  const stave = new Stave(place(layout.lineStart), 0, place(layout.lineEnd - layout.lineStart), {
-    spaceAboveStaffLn: 0,
-  })
-  stave.setBegBarType(BarlineType.NONE).setEndBarType(BarlineType.NONE)
-  stave.setContext(context)
-  context.setLineWidth(LINE_WIDTH)
-  stave.drawWithStyle()
-
+  // VexFlow would draw the lines half a unit below where it puts the notes, so they are drawn here.
+  for (let line = 0; line < 5; line++) {
+    const y = line * SPACE - LINE_WIDTH / 2
+    context.fillRect(place(layout.lineStart), y, place(layout.lineEnd - layout.lineStart), LINE_WIDTH)
+  }
   for (const x of layout.barlines) {
     context.fillRect(place(x) - BARLINE_WIDTH / 2, -LINE_WIDTH / 2, BARLINE_WIDTH, 4 * SPACE + LINE_WIDTH)
   }
 
+  const stave = new Stave(0, 0, place(layout.lineEnd), { spaceAboveStaffLn: 0 }).setContext(context)
   const clef = new Clef(score.clef).setStave(stave)
   clef.setX(place(layout.clefLeft)).setContext(context).drawWithStyle()
 
-  const notes = layout.notes.map(({ note }) => {
+  const notes = layout.notes.map(({ note, sign }) => {
     const drawn = new StaveNote({
       keys: [keyOf(note.pitch)],
       duration: 'q',
       clef: score.clef,
       autoStem: true,
     })
-    if (note.pitch.accidental) drawn.addModifier(new Accidental(note.pitch.accidental === 1 ? '#' : 'b'))
+    if (sign) drawn.addModifier(new Accidental(sign))
     const ink = note.mark === 'right' ? RIGHT : INK
     drawn.setStyle(ink).setLedgerLineStyle({ ...ink, lineWidth: LINE_WIDTH })
     return drawn.setStave(stave)
@@ -87,13 +84,11 @@ export function engrave(target: SVGGElement, score: Score, layout: Layout): void
   })
 }
 
-/** VexFlow's name for a pitch: `f#/5`. */
-function keyOf(pitch: Pitch): string {
-  return pitchId(pitch)
-    .toLowerCase()
-    .replace(/(-?\d+)$/, '/$1')
+/** VexFlow's name for a place on the staff: `f/5`. Signs are added to the note separately. */
+function keyOf({ letter, octave }: Pitch): string {
+  return `${letter.toLowerCase()}/${octave}`
 }
 
-function inkOf(color: string) {
+function styleFor(color: string) {
   return { fillStyle: color, strokeStyle: color }
 }

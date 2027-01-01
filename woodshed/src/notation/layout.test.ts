@@ -50,7 +50,7 @@ test('shrinks the music to fit many notes across', () => {
   const sixteen = Array.from({ length: 16 }, () => note('F#5'))
   const { space, notes } = layOut(treble(sixteen), { ...IPAD, widthPx: 600 })
   expect(space).toBeLessThan(34)
-  expect(notes[1]!.x - notes[0]!.x).toBeGreaterThanOrEqual(2.5 * space - 0.001)
+  expect(notes[1]!.x - notes[0]!.x).toBeGreaterThanOrEqual(3.4 * space - 0.001)
 })
 
 test.each(['E3', 'E6'])('fits %s, its mark and its name inside the paper', (pitch) => {
@@ -87,7 +87,40 @@ test('places the cross by the clef', () => {
   expect(notes[0]!.wrong!.y).toBeCloseTo(top)
 })
 
-test('leaves out a cross that would land outside the paper', () => {
-  const { notes } = layOut(treble([note('E5', { mark: 'current', playedInstead: parsePitch('E2') })]), IPAD)
-  expect(notes[0]!.wrong).toBeNull()
+test('stops a cross at the edge of the paper when the note played is far away', () => {
+  const crossFor = (played: string) =>
+    layOut(treble([note('F5', { mark: 'current', playedInstead: parsePitch(played) })]), PHONE).notes[0]!
+      .wrong!
+  expect(crossFor('E3').y).toBeCloseTo(204 - 23 / 2)
+  expect(crossFor('E6').y).toBeCloseTo(23 / 2)
+})
+
+test('leaves room for a sign between a cross and the next note', () => {
+  const measure = [
+    note('G5', { mark: 'current', playedInstead: parsePitch('E5') }),
+    note('F#5'),
+    note('E5'),
+    note('D5'),
+  ]
+  const { notes, space } = layOut(treble(measure), {
+    ...IPAD,
+    widthPx: 358,
+    heightPx: 260,
+    spacePx: 23,
+    paddingPx: 16,
+  })
+  // The cross and the sign reach about 0.36 and 1.9 spaces from the middle of theirs.
+  expect(notes[1]!.x - 1.9 * space).toBeGreaterThan(notes[0]!.wrong!.x + 0.36 * space)
+})
+
+test('shrinks the music to fit the signs on the highest and lowest notes', () => {
+  const { space, top } = layOut(treble([note('E#3'), note('Eb6')]), { ...IPAD, heightPx: 200 })
+  // E3 sits 7.5 spaces below the top line, and E6 three above it.
+  expect(top + (7.5 + 1.4) * space).toBeLessThan(200)
+  expect(top - (3 + 1.8) * space).toBeGreaterThan(0)
+})
+
+test('highlights the name along with the current note', () => {
+  const { column, labelMiddle } = layOut(treble([note('E3', { mark: 'current', label: 'E' })]), IPAD)
+  expect(column.top + column.height).toBeGreaterThanOrEqual(labelMiddle + 38 / 2)
 })

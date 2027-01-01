@@ -8,7 +8,7 @@ type Props = {
   score: Score
   /** What a screen reader says in place of the music. In a drill, don't give away the answers. */
   label: string
-  /** Runs the lines to both edges of the paper, as on a phone held sideways. */
+  /** On a phone held sideways, runs the lines to both edges of the paper. */
   isEdgeToEdge?: boolean
 }
 
@@ -25,7 +25,7 @@ export function Staff({ score, label, isEdgeToEdge = false }: Props) {
   const layout = useMemo(() => frame && layOut(score, frame), [score, frame])
 
   useLayoutEffect(() => {
-    const measure = () => setFrame(frameOf(paper.current!, isEdgeToEdge))
+    const measure = () => setFrame(frameOf(paper.current!))
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(paper.current!)
@@ -107,8 +107,9 @@ function useEngraver(): Engraver | null {
   return engraver
 }
 
-/** The paper's size on screen, and the sizes its CSS asks for. */
-function frameOf(paper: HTMLElement, isEdgeToEdge: boolean): Frame {
+/** The paper's size on screen, and what its CSS asks for. Null while the paper is hidden. */
+function frameOf(paper: HTMLElement): Frame | null {
+  if (!paper.clientWidth || !paper.clientHeight) return null
   const style = getComputedStyle(paper)
   return {
     widthPx: paper.clientWidth,
@@ -116,6 +117,6 @@ function frameOf(paper: HTMLElement, isEdgeToEdge: boolean): Frame {
     spacePx: parseFloat(style.getPropertyValue('--staff-space')),
     labelPx: parseFloat(style.lineHeight),
     paddingPx: parseFloat(style.paddingLeft),
-    isEdgeToEdge,
+    isEdgeToEdge: style.getPropertyValue('--staff-ends').trim() === 'open',
   }
 }

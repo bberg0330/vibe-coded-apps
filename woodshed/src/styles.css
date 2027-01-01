@@ -364,7 +364,7 @@ button {
 
 /* Staff. A screen sets its height, and may set --staff-space: the gap between
    two lines, which everything on the staff is sized by. Its font is the one
-   note names are in. */
+   note names are in. --staff-ends: open runs the lines off both edges. */
 
 .staff {
   --staff-space: 34px;
@@ -376,11 +376,6 @@ button {
   background: var(--paper-base);
   color: var(--paper-ink);
   font: var(--type-title);
-}
-
-.staff--edge-to-edge {
-  padding-inline: max(var(--space-48), var(--safe-side));
-  border-radius: 0;
 }
 
 .staff__music {
@@ -395,10 +390,6 @@ button {
 .staff__column {
   fill: var(--paper-mark);
   rx: 14px;
-}
-
-.staff--edge-to-edge .staff__column {
-  rx: 0;
 }
 
 .staff__pointer,
@@ -433,7 +424,14 @@ button {
   }
 
   .staff--edge-to-edge {
+    --staff-ends: open;
+
     padding-inline: max(var(--space-48), var(--safe-side));
+    border-radius: 0;
+  }
+
+  .staff--edge-to-edge .staff__column {
+    rx: 0;
   }
 }
 

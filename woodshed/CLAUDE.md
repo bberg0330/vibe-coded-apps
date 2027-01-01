@@ -96,7 +96,7 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - Write UI copy in American English.
 - Correct and wrong always carry a second cue besides green and red (an icon, shape or label).
 - The practice view shows the exercise, the instrument, tempo and progress. Everything else waits until the exercise ends.
-- **`notation/layout.ts` decides where things go; VexFlow only draws them there.** Positions are in staff spaces, so one layout serves every size, and they are plain numbers to unit-test. VexFlow measures text through canvas, which jsdom lacks, so check `notation/engrave.ts` in headless Chromium.
+- **`notation/layout.ts` decides where things go; VexFlow only draws them there.** Its rules are in staff spaces, so they serve every size, and it returns plain numbers to unit-test. VexFlow measures text through canvas, which jsdom lacks, so check `notation/engrave.ts` in headless Chromium.
 - **A staff is sized by CSS.** A screen gives `Staff` its height and may set `--staff-space`; music that doesn't fit shrinks. VexFlow and Bravura load with the first staff shown.
 
 ## Figma

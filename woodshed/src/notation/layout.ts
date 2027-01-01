@@ -1,12 +1,13 @@
-import { staffStep, type Clef } from '../music/staff'
+import { accidentalSigns, staffStep, type AccidentalSign, type Clef } from '../music/staff'
 import type { Score, StaffNote } from './score'
 
 /**
  * Decides where everything on a staff goes, so that it can be tested without a
  * browser. VexFlow then draws the music at these places and `Staff` the marks.
  *
- * Distances are in staff spaces (the gap between two lines) unless they end in
- * `px`, and heights count down from the top line, which makes the bottom line 4.
+ * The rules below are in staff spaces (the gap between two lines), with heights
+ * counted down from the top line, which makes the bottom line 4. The finished
+ * Layout is in pixels.
  */
 
 export type Frame = {
@@ -42,6 +43,7 @@ export type Layout = {
 
 export type NotePlace = {
   note: StaffNote
+  sign: AccidentalSign | null
   /** The middle of its notehead. */
   x: number
   /** Where the ✕ goes, or null for none. */
@@ -56,14 +58,21 @@ const CLEF_INK: Record<Clef, { top: number; bottom: number }> = {
 }
 /** From the start of the lines to the first note's share of the width. */
 const NOTES_LEFT = 4.1
-/** Narrower than this, a sharp would touch the note before it. */
+/** The least room a note gets: enough for its column and ✕, and for a sign in front of the next note. */
 const MIN_NOTE_WIDTH = 2.5
+const MIN_NOTE_WIDTH_WITH_SIGNS = 3.4
 /** Kept clear at the top and bottom when the music has to shrink. */
 const MARGIN = 0.3
 const HEAD_HALF = 0.5
 const STEM = 3.5
 /** Steps from the bottom line to the middle one, where stems change direction. */
-const MIDDLE_LINE = 4
+const MIDDLE_STEP = 4
+/** How far a sign reaches from the middle of its note. */
+const SIGN_REACH: Record<AccidentalSign, { above: number; below: number }> = {
+  '#': { above: 1.4, below: 1.4 },
+  b: { above: 1.8, below: 0.75 },
+  n: { above: 1.4, below: 1.4 },
+}
 const MARK_HEIGHT = 0.64
 /** The marks sit this far above the staff, or higher to clear a high note. */
 const MARK_ROW = -1.72
@@ -78,10 +87,11 @@ const WRONG_RIGHT = 0.95
 
 export function layOut(score: Score, frame: Frame): Layout {
   const notes = score.measures.flat()
+  const signs = score.measures.flatMap((measure) => accidentalSigns(measure.map(({ pitch }) => pitch)))
   const left = frame.paddingPx
   const right = frame.widthPx - frame.paddingPx
 
-  const ink = notes.map(({ pitch }) => inkOf(staffStep(pitch, score.clef)))
+  const ink = notes.map(({ pitch }, index) => inkOf(staffStep(pitch, score.clef), signs[index]!))
   const highest = Math.min(CLEF_INK[score.clef].top, ...ink.map(({ top }) => top))
   const lowest = Math.max(BOTTOM_LINE, ...ink.map(({ bottom }) => bottom))
 
@@ -95,9 +105,10 @@ export function layOut(score: Score, frame: Frame): Layout {
   const clefBottom = CLEF_INK[score.clef].bottom
   const labelsPx = hasLabels ? frame.labelPx : 0
 
+  const minNoteWidth = signs.some(Boolean) ? MIN_NOTE_WIDTH_WITH_SIGNS : MIN_NOTE_WIDTH
   const space = Math.min(
     frame.spacePx,
-    (right - left) / (NOTES_LEFT + MIN_NOTE_WIDTH * notes.length),
+    (right - left) / (NOTES_LEFT + minNoteWidth * notes.length),
     frame.heightPx / (Math.max(lowest, clefBottom) - above + 2 * MARGIN),
     (frame.heightPx - labelsPx) / ((hasLabels ? labelTop : lowest) - above + 2 * MARGIN),
   )
@@ -107,43 +118,42 @@ export function layOut(score: Score, frame: Frame): Layout {
 
   const start = left + NOTES_LEFT * space
   const noteWidth = (right - start) / notes.length
-  const columnTop = frame.isEdgeToEdge
-    ? 0
-    : Math.max(0, top + (markRow - MARK_HEIGHT / 2 - COLUMN_PADDING) * space)
-  const columnBottom = frame.isEdgeToEdge
-    ? frame.heightPx
-    : Math.min(frame.heightPx, top + (Math.max(COLUMN_BOTTOM, lowest) + COLUMN_PADDING) * space)
+  const innerBarlines = notesBeforeBarlines(score).map((count) => start + count * noteWidth)
+  const columnBottom = Math.max(top + Math.max(COLUMN_BOTTOM, lowest) * space, hasLabels ? top + below : 0)
+  const ends = frame.isEdgeToEdge
+    ? { lineStart: 0, lineEnd: frame.widthPx, barlines: innerBarlines }
+    : { lineStart: left, lineEnd: right, barlines: [left, ...innerBarlines, right] }
+  const column = frame.isEdgeToEdge
+    ? { top: 0, bottom: frame.heightPx }
+    : {
+        top: Math.max(0, top + (markRow - MARK_HEIGHT / 2 - COLUMN_PADDING) * space),
+        bottom: Math.min(frame.heightPx, columnBottom + COLUMN_PADDING * space),
+      }
 
   return {
     space,
     top,
-    lineStart: frame.isEdgeToEdge ? 0 : left,
-    lineEnd: frame.isEdgeToEdge ? frame.widthPx : right,
+    ...ends,
     clefLeft: left + CLEF_LEFT * space,
-    barlines: [
-      ...(frame.isEdgeToEdge ? [] : [left]),
-      ...notesBeforeBarlines(score).map((count) => start + count * noteWidth),
-      ...(frame.isEdgeToEdge ? [] : [right]),
-    ],
     notes: notes.map((note, index) => {
       const x = start + (index + 0.5) * noteWidth
-      return { note, x, wrong: wrongPlace(note, x) }
+      return { note, sign: signs[index]!, x, wrong: wrongPlace(note, x) }
     }),
     markRow: top + markRow * space,
     labelMiddle: top + labelTop * space + frame.labelPx / 2,
     column: {
       width: Math.min(COLUMN_WIDTH * space, noteWidth),
-      top: columnTop,
-      height: columnBottom - columnTop,
+      top: column.top,
+      height: column.bottom - column.top,
     },
   }
 
   function wrongPlace({ playedInstead }: StaffNote, x: number) {
     if (!playedInstead) return null
     const y = top + heightOf(staffStep(playedInstead, score.clef)) * space
-    // A note far from the one asked for would land outside the picture. The words name it all the same.
-    const fits = y > HEAD_HALF * space && y < frame.heightPx - HEAD_HALF * space
-    return fits ? { x: x + WRONG_RIGHT * space, y } : null
+    // A note far from the one asked for would be outside the paper, so its ✕ stops at the edge.
+    const edge = HEAD_HALF * space
+    return { x: x + WRONG_RIGHT * space, y: Math.min(Math.max(y, edge), frame.heightPx - edge) }
   }
 }
 
@@ -157,11 +167,13 @@ function heightOf(step: number): number {
   return BOTTOM_LINE - step / 2
 }
 
-/** What a notehead and its stem cover. Stems of notes off the staff reach back to the middle line. */
-function inkOf(step: number): { top: number; bottom: number } {
+/** What a note covers. Stems of notes off the staff reach back to the middle line. */
+function inkOf(step: number, sign: AccidentalSign | null): { top: number; bottom: number } {
   const y = heightOf(step)
-  const middle = heightOf(MIDDLE_LINE)
-  return step >= MIDDLE_LINE
-    ? { top: y - HEAD_HALF, bottom: Math.max(y + STEM, middle) }
-    : { top: Math.min(y - STEM, middle), bottom: y + HEAD_HALF }
+  const middle = heightOf(MIDDLE_STEP)
+  const above = sign ? SIGN_REACH[sign].above : HEAD_HALF
+  const below = sign ? SIGN_REACH[sign].below : HEAD_HALF
+  return step >= MIDDLE_STEP
+    ? { top: y - above, bottom: Math.max(y + STEM, y + below, middle) }
+    : { top: Math.min(y - STEM, y - above, middle), bottom: y + below }
 }
