@@ -15,12 +15,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          WAIT_SECONDS=180
-          source <(sed -e '/^main "\$@"$/d' -e 's#production/\$app#chore/$app-deploy-test#g' .github/scripts/deploy-apps.sh)
-          WAIT_SECONDS=180
-          first=$(push_app woodshed "$(git rev-parse HEAD)")
-          wait_for woodshed "$first"
-          git fetch -q
-          again=$(push_app woodshed "$first")
-          [[ $again != "$first" ]]
-          wait_for woodshed "$again"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          new=$(git commit-tree 'HEAD^{tree}' -p HEAD -m 'Test a new commit pushed by an Action')
+          git push --force origin "$new:refs/heads/chore/woodshed-deploy-test"
