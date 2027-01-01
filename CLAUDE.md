@@ -1,6 +1,6 @@
 # Vibe Coded Apps
 
-This repo holds several apps: Movie Night (repo root: `src/`, `api/`, `supabase/`) and Riseset (`riseset/`, with its own `riseset/CLAUDE.md`), plus any app added later in its own folder. Every rule here applies to all of them. Where a rule names a file, folder or Figma file, it gives Movie Night's; use the matching one in the app you're working on, as that app's `CLAUDE.md` lists them.
+This repo holds several apps: Movie Night (repo root: `src/`, `api/`, `supabase/`), Riseset (`riseset/`) and Woodshed (`woodshed/`), the last two each with their own `CLAUDE.md`, plus any app added later in its own folder. Every rule here applies to all of them. Where a rule names a file, folder or Figma file, it gives Movie Night's; use the matching one in the app you're working on, as that app's `CLAUDE.md` lists them.
 
 ## Branches
 
@@ -10,12 +10,12 @@ Name branches `<type>/<app>-<short-kebab-summary>`, with app `movie-night`, `ris
 
 All apps share one limit of 100 Vercel deployments a day, and every push that deploys uses one per app it deploys. Each app's `vercel.json` (`git.deploymentEnabled`) deploys only `main` and branches named `<type>/<app>-…`, so the branch name decides which preview gets built; `repo` branches get none. A merge to `main` deploys every app.
 
-- Commit as often as you like, but push in batches: run the app's tests, build and the code review before the first push, then push review fixes together.
+- Commit as often as you like, but push in batches: run the app's tests, build and the code review (unless the change is docs-only) before the first push, then push review fixes together.
 - Merge `main` into a branch only when the PR is otherwise ready to merge, or to resolve a conflict.
-- Finish one PR before starting the next, across all apps: each merge makes every other open PR out of date, and updating it costs another push.
+- Finish one PR before starting the next, across all apps, unless I ask for a stack: each merge makes every other open PR out of date, and updating it costs another push.
 - Never push or redeploy just to trigger a deployment. If the limit is hit, keep working locally; CI, not Vercel, is what `main` requires.
 - Don't use Vercel's Ignored Build Step to save deployments: the builds it cancels still count.
-- A new app gets its own `vercel.json` with the same rule, and its own CI job added to the checks `main` requires.
+- A new app gets its own `vercel.json` with the same rule, its own CI job added to the checks `main` requires, and its name added to *Branches* above and to `docs/RUNNING.md`.
 
 ## Commits, pushes and PRs
 
