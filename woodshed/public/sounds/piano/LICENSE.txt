@@ -1,0 +1,11 @@
+Salamander Grand Piano V3, recorded by Alexander Holm.
+https://archive.org/details/SalamanderGrandPianoV3
+
+Licensed under Creative Commons Attribution 3.0 (CC BY 3.0).
+https://creativecommons.org/licenses/by/3.0/
+
+Changes: these are 18 of its recordings, at the eighth of its sixteen loudness
+levels, converted to MP3 by the npm package @audio-samples/piano-mp3-velocity8
+1.0.5 and renamed ("Ds4" is D#4). While playing, the app skips the silence at
+the start, plays one of the two stereo channels, evens out their loudness, and
+shifts each one by up to a semitone to make the notes in between.
