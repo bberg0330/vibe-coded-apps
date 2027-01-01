@@ -84,7 +84,11 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 
 ## UI
 
-- Dark is the default theme. The look is warm and a little playful, to suit the name. Colour, spacing and type tokens live in `src/styles.css`.
+- **The look is a lamp-lit practice shed:** dark green felt, sheet music on spruce-coloured paper, and the marigold lamp colour (`accent/lamp`) for what to do next, so a screen has at most one button in it. Colour, spacing and type tokens live in `src/styles.css`.
+- **Practice is landscape on a phone.** The tuner, lessons and drills run the music edge to edge, in 340px of height, because Safari's toolbars take the rest. Home works both ways.
+- **Ask the learner to turn the phone; never trap them.** Safari can't lock or rotate the screen. Starting practice in portrait shows the turn screen, whose "Stay in portrait" button opens the portrait layouts.
+- **One instrument at a time on a phone.** The on-screen piano has its own layout and stays hidden while the guitar is being played.
+- Write UI copy in American English.
 - Correct and wrong always carry a second cue besides green and red (an icon, shape or label).
 - The practice view shows the exercise, the instrument, tempo and progress. Everything else waits until the exercise ends.
 - VexFlow measures text through canvas, which jsdom lacks, so note positions are meaningless in unit tests. Test the Score passed to `notation/`, and check the drawing in headless Chromium.
@@ -92,6 +96,11 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 ## Figma
 
 File `AyqatTUabGSfuEqwxhRQB1` (Woodshed — App Design, Framebridge workspace). The CSS tokens in `src/styles.css` mirror its variables by name (`paper/ink` becomes `--paper-ink`). The repo-root "Design first" rule applies to every screen.
+
+- `01 Foundations`: Color (one mode, **Green felt**) and Layout variables, and text styles (Caprasimo for display, Instrument Sans for UI).
+- `02 Components`: Button, Lesson Row, String Button, Feedback. Button and Feedback have a Compact size for phones.
+- `03 Screens`: iPad and Mac, iPhone landscape, iPhone portrait.
+- `04 Flows`: the order of the first-notes screens.
 
 ## Roadmap
 
