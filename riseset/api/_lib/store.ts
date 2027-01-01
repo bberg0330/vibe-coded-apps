@@ -14,6 +14,10 @@ export type Profile = {
   timeZone: string
 }
 
+/** The longest product name and brand the shelf stores. */
+export const NAME_MAX = 120
+export const BRAND_MAX = 80
+
 export type Product = {
   id: string
   brand: string
