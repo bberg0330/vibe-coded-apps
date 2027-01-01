@@ -76,7 +76,8 @@ function stubAppServer() {
 beforeEach(() => {
   serverStore = null
   searchDebounce.ms = 0
-  window.location.hash = ''
+  // Not `location.hash = ''`: that sends a late popstate, which closes a sheet the test has just opened.
+  history.replaceState(null, '', '/')
   clearHttpCache()
   resetStoreForTests()
   localStorage.clear()
