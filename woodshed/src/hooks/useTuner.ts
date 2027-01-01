@@ -6,10 +6,10 @@ import { chooseString, hear, pluck, startTuning, verdictOn } from '../engine/tun
 import type { Microphone } from '../input/microphone'
 import { openMidi, STANDARD_TUNING, type GuitarString } from '../music/tuning'
 
-/** Seconds after our own sound ends before the microphone is trusted again: a room echoes. */
+/** Seconds after our own sound ends, or is stopped and fades, before the microphone is trusted again: a room echoes. */
 const ECHO = 0.3
 
-/** How the learner's last ask to hear a string went, until a string is plucked or picked. */
+/** Our own sound: playing, or the last one asked for didn't load and the learner hasn't moved on yet. */
 export type StringSound = 'silent' | 'playing' | 'failed'
 
 /** Tunes a guitar in standard tuning by what the microphone hears. */
@@ -29,6 +29,8 @@ export function useTuner(microphone: Microphone) {
       .catch(() => {})
     const stopNotes = microphone.onNote(({ type, time }) => {
       if (type !== 'on' || time < deafUntil.current) return
+      // No longer waiting to hear a string first.
+      wanted.current = null
       setSound('silent')
       setTuner(pluck)
     })
@@ -52,10 +54,8 @@ export function useTuner(microphone: Microphone) {
     sound,
     choose(string: GuitarString) {
       wanted.current = null
-      if (sound === 'playing') {
-        playing.current?.stop()
-        deafUntil.current = audioContext().currentTime + ECHO
-      }
+      playing.current?.stop()
+      deafUntil.current = Math.min(deafUntil.current, audioContext().currentTime + ECHO)
       setSound('silent')
       setTuner((state) => chooseString(state, string))
     },
@@ -68,7 +68,7 @@ export function useTuner(microphone: Microphone) {
           () => true,
           () => false,
         )
-      // Another string was chosen, or the tuner left, while it loaded.
+      // A string was plucked or chosen, or the tuner left, while it loaded.
       if (wanted.current !== string) return
       wanted.current = null
       const started = isLoaded ? guitar().play(midi) : null

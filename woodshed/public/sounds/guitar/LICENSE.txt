@@ -8,5 +8,5 @@ https://theremin.music.uiowa.edu/MIS.html
 
 Changes: these are the six open strings, cut from the recordings of each
 string. The guitar was 22 to 41 cents flat, so each one is sped up until it is
-exactly in tune. Rumble below the string's own note is removed, and the sound
+in tune. Rumble below the string's own note is removed, and the sound
 is made mono, faded out by three seconds and converted to MP3.

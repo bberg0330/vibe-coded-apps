@@ -210,6 +210,32 @@ test('a string that loads too late is not played over the next one', async () =>
   expect(screen.getByRole('status')).toHaveTextContent('Pluck the 5th string')
 })
 
+test('a string that loads too late does not pull the learner back from the next one', async () => {
+  await openTuner()
+  let arrive: () => void
+  load.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)))
+  await tap('Hear this stringit')
+  pluck(E2)
+  pluck(A2, -20)
+  await act(async () => arrive())
+  expect(play).not.toHaveBeenCalled()
+  expect(screen.getByRole('status')).toHaveTextContent('A little low')
+})
+
+test('picking a string stops a sound that started only just before', async () => {
+  await openTuner()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Hear this stringit' }))
+    await vi.waitFor(() => expect(play).toHaveBeenCalled())
+    // Nothing is drawn again before this.
+    fireEvent.click(screen.getByRole('button', { name: 'A, 5th string' }))
+  })
+  expect(stopSound).toHaveBeenCalled()
+  now = 1
+  pluck(A2, -20)
+  expect(screen.getByRole('status')).toHaveTextContent('A little low')
+})
+
 test('says how to allow the microphone in Safari', async () => {
   const safari =
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15'

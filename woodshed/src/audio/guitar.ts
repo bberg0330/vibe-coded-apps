@@ -4,7 +4,7 @@ import { audioContext } from './context'
 import type { Instrument } from './instrument'
 import { createSampler, type Recording } from './sampler'
 
-/** The six open strings, each exactly in tune, from the University of Iowa. Free for any use, so no credit is owed. */
+/** The six open strings, each retuned to its note, from the University of Iowa. Free for any use, so no credit is owed. */
 export const GUITAR_RECORDINGS: readonly Recording[] = STANDARD_TUNING.map((string) => ({
   midi: openMidi(string),
   url: `/sounds/guitar/${pitchId(string.open)}.mp3`,
