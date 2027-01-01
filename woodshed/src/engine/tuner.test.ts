@@ -1,6 +1,6 @@
 import { midiToFrequency } from '../music/frequency'
 import { openMidi, STANDARD_TUNING } from '../music/tuning'
-import { chooseString, hear, pluck, startOver, startTuning, verdictOn, type TunerState } from './tuner'
+import { chooseString, hear, pluck, startTuning, verdictOn, type TunerState } from './tuner'
 
 const [sixth, fifth, fourth, , second, first] = STANDARD_TUNING
 
@@ -85,6 +85,12 @@ test('a picked string is not judged by an older one ringing', () => {
   expect(verdictOn(play(picked, fifth, -20, 0.2, 3))).toBe('a little low')
 })
 
+test('picking the same string again forgets how long it was in tune', () => {
+  const held = play(startTuning(STANDARD_TUNING), sixth, 0, 0.3)
+  const again = chooseString(held, sixth!)
+  expect(verdictOn(ring(again, sixth, 0, 1, 0.3))).toBe('waiting')
+})
+
 test('a string that an older one drowns out is never called too low', () => {
   // The listener hears either of these, in tune over a ringing 6th, as a low E.
   const start = startTuning(STANDARD_TUNING)
@@ -102,12 +108,6 @@ test('a string that stops before it is sure asks for another pluck', () => {
   const held = play(startTuning(STANDARD_TUNING), sixth, 0, 0.3)
   expect(verdictOn(hear(held, { frequency: null, time: 0.35 }))).toBe('holding')
   expect(verdictOn(hear(held, silence))).toBe('stopped too soon')
-})
-
-test('starting over waits for a new pluck', () => {
-  const again = startOver(play(startTuning(STANDARD_TUNING)))
-  expect(again).toMatchObject({ current: fifth, tuned: [6] })
-  expect(verdictOn(ring(again, sixth))).toBe('waiting')
 })
 
 test('the needle stays put while the string fades, and one odd reading does not move it', () => {

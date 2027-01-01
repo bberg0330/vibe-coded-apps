@@ -12,7 +12,7 @@ vi.mock('../input/microphone', async (original) => ({
   openMicrophone: vi.fn(),
 }))
 
-const [E2, A2, D3] = [40, 45, 50]
+const [E2, A2, D3, G3, B3, E4] = [40, 45, 50, 55, 59, 64]
 const close = vi.fn()
 const stopSound = vi.fn()
 let now = 0
@@ -44,6 +44,10 @@ function pluck(midi: number, cents = 0, seconds = 1) {
       hear({ frequency: midiToFrequency(midi + cents / 100), level: 0.1, time: now })
     }
   })
+}
+
+function tuneAll() {
+  for (const midi of [E2, A2, D3, G3, B3, E4]) pluck(midi)
 }
 
 const tap = (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })))
@@ -104,7 +108,7 @@ test('moves on to the next string once one is in tune', async () => {
 
 test('says when the whole guitar is in tune', async () => {
   await openTuner()
-  for (const midi of [E2, A2, D3, 55, 59, 64]) pluck(midi)
+  tuneAll()
   expect(screen.getByRole('status')).toHaveTextContent('All six are in tune')
 })
 
@@ -117,6 +121,27 @@ test('does not take its own sound for the string', async () => {
   now = 3
   pluck(E2)
   expect(screen.getByRole('button', { name: 'E, 6th string, in tune' })).toBeInTheDocument()
+})
+
+test('a string heard again after it was tuned is the one to match', async () => {
+  await openTuner()
+  pluck(E2)
+  await tap('Hear this stringit')
+  expect(screen.getByRole('heading', { name: '6th string, E' })).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('This is E')
+  now = 5
+  pluck(E2)
+  expect(screen.getByRole('button', { name: 'E, 6th string, in tune' })).toBeInTheDocument()
+})
+
+test('the last string can be heard again once the whole guitar is in tune', async () => {
+  await openTuner()
+  tuneAll()
+  await tap('Hear this stringit')
+  expect(screen.getByRole('status')).toHaveTextContent('This is EListen, then match the 1st string to it.')
+  now += 3
+  pluck(E4)
+  expect(screen.getByRole('status')).toHaveTextContent('All six are in tune')
 })
 
 test('picking another string stops the sound of the last one', async () => {
