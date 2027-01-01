@@ -57,6 +57,27 @@ test('hears each new note while the last string still rings, and nothing nobody 
   }
 })
 
+test('says nothing more while two strings ring and the learner thinks', () => {
+  const sound = pluckedStrings(8, [
+    { midi: B3, at: 0.3, sustain: 4 },
+    { midi: F4, at: 1.3, sustain: 4 },
+  ])
+  expect(listen(sound).notes).toEqual([B3, F4])
+})
+
+test('a note lasts as long as it can be heard over an older string', () => {
+  const sound = pluckedStrings(4, [
+    { midi: B3, at: 0.3, sustain: 4 },
+    { midi: E4, at: 1.3, sustain: 4 },
+  ])
+  const { events } = listen(sound)
+  expect(events.map(({ type, midi }) => [type, midi])).toEqual([
+    ['on', B3],
+    ['off', B3],
+    ['on', E4],
+  ])
+})
+
 test('hears the same string plucked again', () => {
   expect(listen(inTurn([E4, E4, E4], { ring: false })).notes).toEqual([E4, E4, E4])
 })

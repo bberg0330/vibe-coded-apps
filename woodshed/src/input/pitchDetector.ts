@@ -3,8 +3,8 @@
  * (de Cheveigné and Kawahara, 2002): slide the sound along itself and find the
  * shortest shift at which it lines up with itself. That shift is one cycle.
  *
- * Pure, and free of allocation once created, because it runs on the audio
- * thread (see `listener.worklet.ts`).
+ * Pure, and reuses its one big array, because it runs on the audio thread (see
+ * `listener.worklet.ts`).
  */
 
 /** Just below B1, so a guitar tuned far too low is still heard. */

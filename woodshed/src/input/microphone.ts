@@ -27,16 +27,20 @@ export class MicrophoneError extends Error {
 export async function openMicrophone(context: AudioContext): Promise<Microphone> {
   // Both are missing on a page that isn't served over HTTPS or from localhost.
   if (!navigator.mediaDevices?.getUserMedia || !context.audioWorklet) throw new MicrophoneError('unsupported')
-  // Resumed before anything is awaited, while the tap still counts.
-  const [stream] = await Promise.all([askForMicrophone(), context.resume()])
-  const stopStream = () => stream.getTracks().forEach((track) => track.stop())
+  // Resumed before anything is awaited, while the tap still counts. If it
+  // can't be, the steps in `listenTo` fail too, and report it.
+  context.resume().catch(() => {})
+  const stream = await askForMicrophone()
   try {
-    await context.audioWorklet.addModule(listenerUrl)
+    return await listenTo(stream, context)
   } catch (error) {
-    stopStream()
+    stopStream(stream)
     throw new MicrophoneError('unsupported', error)
   }
+}
 
+async function listenTo(stream: MediaStream, context: AudioContext): Promise<Microphone> {
+  await context.audioWorklet.addModule(listenerUrl)
   const microphone = context.createMediaStreamSource(stream)
   const worklet = new AudioWorkletNode(context, 'listener')
   microphone.connect(worklet)
@@ -45,8 +49,13 @@ export async function openMicrophone(context: AudioContext): Promise<Microphone>
 
   const noteListeners = new Set<(event: NoteEvent) => void>()
   const pitchListeners = new Set<(reading: PitchReading) => void>()
+  let sounding: NoteEvent | null = null
+  const sendNote = (note: NoteEvent) => {
+    sounding = note.type === 'on' ? note : null
+    noteListeners.forEach((listener) => listener(note))
+  }
   worklet.port.onmessage = ({ data }: MessageEvent<ListenerMessage>) => {
-    if ('note' in data) noteListeners.forEach((listener) => listener(data.note))
+    if ('note' in data) sendNote(data.note)
     else pitchListeners.forEach((listener) => listener(data.pitch))
   }
 
@@ -54,13 +63,18 @@ export async function openMicrophone(context: AudioContext): Promise<Microphone>
     onNote: (listener) => subscribe(noteListeners, listener),
     onPitch: (listener) => subscribe(pitchListeners, listener),
     close() {
+      if (sounding) sendNote({ ...sounding, type: 'off', velocity: 0, time: context.currentTime })
       worklet.port.onmessage = null
       worklet.port.postMessage('close')
       microphone.disconnect()
       worklet.disconnect()
-      stopStream()
+      stopStream(stream)
     },
   }
+}
+
+function stopStream(stream: MediaStream) {
+  stream.getTracks().forEach((track) => track.stop())
 }
 
 async function askForMicrophone(): Promise<MediaStream> {

@@ -8,8 +8,9 @@ import { cancelNotes, hasOwnTone } from './ringing'
  * strings ring on. Pure: it takes sound and the time, so tests can play it
  * recordings. The microphone runs it on the audio thread.
  *
- * Known limit: a note an octave above one still ringing is heard as the lower
- * note plucked again, because every tone it adds was already there.
+ * Known limit: a note one octave, two octaves, or an octave and a fifth above
+ * one still ringing is heard as the lower note plucked again, because every tone
+ * it adds was already there.
  */
 
 /** What is heard at one moment, for the tuner. */
@@ -30,6 +31,8 @@ const STEADY = 0.05
 const STEADY_UNPLUCKED = 0.12
 /** Seconds a note can't be heard before it has stopped. */
 const GONE = 0.12
+/** The quietest a note can start. Louder than silence, so a string fading into the room's noise can't start again. */
+const STARTS_AT = 2 * SILENCE
 /** Semitones a note may drift and still be itself. Over half, so a flat string can't flicker. */
 const DRIFT = 0.65
 /** Semitones from a note to its first overtones, which outlast it as the string fades. */
@@ -43,8 +46,7 @@ const RECENT = 4
 const ATTACK = 0.15
 /** Seconds after a pluck in which to settle which note it was. */
 const SETTLE = 0.3
-/** Seconds to go on cancelling a note, and how many at once. */
-const RINGS_FOR = 3
+/** How many ringing notes to cancel at once. */
 const MAX_RINGING = 2
 /** What must be left after cancelling, as a share of the whole sound, to hold another note. */
 const LEFTOVER = 0.25
@@ -53,15 +55,16 @@ const LOWEST_RINGING = 38
 /** The level of a firmly plucked string close to the microphone, which counts as full velocity. */
 const LOUD = 0.25
 
+/** A pitch, its `midi` with cents after the point. Every `note` below is a whole MIDI number. */
 type Heard = { midi: number; frequency: number }
-type Ringing = { note: number; frequency: number; since: number }
+type Ringing = { note: number; frequency: number }
 
 export type Listener = { hear: (samples: Float32Array, time: number) => void }
 
 export function createListener(
   deviceSampleRate: number,
   onNote: (event: NoteEvent) => void,
-  onPitch: (reading: PitchReading) => void = () => {},
+  onPitch: (reading: PitchReading) => void,
 ): Listener {
   // Half the samples are plenty for these pitches, and a quarter of the work.
   const thin = deviceSampleRate > 30_000 ? 2 : 1
@@ -82,7 +85,7 @@ export function createListener(
   let candidate: { note: number; since: number } | null = null
   let settleUntil = -Infinity
   let levels: number[] = []
-  let leftoverLevels: number[] = []
+  let levelsBeneath: number[] = []
 
   /** Takes sound in pieces of any length. `time` is when the piece ended. */
   function hear(samples: Float32Array, time: number) {
@@ -110,74 +113,91 @@ export function createListener(
     const level = levelOf(latest)
     const whole = pitchOf(latest)
     onPitch({ frequency: whole?.frequency ?? null, level, time })
-    ringing = ringing.filter(({ note, since }) => note === sounding?.note || time - since < RINGS_FOR)
+    if (level < SILENCE) ringing = []
 
     let pitch = whole
-    let plucked = true
+    let steadyFor = STEADY
     if (ringing.length > 0) {
-      const beneath = removeRinging(ringing)
-      const isLeftover = beneath > Math.max(SILENCE, LEFTOVER * level)
-      const louder =
-        level > PLUCK * Math.min(...levels) ||
-        (isLeftover && leftoverLevels.length > 1 && beneath > PLUCK_BENEATH * Math.min(...leftoverLevels))
-      levels = [...levels, level].slice(-RECENT)
-      leftoverLevels = [...leftoverLevels, beneath].slice(-RECENT)
-      if (louder && time > settleUntil && !(sounding && time - sounding.startedAt <= ATTACK)) {
-        settleUntil = time + SETTLE
-        candidate = null
-      }
-      plucked = time <= settleUntil
-      pitch = pitchBeneath(whole, isLeftover, plucked, level)
-      if (!plucked && !isPlainlyNew(pitch, whole)) pitch = null
+      const wasPlucked = noticePluck(level, time)
+      pitch = wasPlucked ? pluckedPitch(whole, level) : unpluckedPitch(whole, level)
+      if (!wasPlucked) steadyFor = STEADY_UNPLUCKED
     }
 
-    if (pitch) {
+    if (pitch && level > STARTS_AT) {
       const note = Math.round(pitch.midi)
       if (candidate?.note !== note) candidate = { note, since: time }
-      if (time - candidate.since >= (plucked ? STEADY : STEADY_UNPLUCKED)) return start(pitch, level, time)
+      if (time - candidate.since >= steadyFor) return start(pitch, level, time)
     } else {
       candidate = null
     }
-    if (!sounding) return
-    if ((whole && isRingingOn(whole)) || (plucked && ringing.length > 0)) sounding.lastHeard = time
-    if (time - sounding.lastHeard > GONE) stop(time)
+    if (isStillSounding(whole, level)) sounding!.lastHeard = time
+    else if (sounding && time - sounding.lastHeard > GONE) stop(time)
   }
 
-  /** The note that was just played, with the ones ringing before it taken away. */
-  function pitchBeneath(
-    whole: Heard | null,
-    isLeftover: boolean,
-    plucked: boolean,
-    level: number,
-  ): Heard | null {
-    const choices: (Heard | null)[] = []
-    if (isLeftover) choices.push(pitchOf(latestLeftover))
-    // Playing a string that was already ringing: it was taken away with the rest.
-    if (plucked && ringing.length > 1 && removeRinging(ringing.slice(0, 1)) > LEFTOVER * level) {
-      choices.push(pitchOf(latestLeftover))
+  /** Whether a string was plucked within the last moment, going by sudden loudness. */
+  function noticePluck(level: number, time: number): boolean {
+    const beneath = levelOf(withoutRinging(ringing))
+    const isLouder =
+      level > PLUCK * Math.min(...levels) ||
+      (isEnough(beneath, level) &&
+        levelsBeneath.length > 1 &&
+        beneath > PLUCK_BENEATH * Math.min(...levelsBeneath))
+    levels = [...levels, level].slice(-RECENT)
+    levelsBeneath = [...levelsBeneath, beneath].slice(-RECENT)
+    const isSamePluck = sounding !== null && time - sounding.startedAt <= ATTACK
+    if (isLouder && time > settleUntil && !isSamePluck) {
+      settleUntil = time + SETTLE
+      candidate = null
     }
-    // With no pluck to explain it, only a pitch that survives the cancelling will do.
-    if (plucked) choices.push(whole)
+    return time <= settleUntil
+  }
+
+  /** The note that was just plucked, with the ones ringing before it taken away. */
+  function pluckedPitch(whole: Heard | null, level: number): Heard | null {
+    const choices = [pitchWithout(ringing, level)]
+    // Plucking a string that was already ringing: it was taken away with the rest.
+    if (ringing.length > 1) choices.push(pitchWithout(ringing.slice(0, 1), level))
+    choices.push(whole)
     const found = choices.find((choice) => choice && hasOwnTone(sound, choice.frequency, sampleRate))
     // Cancelling can weaken every other tone of a note, which then reads an octave low.
     if (found && whole && isSame(whole.midi, found.midi + 12)) return whole
     return found ?? null
   }
 
-  /** With no pluck to explain it, a new pitch has to be heard both ways, and not be a string still ringing. */
-  function isPlainlyNew(pitch: Heard | null, whole: Heard | null): boolean {
-    if (!pitch || !whole || !isSame(pitch.midi, whole.midi) || isRingingOn(whole)) return false
-    return !ringing.some(({ note }) => isSame(note, whole.midi))
+  /**
+   * A new note with no pluck to explain it, such as a finger moved on a
+   * ringing string. It has to be heard both with and without the ringing notes
+   * taken away, and not come from one of them.
+   */
+  function unpluckedPitch(whole: Heard | null, level: number): Heard | null {
+    if (!whole || ringing.some(({ note }) => comesFrom(note, whole))) return null
+    const beneath = pitchWithout(ringing, level)
+    return beneath && isSame(beneath.midi, whole.midi) ? whole : null
   }
 
-  function removeRinging(notes: readonly Ringing[]): number {
+  function isStillSounding(whole: Heard | null, level: number): boolean {
+    if (!sounding) return false
+    const { note } = sounding
+    if (whole && comesFrom(note, whole)) return true
+    const others = ringing.filter((other) => other.note !== note)
+    const beneath = others.length > 0 ? pitchWithout(others, level) : null
+    return beneath !== null && comesFrom(note, beneath)
+  }
+
+  function pitchWithout(notes: readonly Ringing[], level: number): Heard | null {
+    const beneath = withoutRinging(notes)
+    return isEnough(levelOf(beneath), level) ? pitchOf(beneath) : null
+  }
+
+  /** The latest sound with these notes taken away. Good until the next call, which reuses the space. */
+  function withoutRinging(notes: readonly Ringing[]): Float32Array {
     leftover.set(sound)
     cancelNotes(
       leftover,
       notes.map(({ frequency }) => frequency),
       sampleRate,
     )
-    return levelOf(latestLeftover)
+    return latestLeftover
   }
 
   function pitchOf(samples: Float32Array): Heard | null {
@@ -185,20 +205,16 @@ export function createListener(
     return frequency === null ? null : { frequency, midi: frequencyToMidi(frequency) }
   }
 
-  function isRingingOn({ midi }: Heard): boolean {
-    return sounding !== null && OVERTONES.some((overtone) => isSame(midi, sounding!.note + overtone))
-  }
-
   function start({ midi, frequency }: Heard, level: number, time: number) {
     stop(time)
     const note = Math.round(midi)
     sounding = { note, startedAt: time, lastHeard: time }
     const others = ringing.filter((other) => other.note !== note)
-    ringing = [{ note, frequency, since: time }, ...others].slice(0, MAX_RINGING)
+    ringing = [{ note, frequency }, ...others].slice(0, MAX_RINGING)
     candidate = null
     settleUntil = -Infinity
     levels = [level]
-    leftoverLevels = []
+    levelsBeneath = []
     onNote({ type: 'on', midi: note, velocity: Math.min(1, level / LOUD), time, source: 'microphone' })
   }
 
@@ -209,6 +225,16 @@ export function createListener(
   }
 
   return { hear }
+}
+
+/** Whether a pitch is this note or one of its overtones. */
+function comesFrom(note: number, { midi }: Heard): boolean {
+  return OVERTONES.some((overtone) => isSame(midi, note + overtone))
+}
+
+/** Whether what is left after cancelling is loud enough to hold another note. */
+function isEnough(beneath: number, level: number): boolean {
+  return beneath > Math.max(SILENCE, LEFTOVER * level)
 }
 
 function isSame(a: number, b: number): boolean {

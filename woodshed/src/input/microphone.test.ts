@@ -16,6 +16,7 @@ class FakeWorkletNode {
 function fakeContext(addModule = () => Promise.resolve()) {
   return {
     audioWorklet: { addModule },
+    currentTime: 2,
     resume: () => Promise.resolve(),
     createMediaStreamSource: () => ({ connect() {}, disconnect() {} }),
   } as unknown as AudioContext
@@ -56,6 +57,34 @@ test('lets go of the microphone when the listener will not load', async () => {
   const context = fakeContext(() => Promise.reject(new Error('no')))
   await expect(openMicrophone(context)).rejects.toMatchObject({ problem: 'unsupported' })
   expect(stopTrack).toHaveBeenCalled()
+})
+
+test('lets go of the microphone when the listener will not start', async () => {
+  vi.stubGlobal(
+    'AudioWorkletNode',
+    class {
+      constructor() {
+        throw new DOMException('', 'InvalidStateError')
+      }
+    },
+  )
+  await expect(openMicrophone(fakeContext())).rejects.toMatchObject({ problem: 'unsupported' })
+  expect(stopTrack).toHaveBeenCalled()
+})
+
+test('ends a note that is still sounding when it closes', async () => {
+  const microphone = await openMicrophone(fakeContext())
+  const onNote = vi.fn()
+  microphone.onNote(onNote)
+  port.onmessage!({ data: { note: { type: 'on', midi: 64, velocity: 1, time: 1, source: 'microphone' } } })
+  microphone.close()
+  expect(onNote).toHaveBeenLastCalledWith({
+    type: 'off',
+    midi: 64,
+    velocity: 0,
+    time: 2,
+    source: 'microphone',
+  })
 })
 
 test('passes notes and pitches on until told to stop, and turns the microphone off on close', async () => {
