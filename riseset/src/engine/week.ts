@@ -84,8 +84,8 @@ export const MAX_ACTIVE_NIGHTS = 2
 /** How many nights (including the check-in day) stay recovery after irritated skin. */
 export const IRRITATION_PAUSE_NIGHTS = 3
 
-const NIGHT_ACTIVES: NightActiveClass[] = ['retinoid', 'bha', 'aha']
-const MORNING_ACTIVES: ActiveClass[] = ['vitamin_c', 'benzoyl_peroxide']
+export const NIGHT_ACTIVES: NightActiveClass[] = ['retinoid', 'bha', 'aha']
+export const MORNING_ACTIVES: ActiveClass[] = ['vitamin_c', 'benzoyl_peroxide']
 /** Night indices (0 = first day of the week) for each number of active nights; each is followed by a recovery night. */
 const ACTIVE_SLOTS: Record<number, number[]> = { 1: [1], 2: [1, 4], 3: [0, 2, 4] }
 
