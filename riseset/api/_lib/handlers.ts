@@ -268,6 +268,7 @@ export async function getWeek(store: RisesetStore, userId: string, now: Date): P
     checkedYesterday: ticksOn(yesterday),
     lastNight: { ...last, date: yesterday, activeName: last.active?.name ?? null, activeDone: activeDone(last, yesterday) },
     checkinToday,
+    pausedThrough: through,
     recovery: through && through >= today
       ? { through, canUndo: checkinToday !== null && isIrritated(checkinToday) }
       : null,

@@ -335,6 +335,21 @@ button.list-row { cursor: pointer; }
 .day-chip--today { background: var(--accent); color: var(--label-on-accent); }
 .day-chip--today .day-chip__dot { background: var(--bg-surface); }
 .day-chip--today.day-chip--active .day-chip__dot { background: var(--active-soft); }
+.week-strip--compact .day-chip { width: 40px; height: 72px; }
+
+/* Already have one (Figma "Already have one — …") */
+/* The pinned footer's 12pt top padding makes up the rest of Figma's 16pt gap. */
+.screen.already-have { gap: var(--space-4); }
+.already-have__body { display: flex; flex-direction: column; gap: var(--space-16); }
+.already-have__header { display: flex; flex-direction: column; gap: 6px; }
+.already-have .footer { gap: var(--space-12); }
+.already-have .quiz-option:disabled { opacity: 1; } /* only the buttons dim while saving */
+.turns { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12); border-radius: 14px; background: var(--bg-surface); }
+.turns__list { list-style: none; margin: 0; padding: 0; }
+.tip { margin: 0; padding: 14px; border-radius: 14px; background: var(--bg-surface); color: var(--label-primary); font: var(--text-subheadline); }
+.tip--caution { background: var(--active-soft); }
+.save-error { margin: 0; padding: var(--space-12) var(--space-16); border-radius: 14px; background: var(--warn-soft); color: var(--label-primary); font: var(--text-subheadline); }
+
 .note { padding: var(--space-16); border-radius: 16px; background: var(--accent-soft); display: flex; flex-direction: column; gap: var(--space-4); }
 .note__title { margin: 0; color: var(--accent); }
 .note__body { margin: 0; color: var(--label-primary); }

@@ -1,5 +1,6 @@
-import { isNightActive, planWeek, type ActiveClass, type Night, type PlanDates, type Step, type Usage } from '../engine/week'
-import { weekdayIndex } from './days'
+import { IRRITATION_PAUSE_NIGHTS, isNightActive, planWeek, type ActiveClass, type Night, type PlanDates, type Step, type Usage } from '../engine/week'
+import { addDays, isoDay, parseDay, weekdayIndex } from './days'
+import type { Week } from './today'
 
 /** A shelf item as `GET /api/me` returns it. */
 export type ShelfRow = {
@@ -30,29 +31,49 @@ export type PillTone = 'morning' | 'night' | 'addon'
 export type Schedule = { label: string; tone: PillTone; filters: ('morning' | 'night' | 'addon')[] }
 
 const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** Monday 00:00 (local) of the week containing `now`. */
 export function mondayOf(now: Date): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - weekdayIndex(now))
 }
 
+/** What the server's plan depends on besides the shelf, so plans made here match it. */
+export type PlanContext = {
+  pregnant: boolean
+  today: Date
+  /** The first night a change to the night actives applies (YYYY-MM-DD): tonight, or tomorrow once tonight's is ticked. */
+  changesOn: string
+  /** The last night a skin check-in made recovery (YYYY-MM-DD). */
+  pausedThrough: string | null
+}
+
+/** The context from `GET /api/week`, or from the device's date until that has loaded. */
+export function planContext(week: Week | null, shelf: ShelfRow[], pregnant: boolean, now = new Date()): PlanContext {
+  const today = week?.today ?? isoDay(now)
+  const usedTonight = week?.checked.some((c) => c.routine === 'night' && shelf.some((i) => i.id === c.shelfItemId && isNightActive(i)))
+  return { pregnant, today: parseDay(today), changesOn: usedTonight ? addDays(today, 1) : today, pausedThrough: week?.pausedThrough ?? null }
+}
+
 /** The plan for the week `weeksAhead` of this one; earlier nights keep the products they had. */
-export function weekFor(shelf: ShelfRow[], pregnant: boolean, now: Date, weeksAhead = 0) {
-  const monday = mondayOf(now)
+export function weekFor(shelf: ShelfRow[], { pregnant, today, pausedThrough }: PlanContext, weeksAhead = 0) {
+  const monday = mondayOf(today)
   const weekStart = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + weeksAhead * 7)
-  return planWeek({ profile: { pregnant }, shelf, weekStart, today: now })
+  // The engine takes check-ins; this is the one that would pause nights through that date.
+  const skinCheckins = pausedThrough ? [{ day: parseDay(addDays(pausedThrough, 1 - IRRITATION_PAUSE_NIGHTS)), feeling: 'red' as const }] : []
+  return planWeek({ profile: { pregnant }, shelf, weekStart, today, skinCheckins })
 }
 
 /** How far ahead to look for a product waiting its turn; same-kind products share a slot, so waits stay short. */
 const MAX_WEEKS_AHEAD = 12
 
 /** When Riseset schedules each item, in words ("Daily", "Mornings", "Tue · Sat", "Next week", "As needed"). */
-export function schedules(shelf: ShelfRow[], pregnant: boolean, now: Date): Map<string, Schedule> {
-  const plan = weekFor(shelf, pregnant, now)
+export function schedules(shelf: ShelfRow[], ctx: PlanContext): Map<string, Schedule> {
+  const plan = weekFor(shelf, ctx)
   const morning = new Set(plan.morning.map((i) => i.id))
   // The next seven nights, so a night that has passed (or a product added midweek) never misleads.
-  const weekday = weekdayIndex(now)
-  const ahead = [...plan.nights.slice(weekday), ...weekFor(shelf, pregnant, now, 1).nights.slice(0, weekday)]
+  const weekday = weekdayIndex(ctx.today)
+  const ahead = [...plan.nights.slice(weekday), ...weekFor(shelf, ctx, 1).nights.slice(0, weekday)]
   const has = (n: Night, id: string) => n.steps.some((step) => step.id === id)
   const out = new Map<string, Schedule>()
   for (const item of shelf) {
@@ -72,7 +93,7 @@ export function schedules(shelf: ShelfRow[], pregnant: boolean, now: Date): Map<
     else if (am) out.set(item.id, { label: 'Mornings', tone: 'morning', filters: ['morning'] })
     else if (nights.length) out.set(item.id, { label: nightDays, tone: 'night', filters: ['night'] })
     else {
-      const weeks = firstWeekWith(shelf, item.id, pregnant, now, 1)
+      const weeks = firstWeekWith(shelf, item.id, ctx, 1)
       // Waiting its turn, or left out by the engine (e.g. a retinoid while pregnant): that one only shows under All.
       if (weeks !== null) out.set(item.id, { label: weeks === 1 ? 'Next week' : `In ${weeks} weeks`, tone: 'night', filters: ['night'] })
       else out.set(item.id, { label: 'Not scheduled', tone: 'addon', filters: [] })
@@ -82,12 +103,16 @@ export function schedules(shelf: ShelfRow[], pregnant: boolean, now: Date): Map<
 }
 
 /** How many weeks from now (at least `from`) the product has a night, or null if never. */
-function firstWeekWith(shelf: ShelfRow[], id: string, pregnant: boolean, now: Date, from = 0): number | null {
+function firstWeekWith(shelf: ShelfRow[], id: string, ctx: PlanContext, from = 0): number | null {
   for (let w = from; w <= MAX_WEEKS_AHEAD; w++) {
-    if (weekFor(shelf, pregnant, now, w).nights.some((n) => n.active?.id === id)) return w
+    if (weekFor(shelf, ctx, w).nights.some((n) => n.active?.id === id)) return w
   }
   return null
 }
+
+/** The shelf once `ids` are retired on that day (YYYY-MM-DD). */
+export const withRetired = (shelf: ShelfRow[], ids: string[], on: string): ShelfRow[] =>
+  shelf.map((i) => (ids.includes(i.id) ? { ...i, inUse: false, retiredOn: on } : i))
 
 /** Shelf sections in Figma order; add-ons (as needed) get their own. */
 export function sections(shelf: ShelfRow[]): { title: string; items: ShelfRow[] }[] {
@@ -102,6 +127,45 @@ export function sections(shelf: ShelfRow[]): { title: string; items: ShelfRow[] 
   ].filter((s) => s.items.length)
 }
 
+/** The week strip's chips for these nights. */
+const dayChips = (nights: Night[], { today }: PlanContext) =>
+  nights.map((n, d) => ({ day: DAY[d], date: n.date.getDate(), active: n.kind === 'active', today: isoDay(n.date) === isoDay(today) }))
+
+/** Is this a night active Riseset fits into the week's active nights? */
+const takesActiveNights = (i: Pick<ShelfRow, 'activeClass' | 'step' | 'usage'>) => isNightActive(i) && (i.usage === 'auto' || i.usage === 'night')
+
+/** How many weeks count as "already scheduled": this one and the next. */
+const SOON_WEEKS = 2
+
+/**
+ * The products that would compete with `item` for the same nights: every one of
+ * its kind in the routine, or none if that kind has no night from today to the
+ * end of next week.
+ */
+export function sameKindScheduled(shelf: ShelfRow[], item: Pick<ShelfRow, 'activeClass' | 'step' | 'usage'> & { id?: string }, ctx: PlanContext): ShelfRow[] {
+  if (!takesActiveNights(item) || (ctx.pregnant && item.activeClass === 'retinoid')) return []
+  const others = shelf.filter((i) => i.id !== item.id && i.inUse && takesActiveNights(i) && i.activeClass === item.activeClass)
+  const nights = Array.from({ length: SOON_WEEKS }, (_, w) => weekFor(shelf, ctx, w).nights).flat()
+  return nights.some((n) => n.date >= ctx.today && others.some((i) => i.id === n.active?.id)) ? others : []
+}
+
+/**
+ * This week if the product `id` takes turns: the day chips, and who gets each
+ * active night. When its first turn is later, that night is added at the end.
+ */
+export function turnsPreview(shelf: ShelfRow[], id: string, ctx: PlanContext) {
+  const nights = weekFor(shelf, ctx).nights
+  const label = (n: Night) => DAY[weekdayIndex(n.date)]
+  const turns = nights.flatMap((n) => (n.active ? [{ when: label(n), name: n.active.name }] : []))
+  const weeks = firstWeekWith(shelf, id, ctx)
+  if (weeks) {
+    const first = weekFor(shelf, ctx, weeks).nights.find((n) => n.active?.id === id)!
+    const when = weeks === 1 ? `Next ${label(first)}` : `${label(first)} ${first.date.getDate()} ${MONTH[first.date.getMonth()]}`
+    turns.push({ when, name: first.active!.name })
+  }
+  return { days: dayChips(nights, ctx), turns }
+}
+
 /** `change` says whether the night holds the new product, another product that moved, or is as before. */
 export type ActiveNight = { day: string; date: number; name: string; change: 'new' | 'moved' | 'unchanged' }
 
@@ -110,20 +174,19 @@ export type ActiveNight = { day: string; date: number; name: string; change: 'ne
  * product has a night (this one, usually), which nights are active, and
  * whether each active night changed because of `addedId`.
  */
-export function fitsYourWeek(before: ShelfRow[], after: ShelfRow[], addedId: string, pregnant: boolean, now: Date) {
-  const weeksAhead = firstWeekWith(after, addedId, pregnant, now) ?? 0
-  const nightsBefore = weekFor(before, pregnant, now, weeksAhead).nights
-  const nightsAfter = weekFor(after, pregnant, now, weeksAhead).nights
-  const today = now.toDateString()
-  const days = nightsAfter.map((n: Night, d) => ({ day: DAY[d], date: n.date.getDate(), active: n.kind === 'active', today: n.date.toDateString() === today }))
+export function fitsYourWeek(before: ShelfRow[], after: ShelfRow[], addedId: string, ctx: PlanContext) {
+  const weeksAhead = firstWeekWith(after, addedId, ctx) ?? 0
+  const nightsBefore = weekFor(before, ctx, weeksAhead).nights
+  const nightsAfter = weekFor(after, ctx, weeksAhead).nights
+  const days = dayChips(nightsAfter, ctx)
   const activeNights: ActiveNight[] = nightsAfter.flatMap((n, d) =>
     n.active
       ? [{ day: DAY[d], date: n.date.getDate(), name: n.active.name, change: n.active.id === addedId ? 'new' : nightsBefore[d]?.active?.id === n.active.id ? 'unchanged' : 'moved' }]
       : [],
   )
   const added = after.find((i) => i.id === addedId)
-  // The other night actives it now shares the week with (it never shares a night).
-  const others = nightsAfter.flatMap((n) => (n.active && n.active.id !== addedId && isNightActive(n.active) ? [n.active] : []))
+  // The other night actives it now shares the week with (it never shares a night); not one it has just replaced.
+  const others = nightsAfter.flatMap((n) => (n.active && n.active.id !== addedId && n.active.inUse !== false && isNightActive(n.active) ? [n.active] : []))
   const scheduled = nightsAfter.some((n) => n.active?.id === addedId)
   const keptApartFrom = added && scheduled ? others[0] ?? null : null
   // Did any night not holding the new product change?

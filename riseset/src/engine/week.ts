@@ -38,7 +38,7 @@ export type PlanDates = {
 export type EarlierUse = { from: string | null; until: string; usage: Usage }
 
 export type Usage = 'auto' | 'morning' | 'night' | 'as_needed' | 'not_scheduled'
-type NightActiveClass = 'retinoid' | 'aha' | 'bha'
+export type NightActiveClass = 'retinoid' | 'aha' | 'bha'
 
 export type ShelfItem = {
   id: string

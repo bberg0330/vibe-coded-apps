@@ -40,7 +40,7 @@ describe('App tabs', () => {
   const emptyWeek = {
     today: '2026-12-09', weekStart: '2026-12-07', reminders: { morning: 450, evening: 1290 }, morning: [],
     nights: Array.from({ length: 7 }, (_, i) => ({ date: `2026-12-${String(7 + i).padStart(2, '0')}`, kind: 'recovery', active: null, steps: [], reason: '' })),
-    notes: [], checked: [], checkedYesterday: [], lastNight: { date: '2026-12-08', kind: 'recovery', active: null, steps: [], reason: '', activeName: null, activeDone: false }, checkinToday: null, ahead: [], recovery: null, shelfHasNightActives: false,
+    notes: [], checked: [], checkedYesterday: [], lastNight: { date: '2026-12-08', kind: 'recovery', active: null, steps: [], reason: '', activeName: null, activeDone: false }, checkinToday: null, ahead: [], pausedThrough: null, recovery: null, shelfHasNightActives: false,
   }
   it('shows the week 1 check-in on day 7 and drops it for good once answered', async () => {
     localStorage.clear()
