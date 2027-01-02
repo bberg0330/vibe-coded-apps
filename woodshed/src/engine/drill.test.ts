@@ -1,5 +1,6 @@
 import { cards } from './cards'
 import {
+  forgetHeard,
   hideWhere,
   isFinished,
   isJustRight,
@@ -107,4 +108,12 @@ test('counts first tries in a row, and lists the missed notes once each', () => 
   expect(streak(done)).toBe(0)
   expect(missedCards(done)).toEqual([e, g])
   expect(streak(playAll(drill, E, G, F, G, E))).toBe(2)
+})
+
+test('forgets a wrong note when the instrument changes, but still counts it as a miss', () => {
+  const changed = forgetHeard(playAll(drill, LOW_E, LOW_E))
+  expect(changed).toMatchObject({ heard: null, isRepeat: false, isMissed: true })
+  expect(playAll(changed, E).firstTries).toEqual([false])
+  const right = playAll(drill, E)
+  expect(forgetHeard(right)).toBe(right)
 })

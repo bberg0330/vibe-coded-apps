@@ -84,6 +84,11 @@ export function hideWhere(drill: Drill): Drill {
   return { ...drill, showsWhere: false, isJustShown: false }
 }
 
+/** Clears what was played for this note, for an instrument it wasn't played on. It still counts as a miss. */
+export function forgetHeard(drill: Drill): Drill {
+  return isJustRight(drill) ? drill : { ...drill, heard: null, isRepeat: false }
+}
+
 /** How many notes in a row were right the first time, up to now. */
 export function streak({ firstTries }: Drill): number {
   return firstTries.length - 1 - firstTries.lastIndexOf(false)

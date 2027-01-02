@@ -11,7 +11,7 @@ export default {
   id: 'Feedback',
   imports: ["import { Feedback } from '../components/Feedback'"],
   example: figma.code`<Feedback
-  state="${instance.getEnum('State', { Listening: 'listening', Right: 'right', Wrong: 'wrong' })}"
+  state="${instance.getEnum('State', { Listening: 'listening', Ready: 'ready', Right: 'right', Wrong: 'wrong' })}"
   headline="${instance.getString('Headline')}"
   detail="${instance.getString('Detail')}"
 />`,

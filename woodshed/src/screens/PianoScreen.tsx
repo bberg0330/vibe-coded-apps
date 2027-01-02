@@ -3,14 +3,12 @@ import { Button } from '../components/Button'
 import { SharpSign } from '../components/icons'
 import { Piano } from '../components/Piano'
 import { Staff } from '../components/Staff'
-import { PORTRAIT_PHONE, PRECISE_POINTER, SIDEWAYS_PHONE, useMediaQuery } from '../hooks/useMediaQuery'
+import { useLayout, WHITE_KEYS } from '../hooks/useLayout'
+import { PRECISE_POINTER, useMediaQuery } from '../hooks/useMediaQuery'
 import { usePiano } from '../hooks/usePiano'
 import { keyName } from '../music/keyboard'
 import { fromMidi } from '../music/pitch'
 import { aboutKey, allNames, pianoStaff } from './pianoWords'
-
-/** As many white keys as stay wide enough for a finger. */
-const WHITE_KEYS = { large: 15, sideways: 10, upright: 8 }
 
 /**
  * A piano to play freely: nothing is asked for or scored. Shows the newest
@@ -67,12 +65,6 @@ export function PianoScreen({ onBack }: { onBack: () => void }) {
       <Piano keys={keys} pressed={pressed} computerLetters={computerLetters} onPress={press} onLift={lift} />
     </main>
   )
-}
-
-function useLayout(): keyof typeof WHITE_KEYS {
-  const isUpright = useMediaQuery(PORTRAIT_PHONE)
-  const isSideways = useMediaQuery(SIDEWAYS_PHONE)
-  return isUpright ? 'upright' : isSideways ? 'sideways' : 'large'
 }
 
 /** The name of the newest key and what is worth knowing about it, or how to begin. A message takes the place of the rest. */
