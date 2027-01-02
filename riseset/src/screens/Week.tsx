@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { plannedActive } from '../engine/week'
 import { Button } from '../components/Button'
 import { DayChip } from '../components/DayChip'
 import { NightRow } from '../components/NightRow'
@@ -165,7 +166,7 @@ function NightSheet({ week, night, onWeekChanged, onClose }: { week: WeekData; n
             stepType={stepLabel(i, s.step)}
             product={s.name}
             done={tonight && done.has(s.id)}
-            active={!!s.activeClass}
+            active={!!plannedActive(s)}
             onToggle={tonight ? () => toggle(s.id) : undefined}
           />
         ))}
