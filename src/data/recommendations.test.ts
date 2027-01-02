@@ -56,7 +56,7 @@ describe('getRecommendationsFor', () => {
 
     const result = await getRecommendationsFor('laura')
 
-    expect(f.mock.calls[0][0]).toBe('/api/recommendations?source=100&rule=overall-6-no-shorts')
+    expect(f.mock.calls[0][0]).toBe('/api/recommendations?source=100&rule=overall-7-wider-cast')
     expect(result?.source.tmdbId).toBe(100)
     expect(result?.items.map((m) => m.tmdbId)).toEqual([200])
   })
@@ -85,12 +85,12 @@ describe('getRecommendationsFor', () => {
     expect((await getRecommendationsFor('laura'))?.items.map((m) => m.tmdbId)).toEqual([202])
   })
 
-  it('keeps the top 12 of the shared list, in order', async () => {
+  it('keeps the top 20 of the shared list, in order', async () => {
     vi.mocked(getRecentlyWatchedBy).mockReturnValue(watchingEntry(100))
     const ids = Array.from({ length: 24 }, (_, i) => 300 + i)
     serve(ids)
 
-    expect((await getRecommendationsFor('laura'))?.items.map((m) => m.tmdbId)).toEqual(ids.slice(0, 12))
+    expect((await getRecommendationsFor('laura'))?.items.map((m) => m.tmdbId)).toEqual(ids.slice(0, 20))
   })
 
   it('rejects when the server fails, so the carousel stays hidden', async () => {

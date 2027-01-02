@@ -152,7 +152,10 @@ export const RECOMMENDATION_RT_LOOKUPS = 5
 export const PARTIAL_LIST_CACHE = 'public, s-maxage=3600, stale-while-revalidate=86400'
 
 /** How many floor-passing films the shared list carries, so household exclusions still leave a full row. */
-export const SHARED_LIST_SIZE = 30
+export const SHARED_LIST_SIZE = 40
+
+/** Films looked up at once when the score table doesn't hold them: someone is waiting for the list. */
+const RECOMMENDATION_SCORE_CONCURRENCY = 12
 
 /**
  * `GET /api/recommendations?source=<tmdbId>` → the ranked, scored,
@@ -180,7 +183,7 @@ export async function handleRecommendations(
   const unanswered: { id: number; overall: number }[] = []
   let complete = true
   const getScores: ScoreLookup = async (movies) => {
-    const { scores } = await resolveScores(movies, keys, scoreCache)
+    const { scores } = await resolveScores(movies, keys, scoreCache, { concurrency: RECOMMENDATION_SCORE_CONCURRENCY })
     if (!rtStore) return scores
     try {
       const rt = await rtOnDemand(rtStore, movies.map((m) => m.tmdbId), {})

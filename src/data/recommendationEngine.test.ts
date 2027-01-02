@@ -61,12 +61,28 @@ describe('buildRecommendations — candidates and ranking', () => {
     expect(result.map((m) => m.tmdbId).sort()).toEqual([300, 301, 302])
   })
 
-  it('takes only the top 5 billed cast members', async () => {
-    deps.getCredits.mockResolvedValue(Array.from({ length: 8 }, (_, i) => castMember(i + 1, i)))
+  it('takes only the top 8 billed cast members', async () => {
+    deps.getCredits.mockResolvedValue(Array.from({ length: 11 }, (_, i) => castMember(i + 1, i)))
 
     await build()
 
-    expect(deps.getFilmography.mock.calls.map((c) => c[0])).toEqual([1, 2, 3, 4, 5])
+    expect(deps.getFilmography.mock.calls.map((c) => c[0])).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+  })
+
+  it('scores older films hardly anyone has voted for last, so they only fill leftover places', async () => {
+    const wellKnown = Array.from({ length: 71 }, (_, i) => ({ ...movie(5000 + i, 100 - i), voteCount: 50 }))
+    deps.getFilmography.mockResolvedValue([
+      { ...movie(900, 500), voteCount: 49 },
+      { ...movie(901, 400), voteCount: 49 },
+      { ...movie(902, 300), voteCount: 0, year: 2025 }, // last year's: its votes are still coming in
+      ...wellKnown,
+    ])
+
+    // The pool holds 72: 902 and the well-known films fill it.
+    expect((await build(72)).map((m) => m.tmdbId)).toEqual([902, ...wellKnown.map((m) => m.tmdbId)])
+
+    deps.getFilmography.mockResolvedValue([{ ...movie(900, 500), voteCount: 49 }, wellKnown[0]])
+    expect((await build()).map((m) => m.tmdbId)).toEqual([5000, 900])
   })
 
   it('caps results at the limit', async () => {
@@ -173,7 +189,8 @@ describe('buildRecommendations — score floor', () => {
       905: { critic: null, audience: 80 },
     })
 
-    expect((await build()).map((m) => m.tmdbId)).toEqual([901, 902, 903, 904])
+    // 904 is new, so it isn't sent to the back with the older films.
+    expect((await build()).map((m) => m.tmdbId)).toEqual([901, 904, 902, 903])
   })
 
   it('leaves out shorts, asking for the runtime only of films no critic has scored', async () => {
@@ -265,29 +282,29 @@ describe('buildRecommendations — batched score lookups', () => {
   const scoredCount = () => deps.getScores.mock.calls.reduce((n, [movies]) => n + movies.length, 0)
 
   it('stops fetching scores once enough films clear the floor', async () => {
-    deps.getFilmography.mockResolvedValue(Array.from({ length: 36 }, (_, i) => movie(2000 + i, 100 - i)))
+    deps.getFilmography.mockResolvedValue(Array.from({ length: 72 }, (_, i) => movie(2000 + i, 100 - i)))
 
-    expect(await build(12)).toHaveLength(12)
-    expect(scoredCount()).toBe(12)
+    expect(await build(24)).toHaveLength(24)
+    expect(scoredCount()).toBe(24)
   })
 
   it('fetches the next batch only when the first leaves the list short', async () => {
-    const films = Array.from({ length: 36 }, (_, i) => movie(3000 + i, 100 - i))
+    const films = Array.from({ length: 72 }, (_, i) => movie(3000 + i, 100 - i))
     deps.getFilmography.mockResolvedValue(films)
     scoresById(Object.fromEntries(films.map((f, i) =>
       [f.tmdbId, i % 2 === 0 ? { critic: 80, audience: 80 } : { critic: 30, audience: 30 }])))
 
-    const result = await build(12)
+    const result = await build(24)
 
-    expect(result.map((m) => m.tmdbId)).toEqual(films.filter((_, i) => i % 2 === 0).slice(0, 12).map((f) => f.tmdbId))
-    expect(scoredCount()).toBe(24)
+    expect(result.map((m) => m.tmdbId)).toEqual(films.filter((_, i) => i % 2 === 0).slice(0, 24).map((f) => f.tmdbId))
+    expect(scoredCount()).toBe(48)
   })
 
-  it('never looks up more than the 36 best-ranked candidates', async () => {
-    deps.getFilmography.mockResolvedValue(Array.from({ length: 50 }, (_, i) => movie(4000 + i, 100 - i)))
+  it('never looks up more than the 72 best-ranked candidates', async () => {
+    deps.getFilmography.mockResolvedValue(Array.from({ length: 90 }, (_, i) => movie(4000 + i, 100 - i)))
     scoresById({})
 
     expect(await build(12)).toEqual([])
-    expect(scoredCount()).toBe(36)
+    expect(scoredCount()).toBe(72)
   })
 })
