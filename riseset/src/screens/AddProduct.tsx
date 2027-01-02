@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { isNightActive, type ActiveClass, type Step, type Usage } from '../engine/week'
+import { isNightActive, plannedActive, type ActiveClass, type Step, type Usage } from '../engine/week'
 import { Button } from '../components/Button'
 import { DayChip } from '../components/DayChip'
 import { NavBar } from '../components/NavBar'
@@ -323,7 +323,7 @@ function Search({ shelf, onCancel, onPick, onFound, onByName }: {
 /** A catalogue product's key ingredients and when to use it. */
 function Confirm({ product, saving, error, onBack, onAdd }: { product: Product; saving: boolean; error: string | null; onBack: () => void; onAdd: (u: Usage) => void }) {
   const [usage, setUsage] = useState<Usage>(product.defaultUsage)
-  const hint = activeHint(product.activeClass)
+  const hint = activeHint(plannedActive(product))
   return (
     <main className="screen screen--nav">
       <NavBar left={<button type="button" className="text-button nav-bar__button" onClick={onBack} disabled={saving}>Back</button>} />

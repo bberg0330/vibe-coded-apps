@@ -188,6 +188,11 @@ describe('adding a product by link', () => {
     expect(screen.getByText('Retinol or retinal')).toBeInTheDocument()
   })
 
+  it.each([['treat', true], ['protect', false]] as const)('only gives the vitamin C hint for a serum (%s)', async (step, shown) => {
+    await paste(found({ step, actives: ['vitamin_c'] }))
+    expect(screen.queryByText('Antioxidant. Best in the morning, under sunscreen.') !== null).toBe(shown)
+  })
+
   it('says when a whole list has no strong actives', async () => {
     await paste(found({ actives: [] }))
     expect(screen.getByText('No strong actives found')).toBeInTheDocument()

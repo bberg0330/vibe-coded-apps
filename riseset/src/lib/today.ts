@@ -1,6 +1,6 @@
 import { isIrritated } from './feeling'
-import { IRRITATION_PAUSE_NIGHTS } from '../engine/week'
-import type { ActiveClass, ShelfItem, Step } from '../engine/week'
+import { IRRITATION_PAUSE_NIGHTS, plannedActive } from '../engine/week'
+import type { ShelfItem, Step } from '../engine/week'
 import { isLastNightStill, routineAt, type Reminders, type Routine } from './mode'
 import { addDays, DAY_NAMES, daysBetween, parseDay, weekdayName } from './days'
 import { ACTIVE_LABEL } from './shelf'
@@ -65,13 +65,13 @@ export const stepLabel = (index: number, step: Step) => `Step ${index + 1} · ${
 
 /** "3 steps · about 3 minutes": a minute a step, plus one for a leave-on active. */
 export function stepsSummary(steps: ShelfItem[]) {
-  const minutes = steps.length + (steps.some((s) => s.activeClass && s.step !== 'cleanse') ? 1 : 0)
+  const minutes = steps.length + (steps.some((s) => plannedActive(s) && s.step !== 'cleanse') ? 1 : 0)
   return `${steps.length === 1 ? '1 step' : `${steps.length} steps`} · about ${minutes === 1 ? '1 minute' : `${minutes} minutes`}`
 }
 
 function morningWhy(steps: ShelfItem[]) {
-  if (steps.some((s) => s.activeClass === 'vitamin_c')) return 'Vitamin C goes on before sunscreen, so the two work together through the day.'
-  if (steps.some((s) => s.activeClass === 'benzoyl_peroxide')) return 'Your spot treatment goes on in the morning, away from your night actives.'
+  if (steps.some((s) => plannedActive(s) === 'vitamin_c')) return 'Vitamin C goes on before sunscreen, so the two work together through the day.'
+  if (steps.some((s) => plannedActive(s) === 'benzoyl_peroxide')) return 'Your spot treatment goes on in the morning, away from your night actives.'
   return 'Cleanse, moisturise and protect: a short routine that keeps skin comfortable all day.'
 }
 
@@ -116,7 +116,7 @@ export function checkinThanks(feeling: Feeling, from: string) {
 /** The Why sheet for one step: what it does, why it's in this routine, how to apply, and any caution. */
 export function stepWhy(item: ShelfItem, routine: Routine) {
   const when = routineWhen(routine)
-  const a: ActiveClass | null = item.activeClass
+  const a = plannedActive(item)
   const name = a ? ACTIVE_LABEL[a] : null
   const what: Record<string, string> = {
     retinoid: 'A retinoid helps skin look smoother and more even.',

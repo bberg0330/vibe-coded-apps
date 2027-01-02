@@ -1,5 +1,5 @@
 import { ARTICLES, type Article, type ArticleId, type Section } from '../content/learn'
-import type { ActiveClass, ShelfItem } from '../engine/week'
+import { plannedActive, type ActiveClass, type ShelfItem } from '../engine/week'
 import type { Week } from './today'
 import { shortDay } from './week'
 import { joinWithAnd } from './text'
@@ -41,7 +41,7 @@ export function sectionArticles(owned: ReadonlySet<ActiveClass>, picked: Article
 
 /** "Read more" from a step's Why sheet: the article for its active, or the sunscreen one. */
 export function articleForItem(item: Pick<ShelfItem, 'activeClass' | 'step'>): Article | null {
-  switch (item.activeClass) {
+  switch (plannedActive(item)) {
     case 'retinoid': return articleById('retinoids')
     case 'aha':
     case 'bha': return articleById('acids')

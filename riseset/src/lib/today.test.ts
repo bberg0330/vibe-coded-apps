@@ -91,4 +91,12 @@ describe('today', () => {
     expect(w.caution).toMatch(/pregnancy/)
     expect(`${w.what} ${w.why} ${w.how}`).not.toMatch(/weeks|cure|treat acne|heal/i)
   })
+
+  it('gives a vitamin C sunscreen or moisturiser the everyday tips, not the serum’s', () => {
+    for (const step of ['moisturise', 'protect'] as const) expect(stepWhy(item('c', step, 'vitamin_c'), 'morning')).toEqual(stepWhy(item('c', step), 'morning'))
+    expect(stepWhy(item('c', 'treat', 'vitamin_c'), 'morning').how).toMatch(/few drops/)
+    const steps = [cleanser, item('cream', 'moisturise', 'vitamin_c'), item('spf', 'protect', 'vitamin_c')]
+    expect(routineView(week({ morning: steps }), 'morning', '2026-12-09')!.why!.body).toBe('Cleanse, moisturise and protect: a short routine that keeps skin comfortable all day.')
+    expect(stepsSummary(steps)).toBe('3 steps · about 3 minutes')
+  })
 })

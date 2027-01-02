@@ -35,6 +35,7 @@ describe('learn', () => {
     expect(articleForItem(bha)?.id).toBe('acids')
     expect(articleForItem(item('v', 'treat', 'vitamin_c'))?.id).toBe('vitamin-c')
     expect(articleForItem(item('s', 'protect'))?.id).toBe('sunscreen')
+    expect(articleForItem(item('cs', 'protect', 'vitamin_c'))?.id).toBe('sunscreen')
     expect(articleForItem(item('m', 'moisturise'))).toBeNull()
   })
 
