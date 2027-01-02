@@ -1,4 +1,5 @@
 import type { Verdict } from '../engine/tuner'
+import type { StringSound } from '../hooks/useTuner'
 import { pitchName } from '../music/pitch'
 import { stringOrdinal, type GuitarString } from '../music/tuning'
 
@@ -9,7 +10,7 @@ export function tunerWords(
   verdict: Verdict,
   shown: GuitarString,
   next: GuitarString | null,
-  isPlaying: boolean,
+  sound: StringSound,
 ): Words {
   const note = pitchName(shown.open)
   const ordinal = stringOrdinal(shown)
@@ -20,7 +21,13 @@ export function tunerWords(
   const listening = (headline: string, detail: string): Words => ({ state: 'listening', headline, detail })
   const right = (headline: string, detail: string): Words => ({ state: 'right', headline, detail })
 
-  if (isPlaying) return listening(`This is ${note}`, `Listen, then match the ${ordinal} string to it.`)
+  if (sound === 'playing')
+    return listening(`This is ${note}`, `Listen, then match the ${ordinal} string to it.`)
+  if (sound === 'failed')
+    return listening(
+      'The sound didn’t load',
+      'Check your internet, then try again. You can still tune without it.',
+    )
   switch (verdict) {
     case 'waiting':
       return listening(`Pluck the ${ordinal} string`, `${whichString(shown)}Let it ring.`)
