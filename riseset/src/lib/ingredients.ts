@@ -28,7 +28,7 @@ const ACTIVE_ORDER: ActiveClass[] = [...NIGHT_ACTIVES, ...MORNING_ACTIVES]
 /** An ingredients list has at least this many entries; fewer is a highlights line or a stray paste. */
 const MIN_ENTRIES = 5
 /** Longer than any real list: a whole page was pasted. */
-const MAX_LIST = 20_000
+export const MAX_LIST = 20_000
 const MAX_NAME = 200
 
 /** Plain letters and single spaces, so "Rétinol" and a word broken over two lines still match. */

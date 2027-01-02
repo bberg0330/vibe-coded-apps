@@ -4,6 +4,7 @@ import { ACTIVES, IRRITATION_PAUSE_NIGHTS, isNightActive, newSpell, planWeek, ST
 import { addDays, isoDay, parseDay, weekdayIndex } from '../../src/lib/days.js'
 import { isLastNightStill } from '../../src/lib/mode.js'
 import { BRAND_MAX, NAME_MAX } from './store.js'
+import { suggestProduct } from './suggestProduct.js'
 import type { Feeling, FeedbackContext, NewShelfItem, Profile, RisesetStore, ShelfPatch, ShelfRow } from './store.js'
 
 /** What every handler returns; the route file writes it out. */
@@ -144,7 +145,7 @@ function retireIds(input: unknown, shelf: ShelfRow[], item: Kind & { id?: string
   return ids
 }
 
-/** `POST /api/shelf`: add a catalogue product or a product by name, retiring any it replaces. */
+/** `POST /api/shelf`: add a catalogue product or a product by name, retiring any it replaces. One read from a `link` is also suggested for the library. */
 export async function addToShelf(store: RisesetStore, userId: string, input: unknown, now: Date): Promise<Result> {
   if (!isObject(input)) return bad('Send the product as a JSON object.')
   if ('usage' in input && !oneOf(USAGES, input.usage)) return bad('Unknown usage.')
@@ -173,6 +174,7 @@ export async function addToShelf(store: RisesetStore, userId: string, input: unk
   if (!Array.isArray(ids)) return ids
   const startedOn = isNightActive(kind) ? await nextOpenNight(store, userId, shelf, today) : today
   const saved = await store.addShelfItem(userId, { ...item, startedOn }, ids.length ? { ids, on: startedOn } : undefined)
+  if ('custom' in item) await suggestProduct(store, input, item.custom)
   return { status: 201, body: { item: saved } }
 }
 

@@ -32,14 +32,17 @@ export const TYPED_LINK_DELAY_MS = 1500
 
 type View = { kind: 'search' } | { kind: 'confirm'; product: Product }
   /** `from` is where Back goes, when that isn't the search. */
-  | { kind: 'byName'; start?: Partial<Custom>; from?: View }
-  | { kind: 'check'; found: FoundProduct; from?: View }
-  | { kind: 'ingredients'; found: FoundProduct; text: string }
+  | { kind: 'byName'; start?: Partial<Custom>; source?: Source; from?: View }
+  | { kind: 'check'; found: FoundProduct; source: Source; from?: View }
+  | { kind: 'ingredients'; found: FoundProduct; source: Source; text: string }
   | { kind: 'alreadyHave'; body: AddBody; product: NewProduct; owned: ShelfRow[] }
   | { kind: 'fits'; added: ShelfRow; before: ShelfRow[]; after: ShelfRow[] }
 
+/** Where a product was read from, and the list pasted for it: saved to review for the library. */
+type Source = { link: string; ingredients?: string }
+
 /** What `POST /api/shelf` takes. */
-type AddBody = ({ productId: string } | { custom: Custom }) & { usage?: Usage; retire?: string[] }
+type AddBody = ({ productId: string } | ({ custom: Custom } & Partial<Source>)) & { usage?: Usage; retire?: string[] }
 
 type Props = {
   shelf: ShelfRow[]
@@ -126,37 +129,41 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
   const back = (to: View = { kind: 'search' }) => { catchUp(); setError(null); setTried(null); setView(to) }
 
   /** Adds a product that isn't in the catalogue. */
-  const addCustom = (custom: Custom) => add({ custom }, { ...custom, brand: custom.brand ?? null, usage: 'auto' })
+  const addCustom = (custom: Custom, source?: Source) => add({ custom, ...source }, { ...custom, brand: custom.brand ?? null, usage: 'auto' })
 
-  /** The form, filled in with what a link told us. Without a name, the step was only a guess. */
-  const fillIn = (found: FoundProduct, from?: View) => {
+  /**
+   * The form, filled in with what a link told us. Without a name, the step was
+   * only a guess. Only the check screen says the product may join the library,
+   * so only it passes on the `source`.
+   */
+  const fillIn = (found: FoundProduct, from?: View, source?: Source) => {
     setError(null)
-    setView({ kind: 'byName', start: { ...customFrom(found), ...(!found.name && { step: undefined }) }, from })
+    setView({ kind: 'byName', start: { ...customFrom(found), ...(!found.name && { step: undefined }) }, source, from })
   }
 
   /** Shows a product read from a link. One with no name needs the form, and one with no list needs the list. */
-  function show(found: FoundProduct, from?: View) {
-    if (!found.ingredientsRead) setView({ kind: 'ingredients', found, text: '' })
+  function show(found: FoundProduct, source: Source, from?: View) {
+    if (!found.ingredientsRead) setView({ kind: 'ingredients', found, source, text: '' })
     else if (!found.name) fillIn(found, from)
-    else setView({ kind: 'check', found, from })
+    else setView({ kind: 'check', found, source, from })
   }
 
   switch (view.kind) {
     case 'search':
-      return <Search shelf={shelf} onCancel={onClose} onPick={(product) => setView({ kind: 'confirm', product })} onFound={show} onByName={() => setView({ kind: 'byName' })} />
+      return <Search shelf={shelf} onCancel={onClose} onPick={(product) => setView({ kind: 'confirm', product })} onFound={(found, link) => show(found, { link })} onByName={() => setView({ kind: 'byName' })} />
     case 'confirm':
       return <Confirm product={view.product} saving={saving} error={error} onBack={() => back()} onAdd={(usage) => add({ productId: view.product.id, usage }, { ...view.product, usage })} />
     case 'byName':
-      return <ByName start={view.start} saving={saving} error={error} onBack={() => back(view.from)} onAdd={addCustom} />
+      return <ByName start={view.start} saving={saving} error={error} onBack={() => back(view.from)} onAdd={(custom) => addCustom(custom, view.source)} />
     case 'check':
-      return <CheckDetails found={view.found} saving={saving} error={error} onBack={() => back(view.from)} onAdd={() => addCustom(customFrom(view.found))} onChange={() => fillIn(view.found, view)} />
+      return <CheckDetails found={view.found} saving={saving} error={error} onBack={() => back(view.from)} onAdd={() => addCustom(customFrom(view.found), view.source)} onChange={() => fillIn(view.found, view, view.source)} />
     case 'ingredients':
       return (
         <PasteIngredients
           found={view.found}
           start={view.text}
           onBack={() => back()}
-          onRead={(found, text) => show(found, { ...view, text })}
+          onRead={(found, text) => show(found, { ...view.source, ingredients: text }, { ...view, text })}
           onSkip={(found, text) => fillIn(found, { ...view, text })}
         />
       )
@@ -193,7 +200,7 @@ function Search({ shelf, onCancel, onPick, onFound, onByName }: {
   shelf: ShelfRow[]
   onCancel: () => void
   onPick: (p: Product) => void
-  onFound: (found: FoundProduct) => void
+  onFound: (found: FoundProduct, link: string) => void
   onByName: () => void
 }) {
   const [query, setQuery] = useState('')
@@ -218,7 +225,7 @@ function Search({ shelf, onCancel, onPick, onFound, onByName }: {
         if (cancelled) return
         setError(null)
         if (!isLinkResult(result)) throw new Error('Unexpected answer')
-        if (result.kind === 'found') return onFound(result)
+        if (result.kind === 'found') return onFound(result, link)
         if (result.kind === 'notProduct') setNotProduct(true)
         // One already on the shelf shows as a result, which can't be added twice.
         else if (owned.has(result.product.id)) setResults({ query: q, products: [result.product] })

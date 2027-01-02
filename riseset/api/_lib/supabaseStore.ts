@@ -138,6 +138,12 @@ export function supabaseStore(db: SupabaseClient): RisesetStore {
       fail('get product', error)
       return data ? toProduct(data) : null
     },
+    async addSuggestion({ link, name, brand, step, activeClass, ingredients }) {
+      const { error } = await db
+        .from('product_suggestions')
+        .upsert({ link, name, brand, step, active_class: activeClass, ingredients }, { onConflict: 'link,name', ignoreDuplicates: true })
+      fail('add suggestion', error)
+    },
     async listShelf(userId) {
       const { data, error } = await db.from('shelf_items').select(SHELF_COLUMNS).eq('user_id', userId).order('added_at')
       fail('list shelf', error)

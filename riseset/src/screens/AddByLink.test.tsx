@@ -51,8 +51,32 @@ describe('adding a product by link', () => {
     api.mockResolvedValueOnce({ item: row({ name: 'Night Serum', activeClass: 'bha', startedOn: '2026-12-09' }) })
     click('Looks right, add it')
     await act(async () => {})
-    expect(api).toHaveBeenLastCalledWith('shelf', { method: 'POST', body: { custom: { name: 'Night Serum', brand: 'Acme', step: 'treat', activeClass: 'bha' } } })
+    expect(api).toHaveBeenLastCalledWith('shelf', { method: 'POST', body: { custom: { name: 'Night Serum', brand: 'Acme', step: 'treat', activeClass: 'bha' }, link: 'shop.com/p/night-serum' } })
     expect(screen.getByRole('heading', { name: 'Added to your shelf' })).toBeInTheDocument()
+  })
+
+  it('suggests a product for the library only after saying so', async () => {
+    const notice = 'We may add this product to the Riseset library. We never share who added it.'
+    await paste(found({ actives: [], ingredientsRead: false }))
+    expect(screen.queryByText(notice)).toBeNull()
+    fireEvent.change(screen.getByLabelText('Ingredients list'), { target: { value: LIST } })
+    click('Check ingredients')
+    expect(screen.getByText(notice)).toBeInTheDocument()
+    click('Change details')
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Better Name' } })
+    api.mockResolvedValueOnce({ item: row({ name: 'Better Name' }) })
+    click('Add to shelf')
+    await act(async () => {})
+    expect(api.mock.lastCall![1].body).toMatchObject({ custom: { name: 'Better Name' }, link: LINK, ingredients: LIST })
+  })
+
+  it('doesn’t suggest a product filled in without seeing the check screen', async () => {
+    await paste(found({ actives: [], ingredientsRead: false }))
+    click('Fill it in myself')
+    api.mockResolvedValueOnce({ item: row({ name: 'Night Serum' }) })
+    click('Add to shelf')
+    await act(async () => {})
+    expect(Object.keys(api.mock.lastCall![1].body)).toEqual(['custom'])
   })
 
   it('ignores a slow answer to an earlier link', async () => {
