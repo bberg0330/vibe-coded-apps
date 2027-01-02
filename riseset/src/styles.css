@@ -332,7 +332,7 @@ button.product-row:focus-visible { outline: 2px solid var(--accent); outline-off
 .screen.add-by-link { gap: var(--space-24); }
 .add-by-link > .nav-bar + * { margin-top: -16px; }
 .add-by-link h3 { margin: 0; }
-.add-by-link .nav-bar__title:focus { outline: none; }
+.nav-bar__title:focus, .product-head__name:focus { outline: none; }
 .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-8); }
 .chip { padding: 6px var(--space-12); border-radius: 999px; background: var(--bg-sunken); color: var(--label-secondary); font: var(--text-subheadline); }
 .chip--active { background: var(--active-soft); color: var(--active); }

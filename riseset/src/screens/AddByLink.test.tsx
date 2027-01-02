@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import type { PlanContext, Product, ShelfRow } from '../lib/shelf'
 import { AddProduct, LINK_DELAY_MS, TYPED_LINK_DELAY_MS } from './AddProduct'
 
@@ -118,6 +119,7 @@ describe('adding a product by link', () => {
     render(<AddProduct shelf={shelf} plan={plan} onAdded={() => {}} onClose={() => {}} />)
     type('shop.com/p/ni')
     type('shop.com/p/nig')
+    type('shop.com/q/nig')
     await settle()
     expect(api).not.toHaveBeenCalled()
     await act(async () => { await vi.advanceTimersByTimeAsync(TYPED_LINK_DELAY_MS) })
@@ -136,6 +138,47 @@ describe('adding a product by link', () => {
     click('Add to shelf')
     await act(async () => {})
     expect(api.mock.lastCall![1]).toMatchObject({ method: 'POST', body: { custom: { step: 'moisturise' } } })
+  })
+
+  it.each([['treat', null], ['treat', 'bha']] as const)('adds it once when a lost save is tried again after going back (%s, %s)', async (step, activeClass) => {
+    const lost = row({ id: 'lost', name: 'Night Serum', brand: 'Acme', step, activeClass, startedOn: '2026-12-09' })
+    const answer = found({ actives: activeClass ? [activeClass] : [] })
+    api.mockResolvedValueOnce(answer)
+    const Shelf = () => {
+      const [rows, setRows] = useState(shelf)
+      return <><AddProduct shelf={rows} plan={plan} onAdded={setRows} onClose={() => {}} /><output>{rows.length} products</output></>
+    }
+    render(<Shelf />)
+    type(LINK)
+    await settle()
+    api.mockRejectedValueOnce(new Error('offline'))
+    click('Looks right, add it')
+    await act(async () => {})
+    api.mockResolvedValue({ shelf: [...shelf, lost] })
+    click('Back')
+    await act(async () => {})
+    expect(screen.getByText('4 products')).toBeInTheDocument()
+    api.mockResolvedValueOnce(answer)
+    type(LINK)
+    await settle()
+    click('Looks right, add it')
+    await act(async () => {})
+    expect(screen.queryByText(/You already have a/)).toBeNull()
+    expect(api.mock.calls.filter(([path, init]) => path === 'shelf' && init.method === 'POST')).toHaveLength(1)
+    expect(screen.getByText('4 products')).toBeInTheDocument()
+  })
+
+  it('tries the same link again after a failure, on Enter or another paste', async () => {
+    await paste('<html>')
+    api.mockResolvedValueOnce('<html>')
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' })
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    await settle()
+    api.mockResolvedValueOnce(found())
+    fireEvent.paste(screen.getByRole('searchbox'))
+    await settle()
+    expect(screen.getByRole('heading', { name: 'Check the details' })).toBeInTheDocument()
+    expect(api).toHaveBeenCalledTimes(3)
   })
 
   it('keeps an active from the name when the pasted list doesn’t show it', async () => {
@@ -164,6 +207,7 @@ describe('adding a product by link', () => {
 
   it('asks for the name when neither the page nor the link gives one', async () => {
     await paste(found({ name: '', brand: null }))
+    expect(screen.getByRole('heading', { name: 'Add by name' })).toHaveFocus()
     expect(screen.getByLabelText('Name')).toHaveValue('')
     expect(screen.getByRole('radio', { name: 'Treatment or serum' })).not.toBeChecked()
     expect(screen.getByRole('radio', { name: 'BHA (salicylic acid)' })).toBeChecked()
@@ -188,6 +232,7 @@ describe('adding a product by link', () => {
   it('opens a product the library already has, unless it’s on the shelf', async () => {
     const product: Product = { id: 'p1', brand: 'Acme', name: 'Night Serum', step: 'treat', activeClass: null, keyIngredients: [], defaultUsage: 'auto' }
     await paste({ kind: 'inLibrary', product })
+    expect(screen.getByRole('heading', { name: 'Night Serum' })).toHaveFocus()
     expect(screen.getByRole('radiogroup', { name: 'When should you use it?' })).toBeInTheDocument()
   })
 

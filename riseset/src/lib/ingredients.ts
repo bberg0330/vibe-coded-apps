@@ -37,7 +37,7 @@ const plain = (text: string) => text.normalize('NFKD').replace(/[\u0300-\u036f\u
 /** Scripts these patterns can't read: Cyrillic, Chinese, Japanese and Korean. */
 const OTHER_SCRIPT = /[\u0400-\u04ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/
 /** Signs that the rest is somewhere else. */
-const CUT_OFF = /(…|\.\.\.)|[,;]\s*$|\b(read|show|see|view|load) (more|all|full)\b/i
+const CUT_OFF = /(…|\.\.\.)|([,;•·&]|\b(and|etc\.?))\s*$|\b(read|show|see|view|load) (more|all|full)\b|(\band|&|\+ ?\d+) (more|others)\b/i
 /** A chosen few, or what a product leaves out. */
 const SELECTED = /\b(key|hero|star|main|featured|notable) (active )?ingredients?|\b(free (from|of)|formulated without)\b/i
 /** Half of a drug label: the actives are listed apart. */

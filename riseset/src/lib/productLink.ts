@@ -41,8 +41,15 @@ export function isLinkResult(data: unknown): data is LinkResult {
 /**
  * The link in what someone typed or pasted, if there is one. Shop apps share
  * "Look at this https://…", and browsers may copy "shop.com/…" without https.
- * A bare "st.ives" is a search. Punctuation from the sentence around it isn't
- * part of the link.
+ * A bare "st.ives" is a search.
  */
-export const linkIn = (text: string): string | null =>
-  (text.match(/https?:\/\/[^\s/]+\.\S+/i)?.[0] ?? text.match(/^\s*((?:[a-z\d-]+\.)+[a-z]{2,}\/\S*)\s*$/i)?.[1])?.replace(/[).,;:!?'"”’\]>]+$/, '') ?? null
+export function linkIn(text: string): string | null {
+  const link = text.match(/https?:\/\/[^\s/]+\.\S+/i)?.[0] ?? text.match(/^\s*((?:[a-z\d-]+\.)+[a-z]{2,}\/\S*)\s*$/i)?.[1]
+  return link ? withoutSentence(link) : null
+}
+
+/** Drops punctuation that belongs to the sentence around a link, but keeps a bracket the link itself opened. */
+function withoutSentence(link: string): string {
+  const closesItsOwn = link.endsWith(')') && link.split('(').length >= link.split(')').length
+  return closesItsOwn || !/[).,;:!?'"”’\]>…*]$/.test(link) ? link : withoutSentence(link.slice(0, -1))
+}

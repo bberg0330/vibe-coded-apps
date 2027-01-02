@@ -58,23 +58,36 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
   /** Set once a save fails: the products those tries meant to retire. */
   const [tried, setTried] = useState<string[] | null>(null)
 
+  /** The products here when this opened. Any other came from a try whose answer was lost. */
+  const [opened] = useState(() => new Set(shelf.map((i) => i.id)))
+  /** A save has failed since this opened, so what is on the server may differ from `shelf`. */
+  const [unsure, setUnsure] = useState(false)
+
+  /** The product as an earlier try saved it. One typed in or read from a link may have been corrected since, so all of it has to match. */
+  const addedBefore = (body: AddBody, product: NewProduct) => (i: ShelfRow) =>
+    !opened.has(i.id) && i.inUse && i.name === product.name && i.activeClass === product.activeClass
+    && ('productId' in body || (i.step === product.step && i.brand === product.brand))
+  /** The shelf without this product's own earlier try, which would look like a second one of its kind. */
+  const shelfWithout = (body: AddBody, product: NewProduct) => shelf.filter((i) => !addedBefore(body, product)(i))
+
   /** This product's retired entry, which comes back instead of being added twice. */
   const retiredEntry = (body: AddBody) => ('productId' in body ? shelf.find((i) => !i.inUse && i.productId === body.productId) : undefined)
 
   /** Asks how to use the products together if one of this kind is already scheduled; otherwise adds it. */
   function add(body: AddBody, product: NewProduct) {
     setError(null)
-    const owned = sameKindScheduled(shelf, product, plan)
+    const owned = sameKindScheduled(shelfWithout(body, product), product, plan)
     if (owned.length) setView({ kind: 'alreadyHave', body, product, owned })
     else void save(body, product)
   }
 
   /** Shows the new shelf, with the product that was added. */
   function finish(after: ShelfRow[], id: string) {
+    const before = shelf.filter((i) => i.id !== id || opened.has(i.id))
     onAdded(after)
     const item = after.find((i) => i.id === id)
     // Only a night active moves the week around; anything else goes straight back.
-    if (item && isNightActive(item) && fitsYourWeek(shelf, after, id, plan).scheduled) setView({ kind: 'fits', added: item, before: shelf, after })
+    if (item && isNightActive(item) && fitsYourWeek(before, after, id, plan).scheduled) setView({ kind: 'fits', added: item, before, after })
     else onClose()
   }
 
@@ -87,11 +100,8 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
     setSaving(true)
     setError(null)
     try {
-      const now = tried ? await savedShelf() : shelf
-      // One typed in or read from a link may have been corrected since, so all of it has to match.
-      const sameDetails = (i: ShelfRow) => 'productId' in body || (i.step === product.step && i.brand === product.brand)
-      const addedBefore = (i: ShelfRow) => i.inUse && i.name === product.name && i.activeClass === product.activeClass && sameDetails(i) && !shelf.some((s) => s.id === i.id)
-      const entry = retiredEntry(body) ?? now.find(addedBefore)
+      const now = unsure ? await savedShelf() : shelf
+      const entry = retiredEntry(body) ?? now.find(addedBefore(body, product))
       if (entry) {
         const change = { inUse: true, usage: body.usage ?? product.usage, ...(body.retire && { retire: body.retire }) }
         finish(await changeProduct(now, entry.id, change, plan.changesOn, tried ?? []), entry.id)
@@ -102,6 +112,7 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
       if (!item || typeof item.id !== 'string') throw new Error('We couldn’t add it. Try again in a moment.')
       finish(withItem(withRetired(now, retire ?? [], item.startedOn ?? plan.changesOn), item), item.id)
     } catch (e) {
+      setUnsure(true)
       setTried([...(tried ?? []), ...(body.retire ?? [])])
       setError((e as Error).message)
     } finally {
@@ -155,7 +166,7 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
           product={view.product}
           existing={retiredEntry(view.body)}
           owned={view.owned}
-          shelf={shelf}
+          shelf={shelfWithout(view.body, view.product)}
           plan={plan}
           saving={saving}
           failed={error !== null}
@@ -168,7 +179,14 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
   }
 }
 
-const isTyping = (before: string, after: string) => after.slice(0, -1) === before || before.slice(0, -1) === after
+/** Whether one letter was added, removed or changed, anywhere in the text. */
+function isTyping(before: string, after: string): boolean {
+  let start = 0
+  while (start < before.length && before[start] === after[start]) start++
+  let end = 0
+  while (end < Math.min(before.length, after.length) - start && before.at(-1 - end) === after.at(-1 - end)) end++
+  return Math.max(before.length, after.length) - start - end <= 1
+}
 
 /** Debounced search of the catalogue, or a look at a pasted product link; products already on the shelf can't be added twice. */
 function Search({ shelf, onCancel, onPick, onFound, onByName }: {
@@ -182,7 +200,9 @@ function Search({ shelf, onCancel, onPick, onFound, onByName }: {
   const [results, setResults] = useState<{ query: string; products: Product[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notProduct, setNotProduct] = useState(false)
-  /** The last change was more than one letter added or removed at the end. */
+  /** Goes up to try the same text again. */
+  const [attempt, setAttempt] = useState(0)
+  /** The last change was more than one letter. */
   const [pasted, setPasted] = useState(false)
   const q = query.trim()
   const link = linkIn(q)
@@ -208,8 +228,8 @@ function Search({ shelf, onCancel, onPick, onFound, onByName }: {
       }
     }, pasted ? LINK_DELAY_MS : TYPED_LINK_DELAY_MS)
     return () => { cancelled = true; clearTimeout(id) }
-    // The shelf can't change while this screen is open.
-  }, [q])
+    // The shelf only changes here to catch up after a failed save.
+  }, [q, attempt])
 
   useEffect(() => {
     setError(null)
@@ -221,9 +241,11 @@ function Search({ shelf, onCancel, onPick, onFound, onByName }: {
         .catch((e: Error) => { if (!cancelled) { setResults({ query: q, products: [] }); setError(e.message) } })
     }, SEARCH_DELAY_MS)
     return () => { cancelled = true; clearTimeout(id) }
-  }, [q, link])
+  }, [q, link, attempt])
 
   const current = results && results.query === q ? results : null
+  /** Pasting the same link again changes nothing in the box, so after a failure that and Enter both try again. */
+  const tryAgain = () => { if (error) setAttempt((n) => n + 1) }
   const reading = link !== null && !error && !notProduct && !current
 
   return (
@@ -243,6 +265,8 @@ function Search({ shelf, onCancel, onPick, onFound, onByName }: {
             aria-describedby={notProduct ? 'link-error' : q.length < 2 ? 'link-help' : undefined}
             autoFocus
             value={query}
+            onPaste={tryAgain}
+            onKeyDown={(e) => { if (e.key === 'Enter') tryAgain() }}
             onChange={(e) => { setPasted(!isTyping(query, e.target.value)); setQuery(e.target.value) }}
           />
         </label>
@@ -303,7 +327,7 @@ function Confirm({ product, saving, error, onBack, onAdd }: { product: Product; 
   return (
     <main className="screen screen--nav">
       <NavBar left={<button type="button" className="text-button nav-bar__button" onClick={onBack} disabled={saving}>Back</button>} />
-      <ProductHead name={product.name} detail={product.brand} />
+      <ProductHead name={product.name} detail={product.brand} focusName />
       {(product.activeClass || product.keyIngredients.length > 0) && (
         <section className="stack stack--tight">
           <h3 className="headline">What’s in it that matters</h3>
@@ -340,7 +364,7 @@ function ByName({ start = {}, saving, error, onBack, onAdd }: { start?: Partial<
   const ready = name.trim().length > 0 && step !== null && !saving
   return (
     <main className="screen screen--nav">
-      <NavBar left={<button type="button" className="text-button nav-bar__button" onClick={onBack} disabled={saving}>Back</button>} title="Add by name" />
+      <NavBar left={<button type="button" className="text-button nav-bar__button" onClick={onBack} disabled={saving}>Back</button>} title="Add by name" focusTitle />
       <section className="stack">
         <h2 className="headline">What is it called?</h2>
         <label className="field">
