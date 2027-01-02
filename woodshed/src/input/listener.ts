@@ -84,6 +84,8 @@ export function createListener(
   let ringing: Ringing[] = []
   let candidate: { note: number; since: number } | null = null
   let settleUntil = -Infinity
+  /** When the whole sound last got suddenly louder. */
+  let struckAt = -Infinity
   let levels: number[] = []
   let levelsBeneath: number[] = []
 
@@ -150,14 +152,16 @@ export function createListener(
   /** Whether a string was plucked within the last moment, going by sudden loudness. */
   function noticePluck(level: number, time: number): boolean {
     const beneath = levelOf(withoutRinging(ringing))
+    const isStruck = level > PLUCK * Math.min(...levels)
     const isLouder =
-      level > PLUCK * Math.min(...levels) ||
+      isStruck ||
       (isEnough(beneath, level) &&
         levelsBeneath.length > 1 &&
         beneath > PLUCK_BENEATH * Math.min(...levelsBeneath))
     levels = [...levels, level].slice(-RECENT)
     levelsBeneath = [...levelsBeneath, beneath].slice(-RECENT)
     const isSamePluck = sounding !== null && time - sounding.startedAt <= ATTACK
+    if (isStruck && !isSamePluck) struckAt = time
     if (isLouder && time > settleUntil && !isSamePluck) {
       settleUntil = time + SETTLE
       candidate = null
@@ -226,14 +230,29 @@ export function createListener(
   function start({ midi, frequency }: Heard, level: number, time: number) {
     stop(time)
     const note = Math.round(midi)
+    const wasPlucked = time - struckAt <= SETTLE || !tookOver({ note, frequency }, level)
     sounding = { note, startedAt: time, lastHeard: time }
     const others = ringing.filter((other) => other.note !== note)
     ringing = [{ note, frequency }, ...others].slice(0, MAX_RINGING)
     candidate = null
     settleUntil = -Infinity
+    struckAt = -Infinity
     levels = [level]
     levelsBeneath = []
-    onNote({ type: 'on', midi: note, velocity: Math.min(1, level / LOUD), time, source: 'microphone' })
+    const velocity = Math.min(1, level / LOUD)
+    onNote({ type: 'on', midi: note, velocity, time, source: 'microphone', wasPlucked })
+  }
+
+  /**
+   * Whether a note is the same string as the last one, sounding on at another
+   * pitch, as when a finger comes off it: the last note is gone. One plucked on
+   * another string leaves the last note ringing.
+   */
+  function tookOver(next: Ringing, level: number): boolean {
+    const last = ringing[0]
+    if (!last || last.note === next.note) return false
+    const beneath = pitchWithout([next], level)
+    return !beneath || !isSame(beneath.midi, last.note)
   }
 
   function stop(time: number) {
