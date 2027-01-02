@@ -44,6 +44,7 @@ import { prefetchWatchlistFacts } from './data/prefetchFacts'
 import { tasteWeightOf } from './data/tasteWeights'
 import { rememberLength, rememberedLength } from './data/pickMood'
 import { pickSourceMovie, prefetchRecommendations } from './data/recommendations'
+import { loadRememberedLists } from './data/rememberedLists'
 import type { RewindFilm } from './api/rewind'
 import { getNowWatching, cancelWatching } from './data/watching'
 import {
@@ -357,6 +358,7 @@ export default function App() {
     // needs it to draw. Scores pop in when it lands. Its failure is swallowed
     // inside loadScores() itself rather than surfaced here.
     const storeBoot = loadStore().then(() => migrateFromLocalStorage())
+    const remembered = loadRememberedLists()
     void loadScores().then(() => { if (!cancelled) setScoresLanded((n) => n + 1) })
     storeBoot
       .then(async () => {
@@ -364,6 +366,9 @@ export default function App() {
         // Home's recommendations start loading now, while the screen is still being set up.
         const profileId = getActiveProfileId()
         if (profileId) prefetchRecommendations(profileId)
+        // Search draws the remembered row on its first render, so the read (a few ms, begun above) has to be done.
+        await remembered
+        if (cancelled) return
         // A launch with no link opens the tab last used here; any real link wins.
         const route = isBareHash(window.location.hash)
           ? { kind: rememberedTab() }

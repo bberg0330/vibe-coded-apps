@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { getRecommendationsFor, peekRecommendations, prefetchRecommendations } from './recommendations'
-import { LIST_FRESH_MS } from './recommendationCache'
+import { LIST_RULE, getRecommendationsFor, peekRecommendations, prefetchRecommendations } from './recommendations'
+import { LIST_FRESH_MS, resetRecommendationCache } from './recommendationCache'
+import { rememberList } from './rememberedLists'
 import { getRecentlyWatchedBy, getAllWatchingTonight } from './watching'
 import { getHistory, getSeenBefore, type DatedWatch } from './history'
 import type { Movie, WatchingEntry } from '../types'
@@ -206,5 +207,67 @@ describe('the held list', () => {
       expect(f).toHaveBeenCalledTimes(2)
       expect(peekRecommendations('laura')).not.toBeNull()
     } finally { vi.useRealTimers() }
+  })
+})
+
+describe('the list remembered between launches', () => {
+  /** A relaunch, as far as the in-memory cache goes. */
+  const forgetMemory = () => resetRecommendationCache()
+
+  beforeEach(() => {
+    localStorage.setItem('mn.session', 'token')
+    vi.mocked(getRecentlyWatchedBy).mockReturnValue(watchingEntry(100))
+  })
+
+  it('peeks at the remembered list until the fresh one arrives, minus what was watched since', async () => {
+    serve([200, 201])
+    await getRecommendationsFor('laura')
+    forgetMemory()
+    vi.mocked(getHistory).mockReturnValue([watchEntry(200)])
+    expect(peekRecommendations('laura')?.items.map((m) => m.tmdbId)).toEqual([201])
+
+    const f = serve([300])
+    await getRecommendationsFor('laura')
+    expect(f).toHaveBeenCalledTimes(1)
+    expect(peekRecommendations('laura')?.items.map((m) => m.tmdbId)).toEqual([300])
+  })
+
+  it('is not used for another film or another profile', async () => {
+    serve([200])
+    await getRecommendationsFor('laura')
+    forgetMemory()
+
+    expect(peekRecommendations('brian')).toBeNull()
+    vi.mocked(getRecentlyWatchedBy).mockReturnValue(watchingEntry(101))
+    expect(peekRecommendations('laura')).toBeNull()
+  })
+
+  it('is not kept when the answer lands after the device locked', async () => {
+    serve([200])
+    const asked = getRecommendationsFor('laura')
+    localStorage.removeItem('mn.session')
+    await asked
+    forgetMemory()
+
+    expect(peekRecommendations('laura')).toBeNull()
+  })
+
+  it('is not replaced by a late answer for the film before', async () => {
+    let answerFirst!: (v: unknown) => void
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise((resolve) => { answerFirst = resolve })))
+    const first = getRecommendationsFor('laura')
+    vi.mocked(getRecentlyWatchedBy).mockReturnValue(watchingEntry(101))
+    serve([300])
+    await getRecommendationsFor('laura')
+    answerFirst({ ok: true, status: 200, json: async () => ({ items: [item(200)] }) })
+    await first
+    forgetMemory()
+
+    expect(peekRecommendations('laura')?.items.map((m) => m.tmdbId)).toEqual([300])
+  })
+
+  it.each([{ films: [] }, { items: [{ tmdbId: 1 }] }, { items: [null] }])('ignores a saved record it cannot read: %j', (saved) => {
+    rememberList('laura', `100:${LIST_RULE}`, saved)
+    expect(peekRecommendations('laura')).toBeNull()
   })
 })

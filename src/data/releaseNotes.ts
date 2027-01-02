@@ -28,6 +28,15 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    id: '2027-01-02-longer-row',
+    date: '2027-01-02',
+    title: 'Now showing: the extended cut',
+    subtitle: 'More recommendations, less waiting',
+    rows: [
+      { glyph: '🍿', title: 'A longer, quicker row', body: '“Because you watched” now has up to 20 films and shows up sooner. Swipe along to see them all.' },
+    ],
+  },
+  {
     id: '2026-12-21-why-this-one',
     date: '2026-12-21',
     title: 'Now showing: the reason why',

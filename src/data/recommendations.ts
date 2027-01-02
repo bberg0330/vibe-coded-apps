@@ -1,10 +1,11 @@
 import { getHistory, getSeenBefore } from './history'
-import { apiFetch } from './session'
+import { apiFetch, hasSessionToken } from './session'
 import { getAllWatchingTonight, getRecentlyWatchedBy } from './watching'
 import type { RecommendationWithAttribution } from './recommendationEngine'
 import { chooseSource, householdRatings, parseActorFilms, rankForHousehold, whyThisOne } from './recommendationRanking'
 import { PROFILES } from './profiles'
 import { loadCached, peekCached } from './recommendationCache'
+import { rememberList, rememberedList } from './rememberedLists'
 import type { WatchEntry } from '../types'
 
 export type { RecommendationWithAttribution } from './recommendationEngine'
@@ -60,8 +61,18 @@ type ServerList = { items: RecommendationWithAttribution[]; actorFilms: ReturnTy
 
 const listKey = (sourceId: number) => `${sourceId}:${LIST_RULE}`
 
-/** The server's list for a source film: held for a few minutes, shared by prefetch and the screen, never cached on failure. */
-function fetchServerList(sourceId: number): Promise<ServerList> {
+/**
+ * The server's list for a source film: held for a few minutes, shared by prefetch and the screen, never cached
+ * on failure. Once here it is also remembered on the device as the profile's latest.
+ */
+async function fetchServerList(sourceId: number, profileId: string): Promise<ServerList> {
+  const list = await requestServerList(sourceId)
+  // An answer that lands after the device locked must not put the copy back, nor a late one for an earlier film replace this film's.
+  if (hasSessionToken() && pickSourceMovie(profileId)?.tmdbId === sourceId) rememberList(profileId, listKey(sourceId), list)
+  return list
+}
+
+function requestServerList(sourceId: number): Promise<ServerList> {
   return loadCached(listKey(sourceId), async () => {
     // `rule` names the scoring rule, so lists the CDN cached under an older floor are never served.
     const res = await apiFetch(`${ENDPOINT}?${new URLSearchParams({ source: String(sourceId), rule: LIST_RULE })}`)
@@ -94,19 +105,28 @@ function forHousehold(list: ServerList, sourceId: number, profileId: string): Ra
 export async function getRecommendationsFor(profileId: string): Promise<Recommendations | null> {
   const source = pickSourceMovie(profileId)
   if (!source) return null
-  const list = await fetchServerList(source.tmdbId)
+  const list = await fetchServerList(source.tmdbId, profileId)
   return { source, items: forHousehold(list, source.tmdbId, profileId) }
 }
 
-/** The recommendations if their list has already arrived, so a screen can draw them on its first render. */
+/** The list the device remembers for this film. It was written by an earlier version of the app, perhaps, so its shape is checked. */
+function rememberedServerList(sourceId: number, profileId: string): ServerList | undefined {
+  const list = rememberedList(profileId, listKey(sourceId)) as Partial<ServerList> | undefined
+  return Array.isArray(list?.items) && list.items.every((m) => Array.isArray(m?.viaActors)) ? { items: list.items, actorFilms: parseActorFilms(list.actorFilms) } : undefined
+}
+
+/**
+ * The recommendations if their list has already arrived, else from the list this device remembers,
+ * so a screen can draw them on its first render.
+ */
 export function peekRecommendations(profileId: string): Recommendations | null {
   const source = pickSourceMovie(profileId)
-  const list = source && peekCached<ServerList>(listKey(source.tmdbId))
+  const list = source && (peekCached<ServerList>(listKey(source.tmdbId)) ?? rememberedServerList(source.tmdbId, profileId))
   return source && list ? { source, items: forHousehold(list, source.tmdbId, profileId) } : null
 }
 
 /** Starts the request for the profile's list without waiting for it. A failure is ignored here: the screen asks again. */
 export function prefetchRecommendations(profileId: string): void {
   const source = pickSourceMovie(profileId)
-  if (source) fetchServerList(source.tmdbId).catch(() => { /* retried when the screen asks */ })
+  if (source) fetchServerList(source.tmdbId, profileId).catch(() => { /* retried when the screen asks */ })
 }

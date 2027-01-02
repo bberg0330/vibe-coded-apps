@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, within, waitFor, fireEvent } from '@testing-library/react'
+import { act, render, screen, within, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { clearHttpCache } from './api/http'
@@ -18,6 +18,9 @@ import { PROFILES, type ProfileId } from './data/profiles'
 import { getActiveProfileId, setActiveProfileId } from './data/activeProfile'
 import { setSnapshotBackendForTests, type SavedHousehold } from './data/offlineSnapshot'
 import { setOffline } from './data/connection'
+import { apiFetch } from './data/session'
+import { LIST_RULE } from './data/recommendations'
+import { resetRememberedListsForTests, type RememberedList } from './data/rememberedLists'
 
 // The 300ms search debounce is covered in SearchScreen.test.tsx; here it would
 // only add ~300ms to every test that types a query, so it is 0 unless a test
@@ -1884,6 +1887,27 @@ describe('App - recommendations prefetch', () => {
     await waitFor(() => expect(getHistory()[0].ratings?.[me]).toBeDefined())
     await waitFor(() => expect(screen.queryByRole('radio', { name: rating })).not.toBeInTheDocument())
     await waitFor(() => expect(sources()).toEqual(asked))
+  })
+
+  it('draws the remembered row at launch with no signal, and locking wipes it', async () => {
+    const item = { ...heat.movie, tmdbId: 1, title: 'Ronin', popularity: 1, popcornmeter: 80, availability: { streaming: [], rent: [] }, overview: null, viaActors: [] }
+    const key = `949:${LIST_RULE}`
+    const device = { held: { [PROFILES[0].id]: { key, list: { items: [item], actorFilms: {} }, savedAt: Date.now() } } as Record<string, RememberedList> | null }
+    resetRememberedListsForTests({
+      get: async () => device.held, put: async (v) => { device.held = v }, remove: async () => { device.held = null },
+    })
+    resetStoreForTests({ ...emptyStore(), history: [heat] })
+    const base = (globalThis.fetch as unknown) as (url: string, init?: RequestInit) => Promise<Response>
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) =>
+      String(url).startsWith('/api/recommendations') ? Promise.reject(new TypeError('offline')) : base(url, init)))
+
+    await renderApp()
+    expect(screen.getByText('Because you watched Heat')).toBeInTheDocument()
+    expect(screen.getByText('Ronin')).toBeInTheDocument()
+
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) })))
+    await act(async () => { await apiFetch('/api/store') })
+    expect(device.held).toBeNull()
   })
 })
 

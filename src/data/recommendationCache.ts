@@ -2,7 +2,7 @@
  * An in-memory cache of the server's recommendation lists, so the home screen can show one at once
  * (the app starts the request at launch and whenever the film the row is based on changes, and coming
  * back to Search reuses it).
- * Memory only: it is gone on reload and never part of the offline snapshot.
+ * Memory only: it is gone on reload. What the device keeps between launches is in rememberedLists.ts.
  */
 
 /** How long a list is reused before the server is asked again. */

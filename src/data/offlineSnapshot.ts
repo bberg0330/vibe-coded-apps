@@ -1,5 +1,6 @@
 import type { Store } from '../types'
 import type { StoredScoreMap } from './scores'
+import { indexedDbRecord, type RecordBackend } from './householdDb'
 
 /**
  * The last household data this device saw, kept in IndexedDB so the app can open with no signal.
@@ -13,48 +14,12 @@ export type SavedHousehold = {
   savedAt: string
 }
 
-/** Where the one record lives. A seam so tests can use memory instead of IndexedDB. */
-export interface SnapshotBackend {
-  get(): Promise<SavedHousehold | null>
-  put(value: SavedHousehold): Promise<void>
-  remove(): Promise<void>
-}
+export type SnapshotBackend = RecordBackend<SavedHousehold>
 
-const DB_NAME = 'movie-night'
-const OBJECT_STORE = 'household'
-const KEY = 'snapshot'
 /** Writes are batched: a burst of ops (or the score cache filling) becomes one write. */
 const SAVE_DELAY_MS = 1500
 
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1)
-    req.onupgradeneeded = () => req.result.createObjectStore(OBJECT_STORE)
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
-}
-
-async function run<T>(mode: IDBTransactionMode, act: (os: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await openDb()
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(OBJECT_STORE, mode)
-      const req = act(tx.objectStore(OBJECT_STORE))
-      tx.oncomplete = () => resolve(req.result)
-      tx.onerror = () => reject(tx.error)
-      tx.onabort = () => reject(tx.error)
-    })
-  } finally {
-    db.close()
-  }
-}
-
-const indexedDbBackend: SnapshotBackend = {
-  get: async () => ((await run('readonly', (os) => os.get(KEY))) as SavedHousehold | undefined) ?? null,
-  put: async (value) => { await run('readwrite', (os) => os.put(value, KEY)) },
-  remove: async () => { await run('readwrite', (os) => os.delete(KEY)) },
-}
+const indexedDbBackend: SnapshotBackend = indexedDbRecord('snapshot')
 
 let backend: SnapshotBackend = indexedDbBackend
 let timer: ReturnType<typeof setTimeout> | null = null
