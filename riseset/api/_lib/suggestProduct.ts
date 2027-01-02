@@ -12,7 +12,8 @@ function plainLink(link: unknown): string | null {
 
 /**
  * Keeps a product added by link for the owner to review for the library, once
- * per link and without who added it. It's already on the person's shelf, so a
+ * per link and name (some shops name the product only after the "?") and
+ * without who added it. It's already on the person's shelf, so a
  * bad link or a failure here never stops the add.
  */
 export async function suggestProduct(store: RisesetStore, input: { link?: unknown; ingredients?: unknown }, product: CustomProduct): Promise<void> {

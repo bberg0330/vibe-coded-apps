@@ -72,7 +72,7 @@ export interface RisesetStore {
   updateProfile(userId: string, patch: Partial<Profile>): Promise<Profile>
   searchProducts(query: string, limit: number): Promise<Product[]>
   getProduct(productId: string): Promise<Product | null>
-  /** Keeps the first suggestion for each link; later ones change nothing. */
+  /** Keeps the first suggestion for each link and name; later ones change nothing. */
   addSuggestion(suggestion: Suggestion): Promise<void>
   listShelf(userId: string): Promise<ShelfRow[]>
   /** Adds an item and retires others: both happen or neither does. */

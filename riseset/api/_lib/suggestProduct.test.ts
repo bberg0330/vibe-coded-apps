@@ -19,12 +19,19 @@ describe('suggesting a product added by link', () => {
     expect(JSON.stringify(suggestions)).not.toContain(ME)
   })
 
-  it('makes one suggestion for a link, keeping the first', async () => {
+  it('makes one suggestion for a product, keeping the first', async () => {
     const { add, suggestions } = setUp()
     await add({ custom, link: LINK })
-    await add({ custom: { ...custom, name: 'Other name' }, link: `${LINK}?ref=app` }, 'user-2')
+    await add({ custom: { ...custom, step: 'other' }, link: `${LINK}?ref=app` }, 'user-2')
     expect(suggestions).toHaveLength(1)
-    expect(suggestions[0]).toMatchObject({ name: 'Night Serum', ingredients: null })
+    expect(suggestions[0]).toMatchObject({ step: 'treat', ingredients: null })
+  })
+
+  it('keeps products apart when a shop names them only after "?"', async () => {
+    const { add, suggestions } = setUp()
+    await add({ custom, link: 'https://shop.com/product?id=1' })
+    await add({ custom: { ...custom, name: 'Day Cream' }, link: 'https://shop.com/product?id=2' })
+    expect(suggestions.map((s) => s.name)).toEqual(['Night Serum', 'Day Cream'])
   })
 
   it('makes none for a product added by name, from the library, or with a bad link', async () => {

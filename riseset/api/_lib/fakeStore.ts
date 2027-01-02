@@ -39,7 +39,7 @@ export function fakeStore(products: Product[] = []) {
       return products.find((p) => p.id === id) ?? null
     },
     async addSuggestion(suggestion) {
-      if (!suggestions.some((s) => s.link === suggestion.link)) suggestions.push(suggestion)
+      if (!suggestions.some((s) => s.link === suggestion.link && s.name === suggestion.name)) suggestions.push(suggestion)
     },
     async listShelf(userId) {
       return (shelves.get(userId) ?? []).map((r) => ({ ...r }))

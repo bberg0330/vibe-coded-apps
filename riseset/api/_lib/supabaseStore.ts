@@ -141,7 +141,7 @@ export function supabaseStore(db: SupabaseClient): RisesetStore {
     async addSuggestion({ link, name, brand, step, activeClass, ingredients }) {
       const { error } = await db
         .from('product_suggestions')
-        .upsert({ link, name, brand, step, active_class: activeClass, ingredients }, { onConflict: 'link', ignoreDuplicates: true })
+        .upsert({ link, name, brand, step, active_class: activeClass, ingredients }, { onConflict: 'link,name', ignoreDuplicates: true })
       fail('add suggestion', error)
     },
     async listShelf(userId) {
