@@ -203,7 +203,7 @@ no scores on its card, with no fallback to the other two.
   the raw Tomatometer and Popcornmeter (if it has one), each pulled toward a typical
   score (84 and 81) by how few people stand behind it (a Tomatometer counts as
   much as 25 reviews of the typical score, a Popcornmeter as 100 ratings; "Fewer than
-  50 Ratings" counts as 25, and a Tomatometer whose page hasn't been read for counts is
+  50 Ratings", or a page not read for counts yet, counts as 25, and a Tomatometer whose page hasn't been read for counts is
   taken at the typical score). Ties go to the film with more TMDB votes. A film with no
   critic score isn't listed, however many people rated it; it stays in the pool and is listed once it has one. A rebuild that
   would save an empty list over an existing one waits for tomorrow instead.
@@ -212,7 +212,7 @@ no scores on its card, with no fallback to the other two.
   (`refresh_after`). Each row records the ranking that built it
   (`ranking_version`): after changing the ranking, bump
   `REWIND_RANKING_VERSION` and the nightly run rebuilds older years, up to 30 a
-  night while its time lasts, serving the old list until the new one is saved. Delete a year's row
+  night while its time lasts (the log's `outOfTime` lists the years left for tomorrow), serving the old list until the new one is saved. Delete a year's row
   to rebuild it from scratch.
   Each row also keeps the rest of the year's pool (`contenders`: films with no critic score
   yet, and any below the top 100), so the Rotten Tomatoes sync looks them up too, and whether Rotten Tomatoes had

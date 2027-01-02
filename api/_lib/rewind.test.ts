@@ -75,6 +75,12 @@ describe('yearsToCheck', () => {
     expect(yearsToCheck(saved, { year: 2022, page: 1 }, NOW)).toEqual([2026, 2025, 2023])
   })
 
+  it('includes last year once a new year starts, even one later than where the backfill began', () => {
+    const old: SavedYear = { refreshAfter: null, version: REWIND_RANKING_VERSION - 1 }
+    const saved = new Map(range(2002, 26).map((y) => [y, old] as const))
+    expect(yearsToCheck(saved, { year: 2001, page: 1 }, new Date('2027-01-03T09:17:00Z'))).toEqual(range(2002, 26).reverse())
+  })
+
   it(`checks at most ${YEARS_PER_RUN} past years a night, and every year once the backfill is done`, () => {
     expect(yearsToCheck(new Map(), null, NOW)).toEqual([2026, ...range(2026 - YEARS_PER_RUN, YEARS_PER_RUN).reverse()])
   })
@@ -268,7 +274,7 @@ describe('refreshRewind', () => {
     expect(films).toHaveLength(REWIND_SIZE)
     expect(films[0]).toEqual({ tmdbId: 1, title: 'Film 1', posterPath: '/p1.jpg', releaseDate: '2019-05-01', voteAverage: 8, voteCount: 900, popularity: 50 })
     expect(refreshAfter).toBeNull()
-    expect(summary).toEqual({ saved: [2025], notReady: [] })
+    expect(summary).toEqual({ saved: [2025], notReady: [], outOfTime: [] })
   })
 
   it('lists a year by Rotten Tomatoes alone, and keeps films without a score out of the list but in the pool to be looked up', async () => {
@@ -470,13 +476,38 @@ describe('refreshRewind', () => {
     log.mockRestore()
   })
 
-  it('stops starting years after the deadline', async () => {
+  it('keeps an audience-only film out of the list but in the pool, so it is still looked up', async () => {
+    stubDiscover({ 2025: [1, 2] })
+    const store = memoryStore(new Map([[2026, current()]]), (id) => ({ critic: null, audience: null, rt: id === 1 ? rt(80, 80) : rt(null, 99) }))
+
+    await refreshRewind('tmdb', store, { cursor: { year: 2024, page: 1 }, now: NOW })
+
+    const [, films, , , extras] = store.save.mock.calls[0]
+    expect(films.map((f) => f.tmdbId)).toEqual([1])
+    expect(extras.contenders.map((f) => f.tmdbId)).toEqual([2])
+  })
+
+  it('carries on with the other years when one fails, and logs it', async () => {
+    stubDiscover({ 2026: [1], 2025: [2] })
+    const store = memoryStore()
+    store.save.mockRejectedValueOnce(new Error('supabase down'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const summary = await refreshRewind('tmdb', store, { cursor: { year: 2024, page: 1 }, now: NOW })
+
+    expect(summary.saved).toEqual([2025])
+    expect(log).toHaveBeenCalledWith('rewind: could not rebuild year', 2026, 'supabase down')
+    log.mockRestore()
+  })
+
+  it('stops starting years after the deadline, and says which ones wait for tomorrow', async () => {
     stubDiscover({ 2026: [1] })
     const store = memoryStore()
 
-    await refreshRewind('tmdb', store, { cursor: null, now: NOW, deadline: Date.now() - 1 })
+    const summary = await refreshRewind('tmdb', store, { cursor: { year: 2023, page: 1 }, now: NOW, deadline: Date.now() - 1 })
 
     expect(fetchMock).not.toHaveBeenCalled()
+    expect(summary).toEqual({ saved: [], notReady: [], outOfTime: [2026, 2025, 2024] })
   })
 })
 
