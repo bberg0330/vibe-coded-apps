@@ -13,6 +13,17 @@ export type TmdbMovie = {
   vote_count?: number
 }
 
+/** One entry of a person's `movie_credits`: the film, and who they are in it ('' when TMDB doesn't say). */
+export type TmdbCredit = TmdbMovie & { character?: string }
+
+/**
+ * Whether a credit is a part the person played, rather than an appearance as themselves
+ * ("Self", "Self - Host", "Himself") or in archive footage ("(archive footage)", "(Archival Photo)").
+ */
+export function isRole({ character = '' }: TmdbCredit): boolean {
+  return !/^\s*(self|himself|herself|themsel(f|ves))\b/i.test(character) && !/\barchiv(e|al)\b/i.test(character)
+}
+
 export type TmdbCast = {
   id: number
   name: string

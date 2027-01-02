@@ -151,6 +151,24 @@ describe('buildRecommendations — score floor', () => {
     expect((await build()).map((m) => m.tmdbId)).toEqual([900])
   })
 
+  it('drops a film hardly anyone has voted on when IMDb is its only score', async () => {
+    deps.getFilmography.mockResolvedValue([
+      { ...movie(900), voteCount: 4 }, // "8" (2012), a filmed play reading
+      { ...movie(901), voteCount: 50 },
+      { ...movie(902), voteCount: 4 },
+      { ...movie(903), voteCount: 4 },
+    ])
+    scoresById({
+      900: { critic: null, audience: 80 },
+      901: { critic: null, audience: 80 },
+      // Metacritic or Rotten Tomatoes vouches for a film TMDB's voters haven't reached.
+      902: { critic: 80, audience: 80 },
+      903: { critic: null, audience: 80, rt: rt(null, 96) },
+    })
+
+    expect((await build()).map((m) => m.tmdbId)).toEqual([901, 902, 903])
+  })
+
   it('falls back to the TMDB vote average when IMDb has no rating', async () => {
     deps.getFilmography.mockResolvedValue([
       { ...movie(900), voteAverage: 7.8, voteCount: 500 },
