@@ -23,9 +23,10 @@ const store = createDeviceProgressStore()
 /**
  * A drill on a guitar heard by the microphone. Every note played right is saved
  * at once, so stopping early loses nothing. If the microphone goes away, the
- * drill waits on the same note until it is back.
+ * drill waits on the same note until it is back. Nothing counts while there is
+ * no music to read.
  */
-export function useDrill(deck: readonly Card[], length: number) {
+export function useDrill(deck: readonly Card[], length: number, hasMusic: boolean) {
   const { microphone, problem, turnOn, turnOff } = useMicrophone()
   const [drill, setDrill] = useState<Drill | null>(null)
   const [hasUnsaved, setHasUnsaved] = useState(false)
@@ -67,19 +68,18 @@ export function useDrill(deck: readonly Card[], length: number) {
     )
   }
 
-  useEffect(
-    () =>
-      microphone?.onNote((note) => {
-        const before = latest.current
-        if (note.type !== 'on' || !before) return
-        const after = play(before, 'guitar', note)
-        change(after)
-        if (after.firstTries.length > before.firstTries.length) {
-          save(after.cards[after.position]!, after.firstTries[after.position]!)
-        }
-      }),
-    [microphone],
-  )
+  useEffect(() => {
+    if (!hasMusic) return
+    return microphone?.onNote((note) => {
+      const before = latest.current
+      if (note.type !== 'on' || !before) return
+      const after = play(before, 'guitar', note)
+      change(after)
+      if (after.firstTries.length > before.firstTries.length) {
+        save(after.cards[after.position]!, after.firstTries[after.position]!)
+      }
+    })
+  }, [microphone, hasMusic])
 
   const isMarked = drill !== null && isJustRight(drill)
   useEffect(() => {

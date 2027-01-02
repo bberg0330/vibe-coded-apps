@@ -10,10 +10,13 @@ const computerLetter = instance.getBoolean('Show computer key')
   ? ` computerLetter="${instance.getString('Computer key')}"`
   : ''
 
+// A key that shows a grade is only there to look at.
+const onTap = state === 'rest' || state === 'pressed' ? ' onTap={() => tap(place.midi)}' : ''
+
 // Kind, Note, Show note and Show middle all follow from `place`, one of `pianoKeys(start, whiteKeys)`.
 export default {
   id: 'PianoKey',
   imports: ["import { PianoKey } from '../components/PianoKey'"],
-  example: figma.code`<PianoKey place={place} state="${state}"${computerLetter} onTap={() => tap(place.midi)} />`,
+  example: figma.code`<PianoKey place={place} state="${state}"${computerLetter}${onTap} />`,
   metadata: { nestable: true },
 }

@@ -1,8 +1,9 @@
 import type { CSSProperties } from 'react'
-import type { FretPlace } from '../music/fretboard'
+import { fretName, type FretPlace } from '../music/fretboard'
 import { pitchName } from '../music/pitch'
-import { ordinal, stringOrdinal, type Tuning } from '../music/tuning'
+import { stringOrdinal, type Tuning } from '../music/tuning'
 
+/** As many as `.fretboard` has room for. */
 const FRETS = [1, 2, 3, 4, 5]
 
 type Props = {
@@ -19,13 +20,12 @@ type Props = {
  */
 export function Fretboard({ tuning, place, note }: Props) {
   const strings = tuning.toReversed()
-  const where = place.fret === 0 ? 'no fingers down' : `${ordinal(place.fret)} fret`
   const at = (row: number, fret = 0) => ({ '--row': row, '--fret': fret }) as CSSProperties
   return (
     <div
       className="fretboard"
       role="img"
-      aria-label={`${note}: ${stringOrdinal(place.string)} string, ${where}`}
+      aria-label={`${note}: ${stringOrdinal(place.string)} string, ${fretName(place)}`}
     >
       <span className="fretboard__end" style={at(0)}>
         Thinnest

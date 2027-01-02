@@ -20,7 +20,7 @@ export type Drill = {
   isMissed: boolean
   /** Its place on the instrument is being shown. */
   showsWhere: boolean
-  /** Nothing was played since its place was shown or hidden. */
+  /** Nothing was played since its place was shown. */
   isJustShown: boolean
   /** The last note played, even for the card before. */
   lastMidi: number | null
@@ -50,18 +50,19 @@ export function moveOn(drill: Drill): Drill {
 }
 
 /**
- * Grades a note. One played while the last is still marked right is taken for
- * the next card, so a quick learner doesn't have to wait.
+ * Grades a note. While the last one is still marked right, only the right note
+ * for the next card counts: a quick learner doesn't have to wait, and a string
+ * brushed by accident isn't a miss.
  */
 export function play(drill: Drill, instrument: InstrumentKind, { midi, wasPlucked = true }: Played): Drill {
   const asked = moveOn(drill)
   const card = asked.cards[asked.position]
-  // The same note again isn't meant for the next card, which is always another one.
-  if (!card || (isJustRight(drill) && midi === drill.lastMidi)) return drill
+  if (!card) return drill
   // A finger that comes off a ringing string leaves a lower note that nobody meant to play.
   if (!wasPlucked && drill.lastMidi !== null && midi < drill.lastMidi) return drill
   const grade = gradeNote(card.pitch, instrument, midi)
   const isRight = grade.outcome === 'right'
+  if (isJustRight(drill) && !isRight) return drill
   return {
     ...asked,
     firstTries: isRight ? [...asked.firstTries, !asked.isMissed] : asked.firstTries,

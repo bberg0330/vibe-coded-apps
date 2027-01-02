@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import type { ComponentProps } from 'react'
+import { useEffect, type ComponentProps } from 'react'
 import type { Staff } from '../components/Staff'
 import type { ProgressStore } from '../data/progressStore'
 import { cards } from '../engine/cards'
@@ -21,9 +21,11 @@ vi.mock('../input/microphone', async (original) => ({
 }))
 // VexFlow can't draw in jsdom.
 let staff: ComponentProps<typeof Staff>
+let isMusicSlow = false
 vi.mock('../components/Staff', () => ({
   Staff: (props: ComponentProps<typeof Staff>) => {
     staff = props
+    useEffect(() => (isMusicSlow ? undefined : props.onLoaded?.()), [])
     return null
   },
 }))
@@ -32,7 +34,7 @@ vi.mock('../components/Staff', () => ({
 const SOUNDS: Record<string, number> = { E: 64, F: 65, G: 67 }
 const DECK = cards('treble', 'E5 F5 G5')
 
-let noteOn: (event: NoteEvent) => void
+let noteOn: (event: NoteEvent) => void = () => {}
 let unplug: () => void
 const close = vi.fn()
 const onDone = vi.fn()
@@ -59,6 +61,7 @@ async function startDrill() {
 beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
+  isMusicSlow = false
   store.loadAnswers.mockResolvedValue([])
   store.saveAnswer.mockResolvedValue()
   vi.mocked(openMicrophone).mockImplementation(
@@ -66,7 +69,7 @@ beforeEach(() => {
       ({
         onNote: (listener: typeof noteOn) => {
           noteOn = listener
-          return () => {}
+          return () => void (noteOn = () => {})
         },
         onLost: (listener: typeof unplug) => {
           unplug = listener
@@ -129,7 +132,7 @@ test('finishes with the microphone off, and can be played again', async () => {
   await startDrill()
   for (let note = 0; note < 8; note++) await playRight()
   expect(screen.getByRole('heading', { name: 'You read all 8 notes' })).toBeInTheDocument()
-  expect(screen.getByText(/Every one was right first time/)).toBeInTheDocument()
+  expect(screen.getByText(/Every one was right the first time/)).toBeInTheDocument()
   expect(close).toHaveBeenCalledOnce()
   await tap('Play it again')
   expect(notes()[0]!.mark).toBe('current')
@@ -163,4 +166,36 @@ test('offers another try if the music can’t load, and keeps the learner’s pl
   expect(screen.getByRole('heading', { name: 'The music didn’t load' })).toBeInTheDocument()
   await tap('Try again')
   expect(notes()[0]!.mark).toBe('right')
+})
+
+test('nothing counts until there is music to read', async () => {
+  isMusicSlow = true
+  await startDrill()
+  await pluck(SOUNDS[asked()]!)
+  act(() => staff.onLoadFailed!())
+  await pluck(SOUNDS.E!)
+  expect(store.saveAnswer).not.toHaveBeenCalled()
+  await tap('Try again')
+  act(() => staff.onLoaded!())
+  await pluck(SOUNDS[asked()]!)
+  expect(store.saveAnswer).toHaveBeenCalledOnce()
+})
+
+test('a microphone still being opened when the drill ends doesn’t stay on', async () => {
+  await startDrill()
+  for (let note = 0; note < 7; note++) await playRight()
+  await pluck(SOUNDS[asked()]!)
+  act(() => unplug())
+  close.mockClear()
+  const open = vi.mocked(openMicrophone).getMockImplementation()!
+  let allow = () => {}
+  vi.mocked(openMicrophone).mockImplementationOnce(async (context) => {
+    await new Promise<void>((resolve) => (allow = resolve))
+    return open(context)
+  })
+  await tap('Try again')
+  await waitForMarker()
+  expect(screen.getByRole('heading', { name: 'You read all 8 notes' })).toBeInTheDocument()
+  await act(async () => allow())
+  expect(close).toHaveBeenCalledOnce()
 })

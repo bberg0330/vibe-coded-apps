@@ -1,12 +1,20 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import App from './App'
+import type { Staff } from './components/Staff'
 import { PORTRAIT_PHONE } from './hooks/useMediaQuery'
 
 const wakeAudio = vi.hoisted(() => vi.fn())
 vi.mock('./audio/context', () => ({ audioContext: () => ({ currentTime: 0 }), wakeAudio }))
 vi.mock('./audio/piano', () => ({ piano: () => ({ load: () => Promise.resolve(), play: () => null }) }))
 // VexFlow can't draw in jsdom.
-vi.mock('./components/Staff', () => ({ Staff: () => null }))
+let failToLoadMusic: (() => void) | undefined
+vi.mock('./components/Staff', () => ({
+  Staff: ({ label, onLoadFailed }: ComponentProps<typeof Staff>) => {
+    failToLoadMusic = onLoadFailed
+    return <div role="img" aria-label={label} />
+  },
+}))
 
 const tap = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 
@@ -81,4 +89,12 @@ test('practice starts from the home screen, and Back returns to it', () => {
   expect(screen.getByRole('button', { name: 'Turn on microphone' })).toBeInTheDocument()
   tap('Back')
   expect(screen.getByRole('heading', { name: 'Your first three notes' })).toBeInTheDocument()
+})
+
+test('the home screen goes without its picture if the music can’t load', () => {
+  render(<App />)
+  expect(screen.getByRole('img', { name: 'E, F and G on the treble staff' })).toBeInTheDocument()
+  act(() => failToLoadMusic!())
+  expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Practice E, F and G' })).toBeInTheDocument()
 })

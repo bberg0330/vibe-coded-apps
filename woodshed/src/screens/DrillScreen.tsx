@@ -26,13 +26,14 @@ const UPRIGHT_KEYS = pianoKeys(toMidi(parsePitch('C5')), 8)
 
 /** Reading notes off the staff and playing them on the guitar, with no timer. */
 export function DrillScreen({ deck, onDone }: { deck: readonly Card[]; onDone: () => void }) {
+  const [music, setMusic] = useState<'loading' | 'shown' | 'missing'>('loading')
   const { isListening, problem, drill, hasUnsaved, listen, playAgain, showWhere, hideWhere } = useDrill(
     deck,
     LENGTH,
+    music === 'shown',
   )
-  const [hasNoMusic, setHasNoMusic] = useState(false)
 
-  if (hasNoMusic) return <NoMusic onTryAgain={() => setHasNoMusic(false)} onBack={onDone} />
+  if (music === 'missing') return <NoMusic onTryAgain={() => setMusic('loading')} onBack={onDone} />
   if (drill && isFinished(drill)) {
     return (
       <DrillResult
@@ -54,7 +55,8 @@ export function DrillScreen({ deck, onDone }: { deck: readonly Card[]; onDone: (
       onShowWhere={showWhere}
       onHideWhere={hideWhere}
       onStop={onDone}
-      onLoadFailed={() => setHasNoMusic(true)}
+      onLoaded={() => setMusic('shown')}
+      onLoadFailed={() => setMusic('missing')}
     />
   )
 }
@@ -65,11 +67,12 @@ type AskingProps = {
   onShowWhere: () => void
   onHideWhere: () => void
   onStop: () => void
+  onLoaded: () => void
   onLoadFailed: () => void
 }
 
 /** One note marked in the music, and what the app heard. CSS class: .drill */
-function Asking({ drill, deck, onShowWhere, onHideWhere, onStop, onLoadFailed }: AskingProps) {
+function Asking({ drill, deck, onShowWhere, onHideWhere, onStop, onLoaded, onLoadFailed }: AskingProps) {
   const isUpright = useMediaQuery(PORTRAIT_PHONE)
   const isSideways = useMediaQuery(SIDEWAYS_PHONE)
   const { cards, position, heard, showsWhere } = drill
@@ -95,6 +98,7 @@ function Asking({ drill, deck, onShowWhere, onHideWhere, onStop, onLoadFailed }:
         score={drillScore(drill, deck, shown)}
         label={`Note ${position + 1} of ${cards.length}`}
         isEdgeToEdge={!showsOneNote}
+        onLoaded={onLoaded}
         onLoadFailed={onLoadFailed}
       />
       <Feedback {...drillWords(drill)} />

@@ -10,6 +10,8 @@ type Props = {
   label: string
   /** On a phone held sideways, runs the lines to the edges of the paper. */
   isEdgeToEdge?: boolean
+  /** The music can be read from now on. */
+  onLoaded?: () => void
   /** The music couldn't be loaded, so the paper is blank. Showing a new staff tries again. */
   onLoadFailed?: () => void
 }
@@ -20,10 +22,10 @@ type Props = {
  * if it doesn't fit. CSS classes: .staff, .staff--grand and
  * .staff--edge-to-edge, which set how large the music is.
  */
-export function Staff({ score, label, isEdgeToEdge = false, onLoadFailed }: Props) {
+export function Staff({ score, label, isEdgeToEdge = false, onLoaded, onLoadFailed }: Props) {
   const paper = useRef<HTMLDivElement>(null)
   const music = useRef<SVGGElement>(null)
-  const engraver = useEngraver(onLoadFailed)
+  const engraver = useEngraver(onLoaded, onLoadFailed)
   const [frame, setFrame] = useState<Frame | null>(null)
   const isGrand = score.staff === 'grand'
   const layout = useMemo(() => frame && layOut(score, frame), [score, frame])
@@ -112,21 +114,23 @@ function Hands({ layout: { hands } }: { layout: Layout }) {
 }
 
 /** Loads VexFlow and its font the first time a staff is shown, so the rest of the app doesn't wait for them. */
-function useEngraver(onLoadFailed?: () => void): Engraver | null {
+function useEngraver(onLoaded?: () => void, onLoadFailed?: () => void): Engraver | null {
   const [engraver, setEngraver] = useState<Engraver | null>(null)
-  const onFailed = useRef(onLoadFailed)
+  const tell = useRef({ onLoaded, onLoadFailed })
   useEffect(() => {
-    onFailed.current = onLoadFailed
+    tell.current = { onLoaded, onLoadFailed }
   })
   useEffect(() => {
     let isGone = false
     async function load() {
       const loaded = await import('../notation/engrave')
       await loaded.loadMusicFont()
-      if (!isGone) setEngraver(loaded)
+      if (isGone) return
+      setEngraver(loaded)
+      tell.current.onLoaded?.()
     }
     load().catch(() => {
-      if (!isGone) onFailed.current?.()
+      if (!isGone) tell.current.onLoadFailed?.()
     })
     return () => {
       isGone = true

@@ -7,8 +7,9 @@ const [LOW_E, E, F, G, HIGH_E] = [40, 64, 65, 67, 76]
 const deck = cards('treble', 'E5 F5 G5')
 const [e, f, g] = deck
 
+/** Plays notes one after another, each once the marker has moved on. */
 const playAll = (drill: Drill, ...notes: number[]) =>
-  notes.reduce((state, midi) => play(state, 'guitar', { midi }), drill)
+  notes.reduce((state, midi) => play(moveOn(state), 'guitar', { midi }), drill)
 const wordsAfter = (...notes: number[]) => {
   const { headline, detail } = drillWords(playAll(startDrill([e!, f!, g!, e!]), ...notes))
   return [headline, detail]
@@ -56,19 +57,19 @@ test('shows where until something is played', () => {
 test('the result names the notes that need another look', () => {
   const start = startDrill([e!, f!, g!])
   const result = (...notes: number[]) => resultWords(playAll(start, ...notes), false)
-  expect(result(E, F, G)).toBe('Every one was right first time. Coming back tomorrow helps them stick.')
+  expect(result(E, F, G)).toBe('Every one was right the first time. Coming back tomorrow helps them stick.')
   expect(result(E, G, F, E, G)).toBe(
-    '1 was right first time. F and G needed another look, so they’ll come up more often next time.',
+    '1 was right the first time. F and G needed another look, so they’ll come up more often next time.',
   )
   expect(result(E, G, F, G)).toBe(
-    '2 were right first time. F needed another look, so it’ll come up more often next time.',
+    '2 were right the first time. F needed another look, so it’ll come up more often next time.',
   )
-  expect(result(F, E, G, F, E, G)).toMatch(/^None were right first time\. E, F and G needed/)
+  expect(result(F, E, G, F, E, G)).toMatch(/^None were right the first time\. E, F and G needed/)
 })
 
 test('the result promises nothing if the answers weren’t saved', () => {
   expect(resultWords(playAll(startDrill([e!]), E), true)).toBe(
-    'Every one was right first time. This device couldn’t save your answers, so the next drill won’t know about them.',
+    'Every one was right the first time. This device couldn’t save your answers, so the next drill won’t know about them.',
   )
 })
 
@@ -78,6 +79,6 @@ test('goes over the missed notes, or all of them', () => {
     notesToReview(playAll(start, ...notes), deck)
       .map(({ letter }) => letter)
       .join('')
-  expect(letters(E, G, E, E, F)).toBe('G')
+  expect(letters(E, G, E, F)).toBe('G')
   expect(letters(G, E, F)).toBe('EFG')
 })

@@ -91,7 +91,7 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 
 ## The drill
 
-- **It waits for the right note, however many tries it takes.** `engine/drill.ts` holds the rules and `hooks/useDrill.ts` joins them to the microphone and the store. A right note stays marked for 900 ms; playing the next one sooner counts, so nobody has to wait.
+- **It waits for the right note, however many tries it takes.** `engine/drill.ts` holds the rules and `hooks/useDrill.ts` joins them to the microphone and the store. A right note stays marked for 900 ms; playing the next one right sooner counts, so nobody has to wait, and a wrong one is ignored until then.
 - **What counts as a miss:** a wrong note, the right letter in the wrong octave, and "Show me where". A missed note comes up more often next time.
 - **Each answer is saved as its note is played right,** so stopping early loses nothing. If saving fails, practice goes on and the result says so.
 - **The drill outlives the microphone.** If it drops out, the learner returns to the same note. It closes when the drill ends.

@@ -17,8 +17,10 @@ const [LOW_E, E, F, G] = [40, 64, 65, 67]
 const [e, f, g] = cards('treble', 'E5 F5 G5')
 const drill = startDrill([e!, f!, g!, e!])
 
+/** Plays notes one after another, each once the marker has moved on. */
 const playAll = (start: Drill, ...notes: number[]) =>
-  notes.reduce((state, midi) => play(state, 'guitar', { midi }), start)
+  notes.reduce((state, midi) => playAtOnce(moveOn(state), midi), start)
+const playAtOnce = (state: Drill, midi: number) => play(state, 'guitar', { midi })
 
 test('waits on a note until it is right, however many tries it takes', () => {
   const wrong = playAll(drill, F, G, F)
@@ -59,11 +61,15 @@ test('showing where a note is counts as a miss, and ends with the note', () => {
 })
 
 test('goes on to the next note early if it is played before the marker moves', () => {
-  const both = playAll(drill, E, F)
+  const both = playAtOnce(playAll(drill, E), F)
   expect(both).toMatchObject({ position: 1, firstTries: [true, true] })
-  // The same string plucked again for the joy of it is not a wrong F.
-  const again = playAll(drill, E)
-  expect(playAll(again, E)).toBe(again)
+})
+
+test('a wrong note doesn’t count while the last one is still marked right', () => {
+  const marked = playAll(drill, E)
+  expect(playAtOnce(marked, E)).toBe(marked)
+  expect(playAtOnce(marked, G)).toBe(marked)
+  expect(playAll(marked, G).isMissed).toBe(true)
 })
 
 test('ignores a finger coming off a ringing string, for the next note too', () => {
@@ -87,7 +93,7 @@ test('finishes after the last note, and then hears nothing', () => {
   expect(isFinished(last)).toBe(false)
   const finished = moveOn(last)
   expect(isFinished(finished)).toBe(true)
-  expect(playAll(last, F)).toBe(last)
+  expect(playAtOnce(last, F)).toBe(last)
   expect(playAll(finished, F)).toBe(finished)
 })
 

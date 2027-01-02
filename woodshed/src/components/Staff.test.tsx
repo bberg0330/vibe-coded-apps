@@ -68,9 +68,17 @@ test('names the hands on a grand staff when a lesson asks for it', async () => {
   expect(container.querySelector('.staff__hand')).toBeNull()
 })
 
-test('says when the music can’t load', async () => {
+test('says whether the music could load, and tries again when shown anew', async () => {
   loadMusicFont.mockRejectedValue(new Error('offline'))
+  const onLoaded = vi.fn()
   const onLoadFailed = vi.fn()
-  render(<Staff score={score} label="Two notes" onLoadFailed={onLoadFailed} />)
+  const staff = <Staff score={score} label="Two notes" onLoaded={onLoaded} onLoadFailed={onLoadFailed} />
+  const { unmount } = render(staff)
   await waitFor(() => expect(onLoadFailed).toHaveBeenCalledOnce())
+  expect(onLoaded).not.toHaveBeenCalled()
+  unmount()
+
+  loadMusicFont.mockResolvedValue(undefined)
+  render(staff)
+  await waitFor(() => expect(onLoaded).toHaveBeenCalledOnce())
 })

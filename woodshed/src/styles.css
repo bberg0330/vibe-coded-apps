@@ -1324,6 +1324,13 @@ button {
   background: var(--accent-lamp) border-box;
 }
 
+/* An iPad held upright needs two lines for the longer feedback. */
+@media (orientation: portrait) and (max-width: 920px) {
+  .drill {
+    grid-template-rows: auto minmax(200px, 370px) minmax(102px, auto) minmax(130px, 214px);
+  }
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .drill {
     --side: max(var(--space-16), var(--safe-side));

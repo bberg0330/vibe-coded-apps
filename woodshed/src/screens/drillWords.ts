@@ -1,5 +1,5 @@
 import { isJustRight, missedCards, streak, type Drill } from '../engine/drill'
-import { easiestPlace, type FretPlace } from '../music/fretboard'
+import { easiestPlace, fretName, type FretPlace } from '../music/fretboard'
 import { spokenList, spokenName, type Pitch } from '../music/pitch'
 import { ordinal, STANDARD_TUNING, stringOrdinal, type GuitarString } from '../music/tuning'
 
@@ -45,11 +45,10 @@ export function drillWords(drill: Drill): Words {
           detail: `You want the ${want} one, on the ${stringName(place.string)}.`,
         }
   }
-  const finger = place.fret === 0 ? 'no fingers down' : `${ordinal(place.fret)} fret`
   return {
     state: 'wrong',
     headline: `That was ${spokenName(heard.played)}`,
-    detail: `You want ${name}: the ${stringName(place.string)}, ${finger}.`,
+    detail: `You want ${name}: the ${stringName(place.string)}, ${fretName(place)}.`,
   }
 }
 
@@ -70,8 +69,8 @@ export function resultWords(drill: Drill, hasUnsaved: boolean): string {
   const missed = missedCards(drill).map(({ pitch }) => pitch)
   const score =
     missed.length === 0
-      ? 'Every one was right first time.'
-      : `${firstTries || 'None'} ${firstTries === 1 ? 'was' : 'were'} right first time.`
+      ? 'Every one was right the first time.'
+      : `${firstTries || 'None'} ${firstTries === 1 ? 'was' : 'were'} right the first time.`
   if (hasUnsaved) {
     return `${score} This device couldn’t save your answers, so the next drill won’t know about them.`
   }

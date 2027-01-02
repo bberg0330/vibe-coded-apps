@@ -10,12 +10,10 @@ export function useMicrophone() {
   const [microphone, setMicrophone] = useState<Microphone | null>(null)
   const [problem, setProblem] = useState<MicrophoneProblem | null>(null)
   const opening = useRef<Promise<void> | null>(null)
-  const isGone = useRef(false)
+  /** Turned off, or left, while the browser was still asking. */
+  const isUnwanted = useRef(false)
 
-  useEffect(() => {
-    isGone.current = false
-    return () => void (isGone.current = true)
-  }, [])
+  useEffect(() => () => void (isUnwanted.current = true), [])
 
   useEffect(() => {
     if (!microphone) return
@@ -31,6 +29,7 @@ export function useMicrophone() {
 
   /** Resolves once the microphone is on, or `problem` says why not. */
   function turnOn(): Promise<void> {
+    isUnwanted.current = false
     // A second tap while the browser is still asking waits for the same answer.
     opening.current ??= open()
     return opening.current
@@ -39,8 +38,7 @@ export function useMicrophone() {
   async function open() {
     try {
       const opened = await openMicrophone(audioContext())
-      // The learner went back while the browser was asking.
-      if (isGone.current) return opened.close()
+      if (isUnwanted.current) return opened.close()
       setProblem(null)
       setMicrophone(opened)
     } catch (error) {
@@ -50,5 +48,10 @@ export function useMicrophone() {
     }
   }
 
-  return { microphone, problem, turnOn, turnOff: () => setMicrophone(null) }
+  function turnOff() {
+    isUnwanted.current = true
+    setMicrophone(null)
+  }
+
+  return { microphone, problem, turnOn, turnOff }
 }
