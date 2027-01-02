@@ -19,7 +19,7 @@ export type Recommendations = {
 }
 
 /** Cap on the number of recommendations shown. */
-const MAX_RESULTS = 12
+const MAX_RESULTS = 20
 
 const ENDPOINT = '/api/recommendations'
 
@@ -53,7 +53,7 @@ function ratedWatches(): WatchEntry[] {
  * and the films' scores (see recommendationRanking.ts), and keeps the top `MAX_RESULTS`.
  */
 /** Bump when the server's floor, scoring or choice of films changes: it is part of the CDN's cache key. */
-export const LIST_RULE = 'overall-6-no-shorts'
+export const LIST_RULE = 'overall-7-wider-cast'
 
 /** What the server sends for a source film, parsed. The same for every household. */
 type ServerList = { items: RecommendationWithAttribution[]; actorFilms: ReturnType<typeof parseActorFilms> }

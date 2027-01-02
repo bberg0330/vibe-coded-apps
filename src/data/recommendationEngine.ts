@@ -33,18 +33,20 @@ export type EngineOptions = {
 }
 
 /** How many top-billed cast members to pull filmographies for. */
-const CAST_SAMPLE_SIZE = 5
+const CAST_SAMPLE_SIZE = 8
 
 /** Most top-ranked candidates that ever get scores fetched before the quality floor is applied. */
-const SCORED_POOL_SIZE = 36
+const SCORED_POOL_SIZE = 72
 
 /**
  * Scores are fetched this many candidates at a time, in rank order, stopping
- * once `limit` films have cleared the floor. Most calls need one or two
- * batches rather than the whole pool, which keeps cold loads fast and spares
- * the OMDb daily quota.
+ * once `limit` films have cleared the floor. Batches run one after another, so
+ * a small batch spares the OMDb daily quota and a large one means fewer waits.
  */
-const SCORE_BATCH_SIZE = 12
+const SCORE_BATCH_SIZE = 24
+
+/** With this many films through, little-known ones aren't worth a lookup: the row shows 20, and some of these will have been watched. */
+const ENOUGH_WITHOUT_LITTLE_KNOWN = 30
 
 /** Minimum Overall score (0-100; see scoreBlend.ts) for a film to be recommended. */
 export const SCORE_FLOOR = 70
@@ -52,7 +54,10 @@ export const SCORE_FLOOR = 70
 /** Anything under this many minutes is a short (the Academy's line), not a movie night. */
 const SHORT_UNDER_MINUTES = 40
 
-/** TMDB vote counts below this are too thin to stand in for a missing IMDb rating, or to back up an IMDb rating that is a film's only score. */
+/**
+ * TMDB vote counts below this are too thin to stand in for a missing IMDb rating, or to back up an
+ * IMDb rating that is a film's only score. Older films with fewer wait at the back of the pool.
+ */
 const MIN_TMDB_VOTES = 50
 
 /**
@@ -62,7 +67,8 @@ const MIN_TMDB_VOTES = 50
  * actor's own films are taken in turns (billing order, most popular first),
  * so the row covers the cast rather than just the lead. Films with no
  * release year or a year still to come are dropped, as they can't be watched
- * tonight.
+ * tonight. Older films hardly anyone has voted for on TMDB go last, so they
+ * only cost a score lookup when better-known ones leave the list short.
  *
  * Then a quality floor: the top candidates get their scores fetched (in
  * batches, stopping once there are enough), and only those whose Overall
@@ -120,10 +126,13 @@ export async function buildRecommendations(
     for (const films of byActor) if (round < films.length) interleaved.push(films[round])
   }
 
-  const pool = [...shared, ...interleaved].slice(0, SCORED_POOL_SIZE)
+  const ranked = [...shared, ...interleaved]
+  const isLittleKnown = (m: Movie) => !hasEnoughVotes(m) && !isRecent(m, thisYear)
+  const pool = [...ranked.filter((m) => !isLittleKnown(m)), ...ranked.filter(isLittleKnown)].slice(0, SCORED_POOL_SIZE)
 
   const items: RecommendationWithAttribution[] = []
   for (let i = 0; i < pool.length && items.length < limit; i += SCORE_BATCH_SIZE) {
+    if (items.length >= ENOUGH_WITHOUT_LITTLE_KNOWN && isLittleKnown(pool[i])) break
     const batch = pool.slice(i, i + SCORE_BATCH_SIZE)
     // A failed lookup counts as "no OMDb scores" for the batch, not as a failed list.
     const scores = await deps.getScores(batch).catch(() => new Map<number, ScoreData>())
@@ -164,15 +173,17 @@ function clearsFloor(movie: RecommendationWithAttribution): boolean {
 /** Whether enough people voted on TMDB for its numbers to mean something. */
 const hasEnoughVotes = (movie: Movie) => (movie.voteCount ?? 0) >= MIN_TMDB_VOTES
 
+/** Whether a film came out this year or last, so its votes and reviews are still coming in. */
+const isRecent = (movie: Movie, thisYear: number) => movie.year !== null && movie.year >= thisYear - 1
+
 /**
  * Whether an IMDb rating is a film's only score and hardly anyone has heard of it, going by TMDB's
  * votes (IMDb's arrive with no count). When Rotten Tomatoes hasn't answered (`rt` absent, not null),
- * a film from this year or last gets the benefit of the doubt: its votes and reviews are still coming in.
+ * a recent film gets the benefit of the doubt.
  */
 function isObscure(movie: RecommendationWithAttribution, scores: ScoreData, thisYear: number): boolean {
   if (scores.rt || movie.tomatometer !== null || hasEnoughVotes(movie)) return false
-  const isRecent = movie.year !== null && movie.year >= thisYear - 1
-  return scores.rt === null || !isRecent
+  return scores.rt === null || !isRecent(movie, thisYear)
 }
 
 /** Whether a film is a short. Critics rarely score those, so only a film without a critics' score costs a lookup. An unknown length counts as a feature. */

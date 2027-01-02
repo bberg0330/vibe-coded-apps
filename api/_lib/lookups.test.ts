@@ -171,7 +171,7 @@ describe('handleRecommendations', () => {
   })
 
   it(`returns up to ${SHARED_LIST_SIZE} films so household exclusions still leave a full row`, async () => {
-    stubUpstream(Array.from({ length: 40 }, (_, i) => film(300 + i, 100 - i)))
+    stubUpstream(Array.from({ length: SHARED_LIST_SIZE + 10 }, (_, i) => film(300 + i, 100 - i)))
 
     const { items } = (await handleRecommendations({ source: '100' }, KEYS)).body as { items: unknown[] }
 
