@@ -70,6 +70,18 @@ export function activesOnList(text: string): ActiveClass[] | null {
   return actives
 }
 
+/** What a product says it leaves out: "free from retinol", "salicylic acid-free". */
+const LEFT_OUT = /\b(free (from|of)|without|contains? no|(does not|doesn.t) contain)\b[^,;.]*/gi
+const FREE_OF_IT = /\b(\w+ acid-free|retin\w+ free|\w+-free)\b/gi
+
+/**
+ * The strong actives in text that isn't clearly a whole list. It can't show
+ * there are none, but one it names still counts: an extra one is easy to
+ * change, while a missed one breaks the plan's safety rules.
+ */
+export const activesOnPart = (text: string): ActiveClass[] =>
+  activesNamed(plain(text.slice(0, MAX_LIST)).replace(LEFT_OUT, '').replace(FREE_OF_IT, ''))
+
 /** The strong actives a product's name gives away, in the same order. */
 export function activesInName(name: string): ActiveClass[] {
   const claims = plain(name.slice(0, MAX_NAME)).replace(/retin\w+[- ](free|alternative)/gi, '')

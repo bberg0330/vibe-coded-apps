@@ -3,7 +3,7 @@ import { plannedActive } from '../engine/week'
 import { Button } from '../components/Button'
 import { NavBar } from '../components/NavBar'
 import { ProductHead } from '../components/ProductHead'
-import { activesNamed, activesOnList, mergeActives } from '../lib/ingredients'
+import { activesOnList, activesOnPart, mergeActives } from '../lib/ingredients'
 import type { FoundProduct } from '../lib/productLink'
 import { ACTIVE_OPTIONS, ACTIVE_PHRASE, activeHint, STEP_OPTIONS } from '../lib/shelf'
 import { joinWithAnd } from '../lib/text'
@@ -97,7 +97,7 @@ export function PasteIngredients({ found, start, onBack, onRead, onSkip }: {
       </div>
       <div className="footer footer--sticky">
         <Button onClick={check}>Check ingredients</Button>
-        <Button variant="secondary" onClick={() => onSkip({ ...found, actives: mergeActives(found.actives, activesNamed(text)) }, text)}>Fill it in myself</Button>
+        <Button variant="secondary" onClick={() => onSkip({ ...found, actives: mergeActives(found.actives, activesOnPart(text)) }, text)}>Fill it in myself</Button>
       </div>
     </main>
   )
