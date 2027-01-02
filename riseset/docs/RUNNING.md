@@ -76,7 +76,7 @@ Email and password, for invited testers only. An emailed link can't sign in the 
 
   ```sql
   update auth.users
-  set encrypted_password = extensions.crypt('a long password', extensions.gen_salt('bf'))
+  set encrypted_password = extensions.crypt('a long password', extensions.gen_salt('bf', 10))
   where email = 'the address in lowercase';
   ```
 
