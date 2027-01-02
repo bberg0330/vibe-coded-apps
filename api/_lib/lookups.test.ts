@@ -98,8 +98,9 @@ describe('handleRecommendations', () => {
   })
 
   /** TMDB: source 100 has one actor (1) whose filmography is `films`; OMDb: 80/80 for everything. */
-  function stubUpstream(films: ReturnType<typeof film>[]) {
+  function stubUpstream(films: (ReturnType<typeof film> & { character?: string; vote_count?: number })[]) {
     fetchMock.mockImplementation(async (url: string) => {
+      if (url.includes('/movie/100/recommendations')) return ok({ results: [] })
       if (url.includes('omdbapi.com')) {
         return ok({ Response: 'True', Year: '2000', imdbRating: '8.0', Metascore: '80' })
       }
@@ -123,12 +124,137 @@ describe('handleRecommendations', () => {
     expect((result.body as { actorFilms: unknown }).actorFilms).toEqual({ 1: [100, 200, 201] })
   })
 
+  it("leaves out films an actor is only in as themselves or in archive footage", async () => {
+    // Credits as TMDB words them for the cast of Ocean's Eleven.
+    const credit = (id: number, character: string) => ({ ...film(id), character })
+    stubUpstream([
+      credit(200, 'Rusty Ryan'),
+      credit(201, 'Self'), // Live 8
+      credit(202, '(archive footage)'), // Final Cut: Ladies and Gentlemen
+      credit(203, 'Self (archival footage) (uncredited)'),
+      credit(204, 'Self - Jay Kelly'),
+      credit(205, 'Himself'),
+      credit(206, 'Seth Gecko (Archival Photo) (uncredited)'),
+      credit(207, 'Will (voice)'),
+      credit(208, 'Brad Pitt (uncredited)'), // Being John Malkovich
+      credit(209, ''),
+      // Two credits in one film: the real role counts.
+      credit(210, 'Self'), credit(210, 'Chad Feldheimer'),
+      credit(211, 'Self-Help Guru'),
+      credit(212, 'Archive Clerk'),
+    ])
+
+    const { items, actorFilms } = (await handleRecommendations({ source: '100' }, KEYS)).body as {
+      items: { tmdbId: number }[]; actorFilms: Record<string, number[]>
+    }
+
+    expect(items.map((m) => m.tmdbId)).toEqual([200, 207, 208, 209, 210, 211, 212])
+    // Nor do they count towards ratings or "We loved … with …" captions.
+    expect(actorFilms).toEqual({ 1: [200, 207, 208, 209, 210, 211, 212] })
+  })
+
+  it('drops an obscure film with only an IMDb score unless it is new and Rotten Tomatoes may yet score it', async () => {
+    const recent = `${new Date().getFullYear()}-01-01`
+    stubUpstream([film(200), { ...film(201), release_date: recent }, { ...film(202), release_date: recent }])
+    const cache: ScoreCache = {
+      get: vi.fn().mockResolvedValue(new Map([200, 201, 202].map((id) => [id, { critic: null, audience: 80 }]))),
+      put: vi.fn().mockResolvedValue(undefined),
+      markPending: vi.fn().mockResolvedValue(undefined),
+      due: vi.fn(),
+    }
+    // The site refused 200 and 201, so nothing is known yet. 202: checked, no page on the site.
+    const row = (status: 'not_found' | 'blocked') => ({ status, checkedAt: new Date(), rtPath: null, manualPath: null, attempts: 1, scores: null })
+    const rtStore = { known: vi.fn(async () => new Map([[200, row('blocked')], [201, row('blocked')], [202, row('not_found')]])), save: vi.fn() }
+
+    const result = await handleRecommendations({ source: '100' }, KEYS, cache, rtStore)
+
+    expect((result.body as { items: { tmdbId: number }[] }).items.map((m) => m.tmdbId)).toEqual([201])
+  })
+
   it(`returns up to ${SHARED_LIST_SIZE} films so household exclusions still leave a full row`, async () => {
-    stubUpstream(Array.from({ length: 40 }, (_, i) => film(300 + i, 100 - i)))
+    stubUpstream(Array.from({ length: SHARED_LIST_SIZE + 10 }, (_, i) => film(300 + i, 100 - i)))
 
     const { items } = (await handleRecommendations({ source: '100' }, KEYS)).body as { items: unknown[] }
 
     expect(items).toHaveLength(SHARED_LIST_SIZE)
+  })
+
+  it('fills a short list with the first two pages of films TMDB finds similar', async () => {
+    stubUpstream([film(200)])
+    const upstream = fetchMock.getMockImplementation() as (url: string) => Promise<unknown>
+    fetchMock.mockImplementation(async (url: string) => {
+      if (!url.includes('/movie/100/recommendations')) return upstream(url)
+      return ok({ results: [film(new URL(url).searchParams.get('page') === '2' ? 701 : 700)] })
+    })
+
+    const result = await handleRecommendations({ source: '100' }, KEYS)
+
+    const { items, actorFilms } = result.body as { items: { tmdbId: number }[]; actorFilms: unknown }
+    expect(items.map((m) => m.tmdbId)).toEqual([200, 700, 701])
+    expect(actorFilms).toEqual({ 1: [200] })
+    expect(result.cacheControl).toBe(SHARED_CACHE)
+  })
+
+  it('keeps one page of similar films when the other fails', async () => {
+    stubUpstream([film(200)])
+    const upstream = fetchMock.getMockImplementation() as (url: string) => Promise<unknown>
+    fetchMock.mockImplementation(async (url: string) => {
+      if (!url.includes('/movie/100/recommendations')) return upstream(url)
+      return new URL(url).searchParams.get('page') === '2' ? { ok: false, status: 429 } : ok({ results: [film(700)] })
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await handleRecommendations({ source: '100' }, KEYS)
+
+    expect((result.body as { items: { tmdbId: number }[] }).items.map((m) => m.tmdbId)).toEqual([200, 700])
+    expect(result.cacheControl).toBe(PARTIAL_LIST_CACHE)
+  })
+
+  it('still sends the cast matches when the similar films fail, but caches the list for an hour only', async () => {
+    stubUpstream([film(200)])
+    const upstream = fetchMock.getMockImplementation() as (url: string) => Promise<unknown>
+    fetchMock.mockImplementation(async (url: string) => (url.includes('/recommendations') ? { ok: false, status: 429 } : upstream(url)))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await handleRecommendations({ source: '100' }, KEYS)
+
+    expect((result.body as { items: { tmdbId: number }[] }).items.map((m) => m.tmdbId)).toEqual([200])
+    expect(result.cacheControl).toBe(PARTIAL_LIST_CACHE)
+  })
+
+  it("leaves out a short, going by TMDB's runtime", async () => {
+    stubUpstream([{ ...film(200), vote_count: 54 }, { ...film(201), vote_count: 54 }])
+    const upstream = fetchMock.getMockImplementation() as (url: string) => Promise<unknown>
+    fetchMock.mockImplementation(async (url: string) =>
+      /\/movie\/20[01]\?/.test(url) ? ok({ runtime: url.includes('/movie/200') ? 3 : 95 }) : upstream(url))
+    const cache: ScoreCache = {
+      get: vi.fn().mockResolvedValue(new Map([200, 201].map((id) => [id, { critic: null, audience: 80 }]))),
+      put: vi.fn().mockResolvedValue(undefined),
+      markPending: vi.fn().mockResolvedValue(undefined),
+      due: vi.fn(),
+    }
+
+    const { items } = (await handleRecommendations({ source: '100' }, KEYS, cache)).body as { items: { tmdbId: number }[] }
+
+    expect(items.map((m) => m.tmdbId)).toEqual([201])
+  })
+
+  it('keeps a film whose runtime lookup fails, but caches the list for an hour only', async () => {
+    stubUpstream([{ ...film(200), vote_count: 54 }])
+    const upstream = fetchMock.getMockImplementation() as (url: string) => Promise<unknown>
+    fetchMock.mockImplementation(async (url: string) => /\/movie\/200\?/.test(url) ? { ok: false, status: 429 } : upstream(url))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const cache: ScoreCache = {
+      get: vi.fn().mockResolvedValue(new Map([[200, { critic: null, audience: 80 }]])),
+      put: vi.fn().mockResolvedValue(undefined),
+      markPending: vi.fn().mockResolvedValue(undefined),
+      due: vi.fn(),
+    }
+
+    const result = await handleRecommendations({ source: '100' }, KEYS, cache)
+
+    expect((result.body as { items: { tmdbId: number }[] }).items.map((m) => m.tmdbId)).toEqual([200])
+    expect(result.cacheControl).toBe(PARTIAL_LIST_CACHE)
   })
 
   it('uses the score cache first and stores only fresh lookups', async () => {
@@ -179,6 +305,7 @@ describe('handleRecommendations', () => {
     expect(items[0].rt).toMatchObject({ tomatometer: 96, popcornmeter: 90 })
     // Every film had its answer, so the list may sit at the CDN for the day.
     expect(result.cacheControl).toBe(SHARED_CACHE)
+    expect(result.after).toBeUndefined()
   })
 
   it('still answers without Rotten Tomatoes when its table is down', async () => {
@@ -200,37 +327,64 @@ describe('handleRecommendations', () => {
     return { rtStore, deps: { filmInfo, fetch: site } }
   }
 
-  it(`looks up Rotten Tomatoes on the spot for at most ${RECOMMENDATION_RT_LOOKUPS} films a list, across all its batches`, async () => {
-    stubUpstream([film(100), ...Array.from({ length: SHARED_LIST_SIZE }, (_, i) => film(200 + i))])
+  /** Scores of `overall` from both halves for each film, already in the score cache. */
+  const cacheOf = (overall: Record<number, number>): ScoreCache => ({
+    get: vi.fn().mockResolvedValue(new Map(Object.entries(overall).map(([id, n]) => [Number(id), { critic: n, audience: n }]))),
+    put: vi.fn().mockResolvedValue(undefined),
+    markPending: vi.fn().mockResolvedValue(undefined),
+    due: vi.fn(),
+  })
+
+  it("answers without waiting for Rotten Tomatoes's site, then looks up only the films it left out", async () => {
+    stubUpstream([film(100), film(200), film(201), film(202)])
+    const { rtStore, deps } = unseenRt()
+
+    const result = await handleRecommendations({ source: '100' }, KEYS, cacheOf({ 200: 80, 201: 60, 202: 65 }), rtStore, deps)
+
+    expect((result.body as { items: { tmdbId: number }[] }).items.map((m) => m.tmdbId)).toEqual([200])
+    expect(deps.fetch).not.toHaveBeenCalled()
+    expect(rtStore.save).not.toHaveBeenCalled()
+    // Films are still waiting for Rotten Tomatoes, so the list sits at the CDN for an hour, not a day.
+    expect(result.cacheControl).toBe(PARTIAL_LIST_CACHE)
+
+    await result.after!()
+
+    expect(rtStore.save.mock.calls.map(([r]) => r.tmdbId).sort()).toEqual([201, 202])
+  })
+
+  it('leaves films on the list to their own cards', async () => {
+    stubUpstream([film(100), film(200)])
     const { rtStore, deps } = unseenRt()
 
     const result = await handleRecommendations({ source: '100' }, KEYS, undefined, rtStore, deps)
 
-    expect(result.status).toBe(200)
-    expect((result.body as { items: unknown[] }).items).toHaveLength(SHARED_LIST_SIZE)
-    // Three batches of films, one budget.
-    expect(rtStore.known.mock.calls.length).toBeGreaterThan(1)
-    expect(rtStore.save).toHaveBeenCalledTimes(RECOMMENDATION_RT_LOOKUPS)
-    expect(new Set(rtStore.save.mock.calls.map(([r]) => r.tmdbId)).size).toBe(RECOMMENDATION_RT_LOOKUPS)
-    // Films are still waiting for Rotten Tomatoes, so the list sits at the CDN for an hour, not a day.
     expect(result.cacheControl).toBe(PARTIAL_LIST_CACHE)
+    expect(result.after).toBeUndefined()
   })
 
-  it('spends the on-the-spot lookups on the best films by the scores already known', async () => {
-    const ids = Array.from({ length: 7 }, (_, i) => 200 + i)
+  it(`spends at most ${RECOMMENDATION_RT_LOOKUPS} lookups, on the best films by the scores already known`, async () => {
+    const ids = Array.from({ length: RECOMMENDATION_RT_LOOKUPS + 2 }, (_, i) => 200 + i)
     stubUpstream([film(100), ...ids.map((id) => film(id))])
-    // 206 scores best, 200 worst.
-    const cache: ScoreCache = {
-      get: vi.fn().mockResolvedValue(new Map(ids.map((id) => [id, { critic: id - 130, audience: id - 130 }]))),
-      put: vi.fn().mockResolvedValue(undefined),
-      markPending: vi.fn().mockResolvedValue(undefined),
-      due: vi.fn(),
-    }
     const { rtStore, deps } = unseenRt()
 
-    await handleRecommendations({ source: '100' }, KEYS, cache, rtStore, deps)
+    // All under the floor: 200 scores worst, the last best.
+    const overall = Object.fromEntries(ids.map((id) => [id, id - 150]))
+    const result = await handleRecommendations({ source: '100' }, KEYS, cacheOf(overall), rtStore, deps)
+    await result.after!()
 
-    expect(rtStore.save.mock.calls.map(([r]) => r.tmdbId).sort()).toEqual([202, 203, 204, 205, 206])
+    expect(rtStore.save.mock.calls.map(([r]) => r.tmdbId).sort()).toEqual(ids.slice(2))
+  })
+
+  it('logs a failure in the lookups after the answer instead of throwing', async () => {
+    stubUpstream([film(100), film(200)])
+    const { rtStore, deps } = unseenRt()
+    const result = await handleRecommendations({ source: '100' }, KEYS, cacheOf({ 200: 60 }), rtStore, deps)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    rtStore.known.mockRejectedValue(new Error('table down'))
+
+    await expect(result.after!()).resolves.toBeUndefined()
+
+    expect(log).toHaveBeenCalled()
   })
 
   it('rejects a bad source id and a missing token', async () => {

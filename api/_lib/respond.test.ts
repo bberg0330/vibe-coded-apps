@@ -3,6 +3,9 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { authorized, respond, serverKeys } from './respond'
 import { issueToken } from './session'
 
+const { waitUntil } = vi.hoisted(() => ({ waitUntil: vi.fn() }))
+vi.mock('@vercel/functions', () => ({ waitUntil }))
+
 const SECRET = 'test-session-secret'
 
 function fakeRes() {
@@ -47,6 +50,15 @@ describe('authorized', () => {
 })
 
 describe('respond', () => {
+  it('starts the work left for after the answer once it is sent, and keeps the function alive for it', () => {
+    const res = fakeRes()
+    const work = Promise.resolve()
+    const after = vi.fn(() => { expect(res.body).toEqual({ ok: true }); return work })
+    respond(asRes(res), { status: 200, body: { ok: true }, after })
+    expect(after).toHaveBeenCalledOnce()
+    expect(waitUntil).toHaveBeenCalledWith(work)
+  })
+
   it('sends only successful results with their CDN cache header', () => {
     const res = fakeRes()
     respond(asRes(res), { status: 200, body: { a: 1 }, cacheControl: 'public, s-maxage=60' })

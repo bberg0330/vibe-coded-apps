@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, within, waitFor, fireEvent } from '@testing-library/react'
+import { act, render, screen, within, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { clearHttpCache } from './api/http'
@@ -18,6 +18,9 @@ import { PROFILES, type ProfileId } from './data/profiles'
 import { getActiveProfileId, setActiveProfileId } from './data/activeProfile'
 import { setSnapshotBackendForTests, type SavedHousehold } from './data/offlineSnapshot'
 import { setOffline } from './data/connection'
+import { apiFetch } from './data/session'
+import { LIST_RULE } from './data/recommendations'
+import { resetRememberedListsForTests, type RememberedList } from './data/rememberedLists'
 
 // The 300ms search debounce is covered in SearchScreen.test.tsx; here it would
 // only add ~300ms to every test that types a query, so it is 0 unless a test
@@ -1823,25 +1826,88 @@ describe('App - offline', () => {
 
 
 describe('App - recommendations prefetch', () => {
-  it('asks for the home recommendations once: the early request and the screen share it', async () => {
-    const heat: WatchEntry = {
-      watchedAt: '2026-08-08T20:00:00.000Z',
-      movie: { tmdbId: 949, title: 'Heat', year: 1995, posterPath: null, tomatometer: 83, popcornmeter: null },
-      discoveredVia: null,
-    }
-    resetStoreForTests({ ...emptyStore(), history: [heat] })
+  const heat: WatchEntry = {
+    watchedAt: '2026-08-08T20:00:00.000Z',
+    movie: { tmdbId: 949, title: 'Heat', year: 1995, posterPath: null, tomatometer: 83, popcornmeter: null },
+    discoveredVia: null,
+  }
+
+  /** Adds an empty recommendations answer to the fake server; returns the source ids asked for so far. */
+  function trackSources() {
     const base = (globalThis.fetch as unknown) as (url: string, init?: RequestInit) => Promise<Response>
     const f = vi.fn().mockImplementation((url: string, init?: RequestInit) =>
       String(url).startsWith('/api/recommendations')
         ? Promise.resolve({ ok: true, status: 200, json: async () => ({ items: [] }) })
         : base(url, init))
     vi.stubGlobal('fetch', f)
+    return () => f.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/recommendations'))
+      .map((url) => Number(new URL(url, 'http://app').searchParams.get('source')))
+  }
+
+  it('asks for the home recommendations once: the early request and the screen share it', async () => {
+    resetStoreForTests({ ...emptyStore(), history: [heat] })
+    const sources = trackSources()
 
     await renderApp()
 
-    const asked = f.mock.calls.filter(([url]) => String(url).startsWith('/api/recommendations'))
-    expect(asked).toHaveLength(1)
-    expect(String(asked[0][0])).toContain('source=949')
+    expect(sources()).toEqual([949])
+  })
+
+  it('asks for the new list as soon as a film is logged, and reuses the old one after an undo', async () => {
+    resetStoreForTests({ ...emptyStore(), history: [heat] })
+    const sources = trackSources()
+    await renderApp()
+
+    await tapWatchButton()
+    await waitFor(() => expect(sources()).toEqual([949, 1585]))
+
+    await userEvent.click(await screen.findByRole('button', { name: /undo watched for rushmore/i }))
+    await waitFor(() => expect(getHistory()).toHaveLength(1))
+    expect(sources()).toEqual([949, 1585])
+  })
+
+  it.each([
+    { rating: 'Didn’t like it', asked: [949, 1585], why: 'moves the row to a film this profile loved' },
+    { rating: 'Liked it', asked: [949], why: 'leaves the row where it is' },
+  ])('rating the last film "$rating" $why', async ({ rating, asked }) => {
+    const me = PROFILES[0].id
+    const loved: WatchEntry = {
+      ...heat, watchedAt: '2026-08-01T20:00:00.000Z', ratings: { [me]: 'love' },
+      movie: { ...heat.movie, tmdbId: 1585, title: 'Rushmore' },
+    }
+    resetStoreForTests({ ...emptyStore(), history: [{ ...heat, ratingPromptDone: [me], pickedBy: me }, loved] })
+    const sources = trackSources()
+    window.location.hash = '#/history'
+    setActiveProfileId(me)
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^Rate it →\s*Heat$/ }))
+    await userEvent.click(screen.getByRole('radio', { name: rating }))
+
+    await waitFor(() => expect(getHistory()[0].ratings?.[me]).toBeDefined())
+    await waitFor(() => expect(screen.queryByRole('radio', { name: rating })).not.toBeInTheDocument())
+    await waitFor(() => expect(sources()).toEqual(asked))
+  })
+
+  it('draws the remembered row at launch with no signal, and locking wipes it', async () => {
+    const item = { ...heat.movie, tmdbId: 1, title: 'Ronin', popularity: 1, popcornmeter: 80, availability: { streaming: [], rent: [] }, overview: null, viaActors: [] }
+    const key = `949:${LIST_RULE}`
+    const device = { held: { [PROFILES[0].id]: { key, list: { items: [item], actorFilms: {} }, savedAt: Date.now() } } as Record<string, RememberedList> | null }
+    resetRememberedListsForTests({
+      get: async () => device.held, put: async (v) => { device.held = v }, remove: async () => { device.held = null },
+    })
+    resetStoreForTests({ ...emptyStore(), history: [heat] })
+    const base = (globalThis.fetch as unknown) as (url: string, init?: RequestInit) => Promise<Response>
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) =>
+      String(url).startsWith('/api/recommendations') ? Promise.reject(new TypeError('offline')) : base(url, init)))
+
+    await renderApp()
+    expect(screen.getByText('Because you watched Heat')).toBeInTheDocument()
+    expect(screen.getByText('Ronin')).toBeInTheDocument()
+
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) })))
+    await act(async () => { await apiFetch('/api/store') })
+    expect(device.held).toBeNull()
   })
 })
 

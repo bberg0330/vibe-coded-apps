@@ -423,20 +423,13 @@ describe('rtOnDemand', () => {
     expect(saved).toEqual([])
     spy.mockRestore()
   })
-  it('shares one budget across calls: lookups spend it, and a refusal stops every later call', async () => {
+  it('stops at a refusal: films still waiting are never asked about', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const budget = { left: 3, halted: false }
-    const first = await rtOnDemand(memoryStore([]).store, [1, 2], { now: NOW, filmInfo: info, fetch: fakeSite({}), budget })
-    const second = await rtOnDemand(memoryStore([]).store, [3, 4], { now: NOW, filmInfo: info, fetch: fakeSite({}), budget })
-    expect([first.size, second.size, budget.left]).toEqual([2, 1, 0])
-
-    const refused = { left: 5, halted: false }
-    await rtOnDemand(memoryStore([]).store, [238], { now: NOW, filmInfo: info, fetch: fakeSite({ 'm/the_godfather': 403 }), budget: refused, concurrency: 1 })
-    const site = fakeSite({})
-    const after = await rtOnDemand(memoryStore([]).store, [5], { now: NOW, filmInfo: info, fetch: site, budget: refused })
-    expect(refused.halted).toBe(true)
-    expect(after.size).toBe(0)
-    expect(site).not.toHaveBeenCalled()
+    const site = vi.fn(fakeSite({ 'm/the_godfather': 403 }))
+    const filmInfo = vi.fn(info)
+    const answers = await rtOnDemand(memoryStore([]).store, [238, 5, 6], { now: NOW, filmInfo, fetch: site, concurrency: 1 })
+    expect(answers.size).toBe(0)
+    expect(filmInfo.mock.calls.map(([id]) => id)).toEqual([238])
     spy.mockRestore()
   })
   it('leaves a film out when its title lookup fails', async () => {

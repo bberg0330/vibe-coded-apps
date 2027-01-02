@@ -139,9 +139,12 @@ successful store answer. If the store can't be reached at launch, the app opens 
 "Offline, showing saved data" banner, and a failed save says "You're offline, that wasn't saved." Nothing is
 queued: writes are simply refused until the connection is back, when the app refreshes itself.
 
-- The copy is deleted when the server answers 401 (the device locks). It is never sent anywhere.
+- Each profile's last "Because you watched" list is kept in the same database (`src/data/rememberedLists.ts`),
+  so the row can draw at launch and offline. It shows for up to 7 days, and only while the film it is based on
+  is still the same. A row already on screen stays put; the fresh list shows the next time Search opens.
+- Both copies are deleted when the server answers 401 (the device locks). They are never sent anywhere.
 - A device with no copy (never loaded the app online) still gets the "Can't reach the Movie Night server" screen.
-- TMDB-backed screens (search, recommendations, Cast) keep their own error and retry state.
+- TMDB-backed screens (search, Cast) keep their own error and retry state.
 
 ## Notes
 
@@ -284,12 +287,16 @@ film's release, then never (the same rule as OMDb's, `api/_lib/scoreFreshness.ts
   yet (a miss that came with an error included). Without `TMDB_TOKEN` only the
   table answers. A refusal there isn't saved; the
   nightly run decides when to go back.
-- **Recommendations**: `/api/recommendations` does the same for its candidates,
-  looking up at most 5 films a list on the spot (one budget and one 4-second
-  deadline across all its batches; a refusal stops the rest), best first by the
-  scores already known (`RECOMMENDATION_RT_LOOKUPS` in `api/_lib/lookups.ts`).
+- **Recommendations**: `/api/recommendations` answers from the table, then, once
+  the list is sent (Vercel's `waitUntil`), looks up at most 5 of the unanswered
+  candidates that missed it (cards on the list ask `/api/rt` themselves) under
+  the same 4-second deadline, best first by the scores already known
+  (`RECOMMENDATION_RT_LOOKUPS` in `api/_lib/lookups.ts`).
   A list still missing some films' Rotten Tomatoes answers is cached at the CDN
   for an hour (`PARTIAL_LIST_CACHE`) instead of a day.
+  When the cast gives fewer than 30 films, up to 40 of TMDB's recommendations
+  for the film are scored too. If TMDB doesn't answer, the list goes out without
+  them (or with the half it got) and is cached for an hour.
 
 ## Plex
 

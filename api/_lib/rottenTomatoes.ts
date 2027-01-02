@@ -421,30 +421,25 @@ export type RtOnDemandOptions = RtDeps & {
   maxNew?: number
   /** Stop starting new lookups after this time (ms since epoch). */
   deadline?: number
-  /** Shared across several calls (one request's batches): how many lookups are left, and whether the site has refused. */
-  budget?: RtLookupBudget
   concurrency?: number
   now?: Date
 }
 
-/** Site lookups several `rtOnDemand` calls share; a refusal stops them all. */
-export type RtLookupBudget = { left: number; halted: boolean }
-
 /** Does a page have a score at all? A page with neither answers as "no score", the same as no page. */
 const hasScore = (scores: RtScores | null): scores is RtScores => scores !== null && (scores.tomatometer !== null || scores.popcornmeter !== null)
 
-/** Films one request looks up on the site, at most. Kept small: it's someone else's site, and the person is waiting. */
+/** Films one request looks up on the site, at most. Kept small: it's someone else's site, and on /api/rt the person is waiting. */
 export const ON_DEMAND_MAX = 8
 /** How long one request may keep starting lookups. */
 export const ON_DEMAND_MS = 4_000
-/** How long one on-demand request to Rotten Tomatoes or Wikidata may take: the person is waiting. */
+/** How long one on-demand request to Rotten Tomatoes or Wikidata may take: on /api/rt the person is waiting. */
 export const ON_DEMAND_FETCH_MS = 3_000
 
 /** `fetch`, giving up on any request after `ms`. */
 export const fetchWithin = (ms: number): typeof fetch => (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(ms) })
 
 /**
- * Rotten Tomatoes scores for a few films, for /api/rt: the table first, then the site for films
+ * Rotten Tomatoes scores for a few films, for /api/rt and recommendations: the table first, then the site for films
  * the table has never seen (and misses due for a retry), up to `maxNew`. Each answered film maps
  * to its scores, or null when it has no page or the page has no score. A film left out had no
  * answer this time (over the cap, past the deadline, a refusal or an error, a miss that came
@@ -467,19 +462,18 @@ export async function rtOnDemand(store: Pick<RtStore, 'known' | 'save'>, ids: nu
   }
 
   const filmInfo = opts.filmInfo
-  const budget = opts.budget ?? { left: Infinity, halted: false }
-  const queue = filmInfo && !budget.halted ? toLook.slice(0, Math.min(opts.maxNew ?? ON_DEMAND_MAX, budget.left)) : []
+  // A refusal stops every worker.
+  let halted = false
+  const queue = filmInfo ? toLook.slice(0, opts.maxNew ?? ON_DEMAND_MAX) : []
   const worker = async () => {
-    for (let id = queue.shift(); id !== undefined && !budget.halted; id = queue.shift()) {
+    for (let id = queue.shift(); id !== undefined && !halted; id = queue.shift()) {
       if (opts.deadline !== undefined && Date.now() > opts.deadline) return
-      if (budget.left <= 0) return
-      budget.left--
       const prior = known.get(id)
       try {
         const info = await filmInfo!(id)
         const outcome = await lookUpRt({ tmdbId: id, title: info?.title, year: info?.year ?? null }, prior, opts)
         if (outcome.status === 'blocked') {
-          budget.halted = true
+          halted = true
           console.error('rotten tomatoes: refused during an on-demand lookup', outcome.lastError)
           return
         }

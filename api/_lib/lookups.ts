@@ -7,7 +7,7 @@
 // adapters around these, so dev and prod can't drift.
 //
 // Lives under api/_lib so Vercel doesn't deploy it as a function of its own.
-import { toMovie, toCast, type TmdbMovie, type TmdbCast } from '../../src/api/tmdbMap.js'
+import { toMovie, toCast, toRuntime, isRole, type TmdbCredit, type TmdbCast, type TmdbMovie } from '../../src/api/tmdbMap.js'
 import { buildRecommendations, type ScoreLookup } from '../../src/data/recommendationEngine.js'
 import type { ActorFilms } from '../../src/types.js'
 import { tmdbFetch, UpstreamError } from './upstream.js'
@@ -27,6 +27,8 @@ export type LookupResult = {
   body: unknown
   /** Set on success only, so the CDN never caches an error. */
   cacheControl?: string
+  /** Work to finish once the answer is sent, so nobody waits for it. Never rejects. */
+  after?: () => Promise<void>
 }
 
 type Query = Record<string, string | string[] | undefined>
@@ -101,10 +103,10 @@ export async function handleOmdb(query: Query, keys: LookupKeys, scoreCache?: Sc
   return { status: 200, body, cacheControl: pending.length === 0 ? SHARED_CACHE : undefined }
 }
 
-/** What the on-the-spot Rotten Tomatoes lookups need from outside; tests stand in for both. */
+/** What the Rotten Tomatoes site lookups need from outside; tests stand in for both. */
 export type OnDemandDeps = { filmInfo?: FilmInfoLookup; fetch?: RtDeps['fetch'] }
 
-/** The settings `/api/rt` and recommendations share for on-the-spot lookups, with one deadline from now. */
+/** The settings `/api/rt` and recommendations share for site lookups, with one deadline from now. */
 function onDemandOptions(keys: LookupKeys, deps: OnDemandDeps) {
   return {
     // Without TMDB there are no titles to search with, so only the table answers.
@@ -140,17 +142,23 @@ export async function handleRt(query: Query, keys: LookupKeys, store?: RtStore, 
   }
 }
 
-/** Most films one recommendation list looks up on Rotten Tomatoes's site; the rest wait for the nightly run. */
+/** Most films that missed a recommendation list looked up on Rotten Tomatoes's site once it is sent; the rest wait for the nightly run. */
 export const RECOMMENDATION_RT_LOOKUPS = 5
 
 /**
- * A list missing some films' Rotten Tomatoes scores is cached for an hour, not a day, so
- * the scores looked up since (on the spot or overnight) reach it soon.
+ * A list missing some films' Rotten Tomatoes scores (or a runtime or similar films, after a failed lookup) is cached
+ * for an hour, not a day, so the answers found since (right after it was sent, or overnight) reach it soon.
  */
 export const PARTIAL_LIST_CACHE = 'public, s-maxage=3600, stale-while-revalidate=86400'
 
 /** How many floor-passing films the shared list carries, so household exclusions still leave a full row. */
-export const SHARED_LIST_SIZE = 30
+export const SHARED_LIST_SIZE = 40
+
+/** TMDB pages of similar films (20 each) a short list may draw on. */
+const SIMILAR_PAGES = ['1', '2']
+
+/** Films looked up at once when the score table doesn't hold them: someone is waiting for the list. */
+const RECOMMENDATION_SCORE_CONCURRENCY = 12
 
 /**
  * `GET /api/recommendations?source=<tmdbId>` → the ranked, scored,
@@ -172,43 +180,86 @@ export async function handleRecommendations(
   if (!keys.tmdbToken) return missingKey('TMDB')
 
   const token = keys.tmdbToken
-  // OMDb's scores plus Rotten Tomatoes': the table's, and a few films it has never seen looked up
-  // on the spot. One budget and one deadline cover the whole list, however many batches it takes;
-  // within a batch the best films by what we know go first, as they're likeliest to make the list.
-  // Without the table, or if it fails, films go without Rotten Tomatoes.
-  const rtOptions = { ...onDemandOptions(keys, rtDeps), budget: { left: RECOMMENDATION_RT_LOOKUPS, halted: false } }
-  let rtComplete = true
+  // OMDb's scores plus the Rotten Tomatoes ones in the table. Its site is only asked once the list
+  // is sent (see `after`): those lookups took most of a new list's time. Without the table, or if it
+  // fails, films go without Rotten Tomatoes.
+  const unanswered: { id: number; overall: number }[] = []
+  let complete = true
   const getScores: ScoreLookup = async (movies) => {
-    const { scores } = await resolveScores(movies, keys, scoreCache)
+    const { scores } = await resolveScores(movies, keys, scoreCache, { concurrency: RECOMMENDATION_SCORE_CONCURRENCY })
     if (!rtStore) return scores
-    // A film with no Overall yet sorts last.
-    const overall = (id: number) => blend(scoreDataScores(scores.get(id))).overall ?? -Infinity
-    const ids = movies.map((m) => m.tmdbId).sort((a, b) => overall(b) - overall(a))
     try {
-      const rt = await rtOnDemand(rtStore, ids, rtOptions)
-      if (rt.size < ids.length) rtComplete = false
-      for (const [id, rtScores] of rt) if (rtScores) scores.set(id, { ...scores.get(id), rt: rtScores })
+      const rt = await rtOnDemand(rtStore, movies.map((m) => m.tmdbId), {})
+      for (const { tmdbId: id } of movies) {
+        // A film with no Overall yet sorts last.
+        if (!rt.has(id)) unanswered.push({ id, overall: blend(scoreDataScores(scores.get(id))).overall ?? -Infinity })
+      }
+      if (unanswered.length > 0) complete = false
+      // null included: it says Rotten Tomatoes has no score, where a missing one says it hasn't answered.
+      for (const [id, rtScores] of rt) scores.set(id, { ...scores.get(id), rt: rtScores })
     } catch (err) {
-      rtComplete = false
+      complete = false
       console.error('rotten tomatoes: recommendations could not read scores', err instanceof Error ? err.message : err)
     }
     return scores
   }
 
-  // Each sampled actor's films, so the app can weigh them against the household's ratings.
+  // The best films by what we know go first, as they're likeliest to make the next list.
+  const lookUpLeftOut = (leftOut: typeof unanswered) => async () => {
+    const ids = leftOut.sort((a, b) => b.overall - a.overall).map((f) => f.id)
+    try {
+      await rtOnDemand(rtStore!, ids, { ...onDemandOptions(keys, rtDeps), maxNew: RECOMMENDATION_RT_LOOKUPS })
+    } catch (err) {
+      console.error('rotten tomatoes: lookups after a recommendation list failed', err instanceof Error ? err.message : err)
+    }
+  }
+
+  // The films each sampled actor played a part in, so the app can weigh them against the household's ratings.
   // Not household data, so the list stays cacheable for everyone.
   const actorFilms: ActorFilms = {}
   try {
     const items = await buildRecommendations(source, {
       getCredits: async (id) => toCast((await tmdbFetch<{ cast: TmdbCast[] }>(token, `/movie/${id}/credits`, {})).cast),
       getFilmography: async (id) => {
-        const films = (await tmdbFetch<{ cast: TmdbMovie[] }>(token, `/person/${id}/movie_credits`, {})).cast.map(toMovie)
+        // Concerts, documentaries and clip films share "cast" without anyone acting together.
+        const films = (await tmdbFetch<{ cast: TmdbCredit[] }>(token, `/person/${id}/movie_credits`, {})).cast.filter(isRole).map(toMovie)
         actorFilms[String(id)] = films.map((m) => m.tmdbId)
         return films
       },
       getScores,
+      getRuntime: async (id) => {
+        try {
+          return toRuntime(await tmdbFetch<{ runtime?: unknown }>(token, `/movie/${id}`, {}))
+        } catch (err) {
+          // The film stays, so a short may be on this list: don't keep it for a day.
+          complete = false
+          console.error('recommendations: could not read a runtime', id, err instanceof Error ? err.message : err)
+          return null
+        }
+      },
+      getSimilar: async (id) => {
+        const pages = await Promise.all(SIMILAR_PAGES.map(async (page) => {
+          try {
+            return (await tmdbFetch<{ results: TmdbMovie[] }>(token, `/movie/${id}/recommendations`, { page })).results.map(toMovie)
+          } catch (err) {
+            // The rest of the list still goes out: just don't keep it for a day.
+            complete = false
+            console.error('recommendations: could not read similar films', id, err instanceof Error ? err.message : err)
+            return []
+          }
+        }))
+        return [...new Map(pages.flat().map((m) => [m.tmdbId, m])).values()]
+      },
     }, { limit: SHARED_LIST_SIZE })
-    return { status: 200, body: { items, actorFilms }, cacheControl: rtComplete ? SHARED_CACHE : PARTIAL_LIST_CACHE }
+    // Films on the list are left to their cards, which ask /api/rt: two lookups at once could save over each other.
+    const listed = new Set(items.map((m) => m.tmdbId))
+    const leftOut = unanswered.filter((f) => !listed.has(f.id))
+    return {
+      status: 200,
+      body: { items, actorFilms },
+      cacheControl: complete ? SHARED_CACHE : PARTIAL_LIST_CACHE,
+      ...(leftOut.length > 0 && { after: lookUpLeftOut(leftOut) }),
+    }
   } catch (err) {
     return { status: err instanceof UpstreamError ? err.status : 502, body: { error: 'recommendations_failed' } }
   }

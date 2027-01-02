@@ -96,7 +96,7 @@ export function SearchScreen({
   const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error' | 'nokey'>(restored ? 'done' : 'idle')
   const [attempt, setAttempt] = useState(0)
 
-  // A list already fetched (by the early request at launch, or a previous visit) draws on the first render.
+  // A list already fetched (by the app's early request, or a previous visit) or remembered from the last launch draws on the first render.
   const [warm] = useState(() => (activeProfileId && !logMode ? peekRecommendations(activeProfileId) : null))
   const [recommendations, setRecommendations] = useState<RecommendationWithAttribution[]>(warm?.items ?? [])
   const [recommendationsFor, setRecommendationsFor] = useState<string | null>(warm?.source.title ?? null)
@@ -211,8 +211,17 @@ export function SearchScreen({
       // score as-is.
     })
 
+    // A row that is already up stays as it is for this visit: the fresh list is asked for all the same,
+    // and shows next time. With no signal, the remembered row is the only one there is.
+    const held = peekRecommendations(activeProfileId)
+    const showing = held !== null && held.items.length > 0
+    if (showing) {
+      setRecommendations(held.items)
+      setRecommendationsFor(held.source.title)
+    }
+
     getRecommendationsFor(activeProfileId).then((result) => {
-      if (cancelled) return
+      if (cancelled || showing) return
       const found = result?.items ?? []
       setRecommendations(found)
       setRecommendationsFor(result?.source.title ?? null)
@@ -223,10 +232,10 @@ export function SearchScreen({
       // primary search task (unlike the main search effect above, which
       // does surface errors). A TMDB failure while fetching them (e.g. a
       // missing key or a non-2xx response bubbling up from getMovieCredits/
-      // getActorFilmography) should fail silently: the carousel simply
-      // doesn't render, matching the "no active profile" behavior, rather
+      // getActorFilmography) should fail silently: unless a row
+      // is already up, the carousel simply doesn't render, matching the "no active profile" behavior, rather
       // than producing an unhandled promise rejection.
-      if (cancelled) return
+      if (cancelled || showing) return
       setRecommendations([])
       setRecommendationsFor(null)
     })

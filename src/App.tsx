@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { lastNavigation, setNavigation } from './hooks/useScrollRestoration'
 import { usePendingSet } from './hooks/usePendingSet'
 import { useUndoToast } from './hooks/useUndoToast'
@@ -43,7 +43,8 @@ import { cachedGenres, rememberGenres } from './data/genreCache'
 import { prefetchWatchlistFacts } from './data/prefetchFacts'
 import { tasteWeightOf } from './data/tasteWeights'
 import { rememberLength, rememberedLength } from './data/pickMood'
-import { prefetchRecommendations } from './data/recommendations'
+import { pickSourceMovie, prefetchRecommendations } from './data/recommendations'
+import { loadRememberedLists } from './data/rememberedLists'
 import type { RewindFilm } from './api/rewind'
 import { getNowWatching, cancelWatching } from './data/watching'
 import {
@@ -357,6 +358,7 @@ export default function App() {
     // needs it to draw. Scores pop in when it lands. Its failure is swallowed
     // inside loadScores() itself rather than surfaced here.
     const storeBoot = loadStore().then(() => migrateFromLocalStorage())
+    const remembered = loadRememberedLists()
     void loadScores().then(() => { if (!cancelled) setScoresLanded((n) => n + 1) })
     storeBoot
       .then(async () => {
@@ -364,6 +366,9 @@ export default function App() {
         // Home's recommendations start loading now, while the screen is still being set up.
         const profileId = getActiveProfileId()
         if (profileId) prefetchRecommendations(profileId)
+        // Search draws the remembered row on its first render, so the read (a few ms, begun above) has to be done.
+        await remembered
+        if (cancelled) return
         // A launch with no link opens the tab last used here; any real link wins.
         const route = isBareHash(window.location.hash)
           ? { kind: rememberedTab() }
@@ -413,6 +418,16 @@ export default function App() {
     }, 3000)
     return () => clearTimeout(timer)
   }, [booting, activeProfileId])
+
+  // The film the home recommendations are based on moves with what's logged, undone and rated, and
+  // with the profile. Ask for its list as soon as it changes, so the row is ready (or on its way) by the time Search is opened.
+  const recommendationSourceId = useMemo(
+    () => (booting || !activeProfileId ? null : pickSourceMovie(activeProfileId)?.tmdbId ?? null),
+    [booting, activeProfileId, historyVersion],
+  )
+  useEffect(() => {
+    if (activeProfileId && recommendationSourceId !== null) prefetchRecommendations(activeProfileId)
+  }, [activeProfileId, recommendationSourceId])
 
   // Once per launch, when idle: warm the where-to-watch and genre lookups the Watchlist, Pick for us and Swipe together use.
   useEffect(() => (booting ? undefined : prefetchWatchlistFacts(getWatchlist())), [booting])

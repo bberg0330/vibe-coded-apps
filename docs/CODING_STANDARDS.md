@@ -13,7 +13,8 @@ don't flag it as a smell.
   (`src/data/store.ts`); split it into a store-free module, as
   `src/data/providerIds.ts` does.
 - **Must** put a route's logic in `api/_lib/` as a plain function that returns
-  `{ status, body, cacheControl? }`; the `api/*.ts` file only checks the
+  `{ status, body, cacheControl?, after? }` (`after` is work `respond` runs once
+  the answer is sent); the `api/*.ts` file only checks the
   session (`authorized`) and calls `respond`. The dev server
   (`vite-plugins/lookups-api.ts`) calls the same function, so dev and prod
   can't drift.

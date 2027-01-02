@@ -13,6 +13,21 @@ export type TmdbMovie = {
   vote_count?: number
 }
 
+/** One entry of a person's `movie_credits`: the film, and who they are in it ('' when TMDB doesn't say). */
+export type TmdbCredit = TmdbMovie & { character?: string }
+
+/** Not "Self-Help Guru" or "Archive Clerk", which are parts. */
+const AS_THEMSELVES = /^\W*(self(?!-\w)|myself|himself|herself|themsel(f|ves))\b/i
+const ARCHIVE_FOOTAGE = /\barchiv(e|al|ed)\s+(footage|photos?|audio|material|recordings?|sound|images?|clips?)\b/i
+
+/**
+ * Whether a credit is a part the person played, rather than an appearance as themselves
+ * ("Self", "Self - Host", "Himself") or in archive footage ("(archive footage)", "(Archival Photo)").
+ */
+export function isRole({ character }: TmdbCredit): boolean {
+  return !AS_THEMSELVES.test(character ?? '') && !ARCHIVE_FOOTAGE.test(character ?? '')
+}
+
 export type TmdbCast = {
   id: number
   name: string
@@ -42,6 +57,11 @@ export function toMovie(raw: TmdbMovie): Movie {
     voteAverage: raw.vote_average ?? 0,
     voteCount: raw.vote_count ?? 0,
   }
+}
+
+/** A film's `runtime` from `/movie/{id}`, in whole minutes; null when TMDB doesn't know it (0 or missing). */
+export function toRuntime({ runtime }: { runtime?: unknown }): number | null {
+  return typeof runtime === 'number' && Number.isFinite(runtime) && runtime > 0 ? Math.round(runtime) : null
 }
 
 /** TMDB credits, mapped and sorted by billing order (lowest `order` first). */
