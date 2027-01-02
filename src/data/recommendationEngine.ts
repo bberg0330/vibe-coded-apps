@@ -47,7 +47,7 @@ const SCORE_BATCH_SIZE = 12
 /** Minimum Overall score (0-100; see scoreBlend.ts) for a film to be recommended. */
 export const SCORE_FLOOR = 70
 
-/** TMDB vote counts below this are too thin to stand in for a missing IMDb rating. */
+/** TMDB vote counts below this are too thin to stand in for a missing IMDb rating, or to back up an IMDb rating that is a film's only score. */
 const MIN_TMDB_VOTES = 50
 
 /**
@@ -65,7 +65,8 @@ const MIN_TMDB_VOTES = 50
  * Popcornmeter and IMDb) reaches `SCORE_FLOOR` survive. When neither IMDb nor
  * the Popcornmeter has a score, TMDB's own vote average stands in for the
  * audience (if enough people voted); missing scores use whatever is present;
- * with none, the film is dropped. Returned items carry their scores.
+ * with none, the film is dropped. So is a film whose only score is IMDb's when
+ * hardly anyone has voted for it on TMDB. Returned items carry their scores.
  */
 export async function buildRecommendations(
   sourceId: number,
@@ -121,7 +122,11 @@ export async function buildRecommendations(
     const batch = pool.slice(i, i + SCORE_BATCH_SIZE)
     // A failed lookup counts as "no OMDb scores" for the batch, not as a failed list.
     const scores = await deps.getScores(batch).catch(() => new Map<number, ScoreData>())
-    items.push(...batch.map((m) => withScores(m, scores.get(m.tmdbId) ?? {})).filter(clearsFloor))
+    for (const candidate of batch) {
+      const found = scores.get(candidate.tmdbId) ?? {}
+      const movie = withScores(candidate, found)
+      if (clearsFloor(movie) && !isObscure(movie, found)) items.push(movie)
+    }
   }
   return items.slice(0, limit)
 }
@@ -133,7 +138,7 @@ export async function buildRecommendations(
 function withScores(movie: RecommendationWithAttribution, scores: ScoreData): RecommendationWithAttribution {
   const rt = scores.rt ?? movie.rt ?? null
   const imdb = scores.audience ?? movie.popcornmeter
-  const tmdbAudience = imdb === null && rt?.popcornmeter == null && (movie.voteCount ?? 0) >= MIN_TMDB_VOTES && movie.voteAverage
+  const tmdbAudience = imdb === null && rt?.popcornmeter == null && hasEnoughVotes(movie) && movie.voteAverage
     ? Math.round(movie.voteAverage * 10)
     : null
   return {
@@ -147,6 +152,18 @@ function withScores(movie: RecommendationWithAttribution, scores: ScoreData): Re
 function clearsFloor(movie: RecommendationWithAttribution): boolean {
   const overall = overallScore(movie)
   return overall !== null && overall >= SCORE_FLOOR
+}
+
+/** Whether enough people voted on TMDB for its numbers to mean something. */
+const hasEnoughVotes = (movie: Movie) => (movie.voteCount ?? 0) >= MIN_TMDB_VOTES
+
+/**
+ * Whether an IMDb rating is a film's only score and hardly anyone has heard of it, going by TMDB's
+ * votes (IMDb's arrive with no count). Needs Rotten Tomatoes to have answered "none" (`rt: null`):
+ * when that lookup failed or is still queued (`rt` absent), the film gets the benefit of the doubt.
+ */
+function isObscure(movie: RecommendationWithAttribution, scores: ScoreData): boolean {
+  return scores.rt === null && movie.tomatometer === null && !hasEnoughVotes(movie)
 }
 
 /** A recommendation's Overall score from all four sources it carries; null with none. */

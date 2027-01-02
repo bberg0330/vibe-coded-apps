@@ -123,6 +123,52 @@ describe('handleRecommendations', () => {
     expect((result.body as { actorFilms: unknown }).actorFilms).toEqual({ 1: [100, 200, 201] })
   })
 
+  it("leaves out films an actor is only in as themselves or in archive footage", async () => {
+    // Credits as TMDB words them for the cast of Ocean's Eleven.
+    const credit = (id: number, character: string) => ({ ...film(id), character })
+    stubUpstream([
+      credit(200, 'Rusty Ryan'),
+      credit(201, 'Self'), // Live 8
+      credit(202, '(archive footage)'), // Final Cut: Ladies and Gentlemen
+      credit(203, 'Self (archival footage) (uncredited)'),
+      credit(204, 'Self - Jay Kelly'),
+      credit(205, 'Himself'),
+      credit(206, 'Seth Gecko (Archival Photo) (uncredited)'),
+      credit(207, 'Will (voice)'),
+      credit(208, 'Brad Pitt (uncredited)'), // Being John Malkovich
+      credit(209, ''),
+      // Two credits in one film: the real role counts.
+      credit(210, 'Self'), credit(210, 'Chad Feldheimer'),
+      credit(211, 'Self-Help Guru'),
+      credit(212, 'Archive Clerk'),
+    ])
+
+    const { items, actorFilms } = (await handleRecommendations({ source: '100' }, KEYS)).body as {
+      items: { tmdbId: number }[]; actorFilms: Record<string, number[]>
+    }
+
+    expect(items.map((m) => m.tmdbId)).toEqual([200, 207, 208, 209, 210, 211, 212])
+    // Nor do they count towards ratings or "We loved … with …" captions.
+    expect(actorFilms).toEqual({ 1: [200, 207, 208, 209, 210, 211, 212] })
+  })
+
+  it('drops an obscure film with only an IMDb score once Rotten Tomatoes is known to have none', async () => {
+    stubUpstream([film(200), film(201)])
+    const cache: ScoreCache = {
+      get: vi.fn().mockResolvedValue(new Map([200, 201].map((id) => [id, { critic: null, audience: 80 }]))),
+      put: vi.fn().mockResolvedValue(undefined),
+      markPending: vi.fn().mockResolvedValue(undefined),
+      due: vi.fn(),
+    }
+    // 200: checked, no page on the site. 201: the site refused, so nothing is known yet.
+    const row = (status: 'not_found' | 'blocked') => ({ status, checkedAt: new Date(), rtPath: null, manualPath: null, attempts: 1, scores: null })
+    const rtStore = { known: vi.fn(async () => new Map([[200, row('not_found')], [201, row('blocked')]])), save: vi.fn() }
+
+    const result = await handleRecommendations({ source: '100' }, KEYS, cache, rtStore)
+
+    expect((result.body as { items: { tmdbId: number }[] }).items.map((m) => m.tmdbId)).toEqual([201])
+  })
+
   it(`returns up to ${SHARED_LIST_SIZE} films so household exclusions still leave a full row`, async () => {
     stubUpstream(Array.from({ length: 40 }, (_, i) => film(300 + i, 100 - i)))
 

@@ -7,7 +7,7 @@
 // adapters around these, so dev and prod can't drift.
 //
 // Lives under api/_lib so Vercel doesn't deploy it as a function of its own.
-import { toMovie, toCast, type TmdbMovie, type TmdbCast } from '../../src/api/tmdbMap.js'
+import { toMovie, toCast, isRole, type TmdbCredit, type TmdbCast } from '../../src/api/tmdbMap.js'
 import { buildRecommendations, type ScoreLookup } from '../../src/data/recommendationEngine.js'
 import type { ActorFilms } from '../../src/types.js'
 import { tmdbFetch, UpstreamError } from './upstream.js'
@@ -187,7 +187,8 @@ export async function handleRecommendations(
     try {
       const rt = await rtOnDemand(rtStore, ids, rtOptions)
       if (rt.size < ids.length) rtComplete = false
-      for (const [id, rtScores] of rt) if (rtScores) scores.set(id, { ...scores.get(id), rt: rtScores })
+      // null included: it says Rotten Tomatoes has no score, where a missing one says it hasn't answered.
+      for (const [id, rtScores] of rt) scores.set(id, { ...scores.get(id), rt: rtScores })
     } catch (err) {
       rtComplete = false
       console.error('rotten tomatoes: recommendations could not read scores', err instanceof Error ? err.message : err)
@@ -195,14 +196,15 @@ export async function handleRecommendations(
     return scores
   }
 
-  // Each sampled actor's films, so the app can weigh them against the household's ratings.
+  // The films each sampled actor played a part in, so the app can weigh them against the household's ratings.
   // Not household data, so the list stays cacheable for everyone.
   const actorFilms: ActorFilms = {}
   try {
     const items = await buildRecommendations(source, {
       getCredits: async (id) => toCast((await tmdbFetch<{ cast: TmdbCast[] }>(token, `/movie/${id}/credits`, {})).cast),
       getFilmography: async (id) => {
-        const films = (await tmdbFetch<{ cast: TmdbMovie[] }>(token, `/person/${id}/movie_credits`, {})).cast.map(toMovie)
+        // Concerts, documentaries and clip films share "cast" without anyone acting together.
+        const films = (await tmdbFetch<{ cast: TmdbCredit[] }>(token, `/person/${id}/movie_credits`, {})).cast.filter(isRole).map(toMovie)
         actorFilms[String(id)] = films.map((m) => m.tmdbId)
         return films
       },

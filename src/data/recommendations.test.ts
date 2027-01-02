@@ -56,7 +56,7 @@ describe('getRecommendationsFor', () => {
 
     const result = await getRecommendationsFor('laura')
 
-    expect(f.mock.calls[0][0]).toBe('/api/recommendations?source=100&rule=overall-4-calibrated')
+    expect(f.mock.calls[0][0]).toBe('/api/recommendations?source=100&rule=overall-5-roles-only')
     expect(result?.source.tmdbId).toBe(100)
     expect(result?.items.map((m) => m.tmdbId)).toEqual([200])
   })
