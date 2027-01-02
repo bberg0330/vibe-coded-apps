@@ -157,16 +157,19 @@ describe('buildRecommendations — score floor', () => {
       { ...movie(901), voteCount: 50 },
       { ...movie(902), voteCount: 4 },
       { ...movie(903), voteCount: 4 },
+      { ...movie(904), voteCount: 4 },
     ])
     scoresById({
-      900: { critic: null, audience: 80 },
-      901: { critic: null, audience: 80 },
+      900: { critic: null, audience: 80, rt: null },
+      901: { critic: null, audience: 80, rt: null },
       // Metacritic or Rotten Tomatoes vouches for a film TMDB's voters haven't reached.
-      902: { critic: 80, audience: 80 },
+      902: { critic: 80, audience: 80, rt: null },
       903: { critic: null, audience: 80, rt: rt(null, 96) },
+      // Rotten Tomatoes hasn't answered (lookup failed or still queued), so the film isn't judged on it.
+      904: { critic: null, audience: 80 },
     })
 
-    expect((await build()).map((m) => m.tmdbId)).toEqual([901, 902, 903])
+    expect((await build()).map((m) => m.tmdbId)).toEqual([901, 902, 903, 904])
   })
 
   it('falls back to the TMDB vote average when IMDb has no rating', async () => {

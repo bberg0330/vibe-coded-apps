@@ -187,7 +187,8 @@ export async function handleRecommendations(
     try {
       const rt = await rtOnDemand(rtStore, ids, rtOptions)
       if (rt.size < ids.length) rtComplete = false
-      for (const [id, rtScores] of rt) if (rtScores) scores.set(id, { ...scores.get(id), rt: rtScores })
+      // null included: it says Rotten Tomatoes has no score, where a missing one says it hasn't answered.
+      for (const [id, rtScores] of rt) scores.set(id, { ...scores.get(id), rt: rtScores })
     } catch (err) {
       rtComplete = false
       console.error('rotten tomatoes: recommendations could not read scores', err instanceof Error ? err.message : err)
@@ -195,7 +196,7 @@ export async function handleRecommendations(
     return scores
   }
 
-  // Each sampled actor's films, so the app can weigh them against the household's ratings.
+  // The films each sampled actor played a part in, so the app can weigh them against the household's ratings.
   // Not household data, so the list stays cacheable for everyone.
   const actorFilms: ActorFilms = {}
   try {

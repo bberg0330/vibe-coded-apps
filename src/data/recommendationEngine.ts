@@ -122,7 +122,11 @@ export async function buildRecommendations(
     const batch = pool.slice(i, i + SCORE_BATCH_SIZE)
     // A failed lookup counts as "no OMDb scores" for the batch, not as a failed list.
     const scores = await deps.getScores(batch).catch(() => new Map<number, ScoreData>())
-    items.push(...batch.map((m) => withScores(m, scores.get(m.tmdbId) ?? {})).filter((m) => clearsFloor(m) && isWellKnown(m)))
+    for (const candidate of batch) {
+      const found = scores.get(candidate.tmdbId) ?? {}
+      const movie = withScores(candidate, found)
+      if (clearsFloor(movie) && !isObscure(movie, found)) items.push(movie)
+    }
   }
   return items.slice(0, limit)
 }
@@ -134,7 +138,7 @@ export async function buildRecommendations(
 function withScores(movie: RecommendationWithAttribution, scores: ScoreData): RecommendationWithAttribution {
   const rt = scores.rt ?? movie.rt ?? null
   const imdb = scores.audience ?? movie.popcornmeter
-  const tmdbAudience = imdb === null && rt?.popcornmeter == null && (movie.voteCount ?? 0) >= MIN_TMDB_VOTES && movie.voteAverage
+  const tmdbAudience = imdb === null && rt?.popcornmeter == null && hasEnoughVotes(movie) && movie.voteAverage
     ? Math.round(movie.voteAverage * 10)
     : null
   return {
@@ -150,12 +154,16 @@ function clearsFloor(movie: RecommendationWithAttribution): boolean {
   return overall !== null && overall >= SCORE_FLOOR
 }
 
-/** Whether critics, Rotten Tomatoes or enough TMDB voters have rated a film; IMDb scores arrive with no vote count to judge them by. */
-function isWellKnown(movie: RecommendationWithAttribution): boolean {
-  return movie.tomatometer !== null
-    || movie.rt?.tomatometer != null
-    || movie.rt?.popcornmeter != null
-    || (movie.voteCount ?? 0) >= MIN_TMDB_VOTES
+/** Whether enough people voted on TMDB for its numbers to mean something. */
+const hasEnoughVotes = (movie: Movie) => (movie.voteCount ?? 0) >= MIN_TMDB_VOTES
+
+/**
+ * Whether an IMDb rating is a film's only score and hardly anyone has heard of it, going by TMDB's
+ * votes (IMDb's arrive with no count). Needs Rotten Tomatoes to have answered "none" (`rt: null`):
+ * when that lookup failed or is still queued (`rt` absent), the film gets the benefit of the doubt.
+ */
+function isObscure(movie: RecommendationWithAttribution, scores: ScoreData): boolean {
+  return scores.rt === null && movie.tomatometer === null && !hasEnoughVotes(movie)
 }
 
 /** A recommendation's Overall score from all four sources it carries; null with none. */
