@@ -77,10 +77,12 @@ Email and password, for invited testers only. An emailed link can't sign in the 
   ```sql
   update auth.users
   set encrypted_password = extensions.crypt('a long password', extensions.gen_salt('bf'))
-  where email = 'the tester''s address';
+  where email = 'the address in lowercase';
   ```
 
-- **Before inviting more people:** add a way to reset a password or sign in with an emailed code. Both need a custom email sender or a paid Supabase plan.
+  It should change one row. None means the address didn't match, and the old password still works.
+
+- **Before inviting more people:** add a way to reset a password or sign in with an emailed code. Both need a custom email sender: Supabase's built-in one only reaches members of the Supabase team.
 
 ## Environment variables
 

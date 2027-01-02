@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { SignIn, signInWithPassword } from './SignIn'
+import { checkWithSupabase, SignIn } from './SignIn'
 
 const auth = vi.hoisted(() => ({ signInWithPassword: vi.fn() }))
 vi.mock('../lib/supabase', () => ({ supabase: () => ({ auth }) }))
@@ -13,11 +13,11 @@ const fill = (email: string, password: string) => {
 
 describe('SignIn', () => {
   it('sends the trimmed email and the password exactly as typed', async () => {
-    const signIn = vi.fn().mockResolvedValue({ error: null })
-    render(<SignIn signIn={signIn} />)
+    const checkPassword = vi.fn().mockResolvedValue('signedIn')
+    render(<SignIn checkPassword={checkPassword} />)
     fill(' sam@example.com ', ' two words ')
     await flush()
-    expect(signIn).toHaveBeenCalledWith('sam@example.com', ' two words ')
+    expect(checkPassword).toHaveBeenCalledWith('sam@example.com', ' two words ')
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -25,43 +25,60 @@ describe('SignIn', () => {
     ['sam@', 'secret', 'Email', 'That doesn’t look like an email address.'],
     ['sam@example.com', '', 'Password', 'Type your password.'],
   ])('catches a mistake before sending (%s, "%s")', (email, password, field, message) => {
-    const signIn = vi.fn()
-    render(<SignIn signIn={signIn} />)
+    const checkPassword = vi.fn()
+    render(<SignIn checkPassword={checkPassword} />)
     fill(email, password)
     expect(screen.getByRole('alert')).toHaveTextContent(message)
     expect(screen.getByLabelText(field)).toBeInvalid()
-    expect(signIn).not.toHaveBeenCalled()
+    expect(checkPassword).not.toHaveBeenCalled()
   })
 
-  it('sends once while signing in, then shows what went wrong', async () => {
-    let answer = (_: { error: string | null }) => {}
-    const signIn = vi.fn(() => new Promise<{ error: string | null }>((r) => { answer = r }))
-    render(<SignIn signIn={signIn} />)
+  it('sends once while signing in, then can be tried again', async () => {
+    let answer = (_: 'failed') => {}
+    const checkPassword = vi.fn(() => new Promise<'failed'>((r) => { answer = r }))
+    render(<SignIn checkPassword={checkPassword} />)
     fill('sam@example.com', 'secret')
     const button = screen.getByRole('button', { name: 'Signing in…' })
     expect(button).toBeDisabled()
     fireEvent.submit(button.closest('form')!)
-    expect(signIn).toHaveBeenCalledTimes(1)
-    await act(async () => answer({ error: 'No luck.' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('No luck.')
+    expect(checkPassword).toHaveBeenCalledTimes(1)
+    await act(async () => answer('failed'))
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
   })
 
+  it('tells a wrong password apart from a connection problem', async () => {
+    const checkPassword = vi.fn().mockResolvedValueOnce('wrongDetails').mockResolvedValueOnce('failed')
+    render(<SignIn checkPassword={checkPassword} />)
+    fill('sam@example.com', 'secret')
+    await flush()
+    expect(screen.getByRole('alert')).toHaveTextContent('That email and password don’t match. Check both and try again.')
+    expect(screen.getByLabelText('Password')).toBeInvalid()
+    fill('sam@example.com', 'secret')
+    await flush()
+    expect(screen.getByRole('alert')).toHaveTextContent('We couldn’t sign you in. Try again in a moment.')
+    expect(screen.getByLabelText('Password')).toBeValid()
+  })
+
   it('lets iPhone save and fill in the details', () => {
-    render(<SignIn signIn={vi.fn()} />)
+    render(<SignIn checkPassword={vi.fn()} />)
     expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'username')
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password')
   })
 })
 
-describe('signInWithPassword', () => {
+describe('checkWithSupabase', () => {
   it.each([
-    [null, null],
-    [{ code: 'invalid_credentials' }, 'That email and password don’t match. Check both and try again.'],
-    [{ code: 'over_request_rate_limit' }, 'We couldn’t sign you in. Try again in a moment.'],
-    [{ name: 'AuthRetryableFetchError' }, 'We couldn’t sign you in. Try again in a moment.'],
-  ])('explains %o', async (error, message) => {
+    [null, 'signedIn'],
+    [{ code: 'invalid_credentials' }, 'wrongDetails'],
+    [{ code: 'over_request_rate_limit' }, 'failed'],
+    [{ name: 'AuthRetryableFetchError' }, 'failed'],
+  ])('reads %o as %s', async (error, outcome) => {
     auth.signInWithPassword.mockResolvedValueOnce({ error })
-    expect(await signInWithPassword('sam@example.com', 'secret')).toEqual({ error: message })
+    expect(await checkWithSupabase('sam@example.com', 'secret')).toBe(outcome)
+  })
+
+  it('survives a browser that can’t save the sign-in', async () => {
+    auth.signInWithPassword.mockRejectedValueOnce(new Error('QuotaExceededError'))
+    expect(await checkWithSupabase('sam@example.com', 'secret')).toBe('failed')
   })
 })
