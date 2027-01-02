@@ -67,8 +67,8 @@ test('goes on to the next note early if it is played before the marker moves', (
 
 test('a wrong note doesn’t count while the last one is still marked right', () => {
   const marked = playAll(drill, E)
-  expect(playAtOnce(marked, E)).toBe(marked)
-  expect(playAtOnce(marked, G)).toBe(marked)
+  expect(playAtOnce(marked, E)).toEqual(marked)
+  expect(playAtOnce(marked, G)).toMatchObject({ position: 0, firstTries: [true] })
   expect(playAll(marked, G).isMissed).toBe(true)
 })
 
@@ -78,6 +78,9 @@ test('ignores a finger coming off a ringing string, for the next note too', () =
   expect(lift(onLastE, E)).toBe(onLastE)
   const onG = moveOn(playAll(drill, E, F))
   expect(lift(onG, E)).toBe(onG)
+  // Even off a note that came too soon to count.
+  const early = moveOn(playAtOnce(playAll(drill, E), G))
+  expect(lift(early, E)).toBe(early)
   const stillMarked = playAll(drill, E, F)
   expect(lift(stillMarked, E)).toBe(stillMarked)
 })

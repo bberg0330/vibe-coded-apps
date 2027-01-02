@@ -62,7 +62,7 @@ export function play(drill: Drill, instrument: InstrumentKind, { midi, wasPlucke
   if (!wasPlucked && drill.lastMidi !== null && midi < drill.lastMidi) return drill
   const grade = gradeNote(card.pitch, instrument, midi)
   const isRight = grade.outcome === 'right'
-  if (isJustRight(drill) && !isRight) return drill
+  if (isJustRight(drill) && !isRight) return { ...drill, lastMidi: midi }
   return {
     ...asked,
     firstTries: isRight ? [...asked.firstTries, !asked.isMissed] : asked.firstTries,
