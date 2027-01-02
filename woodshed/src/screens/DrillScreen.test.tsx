@@ -1,0 +1,166 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import type { ComponentProps } from 'react'
+import type { Staff } from '../components/Staff'
+import type { ProgressStore } from '../data/progressStore'
+import { cards } from '../engine/cards'
+import type { NoteEvent } from '../input/noteSource'
+import { MicrophoneError, openMicrophone } from '../input/microphone'
+import { DrillScreen } from './DrillScreen'
+
+const { store } = vi.hoisted(() => ({
+  store: {
+    loadAnswers: vi.fn<ProgressStore['loadAnswers']>(),
+    saveAnswer: vi.fn<ProgressStore['saveAnswer']>(),
+  },
+}))
+vi.mock('../data/deviceProgressStore', () => ({ createDeviceProgressStore: () => store }))
+vi.mock('../audio/context', () => ({ audioContext: () => ({ currentTime: 0 }) }))
+vi.mock('../input/microphone', async (original) => ({
+  ...(await original<typeof import('../input/microphone')>()),
+  openMicrophone: vi.fn(),
+}))
+// VexFlow can't draw in jsdom.
+let staff: ComponentProps<typeof Staff>
+vi.mock('../components/Staff', () => ({
+  Staff: (props: ComponentProps<typeof Staff>) => {
+    staff = props
+    return null
+  },
+}))
+
+// As a guitar sounds them, an octave below where they are written.
+const SOUNDS: Record<string, number> = { E: 64, F: 65, G: 67 }
+const DECK = cards('treble', 'E5 F5 G5')
+
+let noteOn: (event: NoteEvent) => void
+let unplug: () => void
+const close = vi.fn()
+const onDone = vi.fn()
+
+const tap = (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })))
+const pluck = (midi: number) =>
+  act(async () => noteOn({ type: 'on', midi, velocity: 1, source: 'microphone', time: 0 }))
+const waitForMarker = () => act(() => vi.advanceTimersByTimeAsync(1000))
+
+/** The staff's notes, all measures together. */
+const notes = () => staff.score.measures.flat()
+const asked = () => notes().find(({ mark }) => mark === 'current')!.pitch.letter
+/** Plays the note asked for. */
+const playRight = async () => {
+  await pluck(SOUNDS[asked()]!)
+  await waitForMarker()
+}
+
+async function startDrill() {
+  render(<DrillScreen deck={DECK} onDone={onDone} />)
+  await tap('Turn on microphone')
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.clearAllMocks()
+  store.loadAnswers.mockResolvedValue([])
+  store.saveAnswer.mockResolvedValue()
+  vi.mocked(openMicrophone).mockImplementation(
+    async () =>
+      ({
+        onNote: (listener: typeof noteOn) => {
+          noteOn = listener
+          return () => {}
+        },
+        onLost: (listener: typeof unplug) => {
+          unplug = listener
+          return () => {}
+        },
+        close,
+      }) as unknown as Awaited<ReturnType<typeof openMicrophone>>,
+  )
+})
+
+afterEach(() => vi.useRealTimers())
+
+test('marks a right note, saves it, and asks for the next one', async () => {
+  await startDrill()
+  expect(staff.label).toBe('Note 1 of 8')
+  await pluck(SOUNDS[asked()]!)
+  expect(screen.getByRole('status')).toHaveTextContent('Yes, that’s')
+  expect(notes()[0]!.mark).toBe('just-right')
+  expect(screen.queryByRole('button', { name: 'Show me where' })).not.toBeInTheDocument()
+  expect(store.saveAnswer).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ instrument: 'guitar', firstTry: true }),
+  )
+  await waitForMarker()
+  expect(notes().map(({ mark }) => mark)).toEqual(['right', 'current', ...Array(6).fill(undefined)])
+  expect(screen.getByRole('status')).toHaveTextContent('Play the marked note')
+})
+
+test('a wrong note is shown where it was played, and the note is then saved as missed', async () => {
+  await startDrill()
+  const right = asked()
+  await pluck(SOUNDS[right]! + 5)
+  expect(notes()[0]!.playedInstead).toBeDefined()
+  expect(document.querySelector('.piano-key--wrong')).toHaveTextContent(notes()[0]!.playedInstead!.letter)
+  expect(store.saveAnswer).not.toHaveBeenCalled()
+  await playRight()
+  expect(store.saveAnswer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ firstTry: false }))
+})
+
+test('shows where the note is on the fretboard, and goes back to the piano', async () => {
+  await startDrill()
+  await tap('Show me where')
+  expect(screen.getByRole('img', { name: /1st string/ })).toBeInTheDocument()
+  await tap('Show the piano')
+  expect(screen.queryByRole('img', { name: /1st string/ })).not.toBeInTheDocument()
+  await playRight()
+  expect(store.saveAnswer).toHaveBeenCalledWith(expect.objectContaining({ firstTry: false }))
+})
+
+test('waits on the same note while the microphone is away', async () => {
+  await startDrill()
+  await playRight()
+  const waiting = asked()
+  act(() => unplug())
+  await tap('Try again')
+  expect(asked()).toBe(waiting)
+  expect(notes()[0]!.mark).toBe('right')
+})
+
+test('finishes with the microphone off, and can be played again', async () => {
+  await startDrill()
+  for (let note = 0; note < 8; note++) await playRight()
+  expect(screen.getByRole('heading', { name: 'You read all 8 notes' })).toBeInTheDocument()
+  expect(screen.getByText(/Every one was right first time/)).toBeInTheDocument()
+  expect(close).toHaveBeenCalledOnce()
+  await tap('Play it again')
+  expect(notes()[0]!.mark).toBe('current')
+  expect(screen.getByRole('status')).toHaveTextContent('Play the marked note')
+})
+
+test('asks for the microphone if it can’t come back on for another go', async () => {
+  await startDrill()
+  for (let note = 0; note < 8; note++) await playRight()
+  vi.mocked(openMicrophone).mockRejectedValueOnce(new MicrophoneError('missing'))
+  await tap('Play it again')
+  expect(screen.getByRole('heading', { name: /can’t find a microphone/ })).toBeInTheDocument()
+  await tap('Try again')
+  expect(notes()[0]!.mark).toBe('current')
+})
+
+test('drills without the earlier answers if they can’t be read, and says when new ones weren’t saved', async () => {
+  store.loadAnswers.mockRejectedValue(new Error('no database'))
+  store.saveAnswer.mockRejectedValueOnce(new Error('no room'))
+  await startDrill()
+  for (let note = 0; note < 8; note++) await playRight()
+  expect(screen.getByText(/This device couldn’t save your answers/)).toBeInTheDocument()
+  await tap('Done')
+  expect(onDone).toHaveBeenCalledOnce()
+})
+
+test('offers another try if the music can’t load, and keeps the learner’s place', async () => {
+  await startDrill()
+  await playRight()
+  act(() => staff.onLoadFailed!())
+  expect(screen.getByRole('heading', { name: 'The music didn’t load' })).toBeInTheDocument()
+  await tap('Try again')
+  expect(notes()[0]!.mark).toBe('right')
+})

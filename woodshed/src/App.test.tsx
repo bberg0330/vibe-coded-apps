@@ -74,3 +74,11 @@ test('credits the piano’s recordings, as their licence asks', () => {
     expect.stringContaining('/by/3.0/'),
   )
 })
+
+test('practice starts from the home screen, and Back returns to it', () => {
+  render(<App />)
+  tap('Practice E, F and G')
+  expect(screen.getByRole('button', { name: 'Turn on microphone' })).toBeInTheDocument()
+  tap('Back')
+  expect(screen.getByRole('heading', { name: 'Your first three notes' })).toBeInTheDocument()
+})
