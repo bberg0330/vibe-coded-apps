@@ -428,18 +428,18 @@ export type RtOnDemandOptions = RtDeps & {
 /** Does a page have a score at all? A page with neither answers as "no score", the same as no page. */
 const hasScore = (scores: RtScores | null): scores is RtScores => scores !== null && (scores.tomatometer !== null || scores.popcornmeter !== null)
 
-/** Films one request looks up on the site, at most. Kept small: it's someone else's site, and the person is waiting. */
+/** Films one request looks up on the site, at most. Kept small: it's someone else's site, and on /api/rt the person is waiting. */
 export const ON_DEMAND_MAX = 8
 /** How long one request may keep starting lookups. */
 export const ON_DEMAND_MS = 4_000
-/** How long one on-demand request to Rotten Tomatoes or Wikidata may take: the person is waiting. */
+/** How long one on-demand request to Rotten Tomatoes or Wikidata may take: on /api/rt the person is waiting. */
 export const ON_DEMAND_FETCH_MS = 3_000
 
 /** `fetch`, giving up on any request after `ms`. */
 export const fetchWithin = (ms: number): typeof fetch => (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(ms) })
 
 /**
- * Rotten Tomatoes scores for a few films, for /api/rt: the table first, then the site for films
+ * Rotten Tomatoes scores for a few films, for /api/rt and recommendations: the table first, then the site for films
  * the table has never seen (and misses due for a retry), up to `maxNew`. Each answered film maps
  * to its scores, or null when it has no page or the page has no score. A film left out had no
  * answer this time (over the cap, past the deadline, a refusal or an error, a miss that came

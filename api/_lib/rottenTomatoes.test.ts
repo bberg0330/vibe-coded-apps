@@ -424,11 +424,13 @@ describe('rtOnDemand', () => {
     spy.mockRestore()
   })
   it('stops at a refusal: films still waiting are never asked about', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const site = vi.fn(fakeSite({ 'm/the_godfather': 403 }))
     const filmInfo = vi.fn(info)
     const answers = await rtOnDemand(memoryStore([]).store, [238, 5, 6], { now: NOW, filmInfo, fetch: site, concurrency: 1 })
     expect(answers.size).toBe(0)
     expect(filmInfo.mock.calls.map(([id]) => id)).toEqual([238])
+    spy.mockRestore()
   })
   it('leaves a film out when its title lookup fails', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})

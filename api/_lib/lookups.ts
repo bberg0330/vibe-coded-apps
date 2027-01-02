@@ -103,7 +103,7 @@ export async function handleOmdb(query: Query, keys: LookupKeys, scoreCache?: Sc
   return { status: 200, body, cacheControl: pending.length === 0 ? SHARED_CACHE : undefined }
 }
 
-/** What the on-the-spot Rotten Tomatoes lookups need from outside; tests stand in for both. */
+/** What the Rotten Tomatoes site lookups need from outside; tests stand in for both. */
 export type OnDemandDeps = { filmInfo?: FilmInfoLookup; fetch?: RtDeps['fetch'] }
 
 /** The settings `/api/rt` and recommendations share for site lookups, with one deadline from now. */
@@ -142,7 +142,7 @@ export async function handleRt(query: Query, keys: LookupKeys, store?: RtStore, 
   }
 }
 
-/** Most films looked up on Rotten Tomatoes's site after a recommendation list is sent; the rest wait for the nightly run. */
+/** Most films that missed a recommendation list looked up on Rotten Tomatoes's site once it is sent; the rest wait for the nightly run. */
 export const RECOMMENDATION_RT_LOOKUPS = 5
 
 /**
@@ -199,8 +199,8 @@ export async function handleRecommendations(
   }
 
   // The best films by what we know go first, as they're likeliest to make the next list.
-  const lookUpUnanswered = async () => {
-    const ids = unanswered.sort((a, b) => b.overall - a.overall).map((f) => f.id)
+  const lookUpLeftOut = (leftOut: typeof unanswered) => async () => {
+    const ids = leftOut.sort((a, b) => b.overall - a.overall).map((f) => f.id)
     try {
       await rtOnDemand(rtStore!, ids, { ...onDemandOptions(keys, rtDeps), maxNew: RECOMMENDATION_RT_LOOKUPS })
     } catch (err) {
@@ -232,11 +232,14 @@ export async function handleRecommendations(
         }
       },
     }, { limit: SHARED_LIST_SIZE })
+    // Films on the list are left to their cards, which ask /api/rt: two lookups at once could save over each other.
+    const listed = new Set(items.map((m) => m.tmdbId))
+    const leftOut = unanswered.filter((f) => !listed.has(f.id))
     return {
       status: 200,
       body: { items, actorFilms },
       cacheControl: complete ? SHARED_CACHE : PARTIAL_LIST_CACHE,
-      ...(unanswered.length > 0 && { after: lookUpUnanswered }),
+      ...(leftOut.length > 0 && { after: lookUpLeftOut(leftOut) }),
     }
   } catch (err) {
     return { status: err instanceof UpstreamError ? err.status : 502, body: { error: 'recommendations_failed' } }
