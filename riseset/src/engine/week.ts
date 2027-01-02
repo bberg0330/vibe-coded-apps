@@ -7,6 +7,8 @@
  *   and a recovery night after every active night.
  * - Retinoids and exfoliating acids are night-only; at most one morning
  *   active (vitamin C first, else benzoyl peroxide).
+ * - A moisturiser or sunscreen with vitamin C keeps its everyday place, active
+ *   nights included; vitamin C there doesn't count as an active.
  * - Night and recovery steps never include an active cleanser; acid and
  *   benzoyl peroxide cleansers are morning-only.
  * - Pregnancy removes retinoids.
