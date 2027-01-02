@@ -1,5 +1,5 @@
 /**
- * The keys that play the piano, from its first C up, in semitones: the middle
+ * The keys that play the piano, in semitones up from the C they start on: the middle
  * row is the white keys and the row above it the black ones. By where they are
  * on the keyboard (`code`), with the letter printed there on a US one.
  */
@@ -25,11 +25,11 @@ const PLAYING_KEYS = [
 ] as const
 const OCTAVE_KEYS: Record<string, number> = { KeyZ: -1, KeyX: 1 }
 
-/** What to print on each piano key, by its distance from the first C in semitones. */
+/** What to print on each piano key, by its distance in semitones from the C the keyboard starts on. */
 export const COMPUTER_LETTERS: readonly string[] = PLAYING_KEYS.map(([, letter]) => letter)
 
 type Listeners = {
-  /** `code` tells the computer's keys apart; `semitones` is how far the note is above the first C. */
+  /** `code` tells the computer's keys apart; `semitones` is how far the note is above the C the keyboard starts on. */
   onPress: (code: string, semitones: number) => void
   onLift: (code: string) => void
   onMove: (octaves: number) => void
