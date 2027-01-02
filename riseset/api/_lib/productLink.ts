@@ -1,4 +1,4 @@
-import { activesInName, activesOnList, guessStep, mergeActives } from '../../src/lib/ingredients.js'
+import { activesInName, activesNamed, activesOnList, guessStep, isSelection, mergeActives } from '../../src/lib/ingredients.js'
 import type { LinkResult } from '../../src/lib/productLink.js'
 import { fetchPage, pageUrl, type Fetched } from './fetchPage.js'
 import type { Result } from './handlers.js'
@@ -35,13 +35,16 @@ export async function readLink(store: RisesetStore, input: unknown, open: (url: 
   const product = await inLibrary(store, name, brand)
   if (product) return answer({ kind: 'inLibrary', product })
 
-  const listed = page?.ingredients ? activesOnList(page.ingredients) : null
+  const text = page?.ingredients ?? ''
+  const listed = activesOnList(text)
+  // Part of a list can't show there are no actives, but one it names still counts.
+  const named = isSelection(text) ? [] : activesNamed(text)
   return answer({
     kind: 'found',
     name,
     brand,
     step: guessStep(name),
-    actives: mergeActives(listed ?? [], activesInName(name)),
+    actives: mergeActives(listed ?? named, activesInName(name)),
     ingredientsRead: listed !== null,
   })
 }

@@ -1,4 +1,4 @@
-import { MORNING_ACTIVES, NIGHT_ACTIVES, type ActiveClass, type Step } from '../engine/week.js'
+import { ACTIVES, STEPS, USAGES, type ActiveClass, type Step } from '../engine/week.js'
 import type { Product } from './shelf.js'
 
 /** A product read from its page, for the person to check before it's added. */
@@ -16,27 +16,29 @@ export type FoundProduct = {
 /** What a pasted link turned out to be. Nothing is saved yet. */
 export type LinkResult = { kind: 'inLibrary'; product: Product } | ({ kind: 'found' } & FoundProduct) | { kind: 'notProduct' }
 
-const STEPS: Step[] = ['cleanse', 'treat', 'moisturise', 'protect', 'other']
-const isStep = (v: unknown) => STEPS.includes(v as Step)
-const isActive = (v: unknown) => [...NIGHT_ACTIVES, ...MORNING_ACTIVES].includes(v as ActiveClass)
 const isText = (v: unknown) => typeof v === 'string'
+const isStep = (v: unknown) => STEPS.some((s) => s === v)
+const isActive = (v: unknown) => ACTIVES.some((a) => a === v)
+const isList = (v: unknown, each: (x: unknown) => boolean) => Array.isArray(v) && v.every(each)
+
+const isFound = (r: Record<string, unknown>) =>
+  isText(r.name) && (r.brand === null || isText(r.brand)) && isStep(r.step) && isList(r.actives, isActive) && typeof r.ingredientsRead === 'boolean'
+
+const isProduct = (p: Record<string, unknown>) =>
+  isText(p.id) && isText(p.name) && isText(p.brand) && isStep(p.step) && (p.activeClass === null || isActive(p.activeClass))
+  && isList(p.keyIngredients, isText) && USAGES.some((u) => u === p.defaultUsage)
 
 /** Whether an answer from `POST /api/link` has everything the screens read. */
 export function isLinkResult(data: unknown): data is LinkResult {
   const r = (data ?? {}) as Record<string, unknown>
-  switch (r.kind) {
-    case 'notProduct':
-      return true
-    case 'found':
-      return isText(r.name) && (r.brand === null || isText(r.brand)) && isStep(r.step) && Array.isArray(r.actives) && r.actives.every(isActive) && typeof r.ingredientsRead === 'boolean'
-    case 'inLibrary': {
-      const p = (r.product ?? {}) as Record<string, unknown>
-      return [p.id, p.name, p.brand, p.defaultUsage].every(isText) && isStep(p.step) && (p.activeClass === null || isActive(p.activeClass)) && Array.isArray(p.keyIngredients) && p.keyIngredients.every(isText)
-    }
-    default:
-      return false
-  }
+  if (r.kind === 'found') return isFound(r)
+  if (r.kind === 'inLibrary') return isProduct((r.product ?? {}) as Record<string, unknown>)
+  return r.kind === 'notProduct'
 }
+
+const FULL_LINK = /https?:\/\/[^\s/]+\.\S+/i
+const BARE_LINK = /^(?:[a-z\d-]+\.)+[a-z]{2,}\/\S*$/i
+const END_PUNCTUATION = /[).,;:!?'"”’\]>]+$/
 
 /**
  * The link in what someone typed or pasted, if there is one. Shop apps share
@@ -44,5 +46,7 @@ export function isLinkResult(data: unknown): data is LinkResult {
  * A bare "st.ives" is a search. Punctuation from the sentence around it isn't
  * part of the link.
  */
-export const linkIn = (text: string): string | null =>
-  (text.match(/https?:\/\/[^\s/]+\.\S+/i)?.[0] ?? text.match(/^\s*((?:[a-z\d-]+\.)+[a-z]{2,}\/\S*)\s*$/i)?.[1])?.replace(/[).,;:!?'"”’\]>]+$/, '') ?? null
+export function linkIn(text: string): string | null {
+  const link = text.match(FULL_LINK) ?? text.trim().match(BARE_LINK)
+  return link && link[0].replace(END_PUNCTUATION, '')
+}

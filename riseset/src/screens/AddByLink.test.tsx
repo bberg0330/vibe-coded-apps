@@ -128,10 +128,26 @@ describe('adding a product by link', () => {
     render(<AddProduct shelf={shelf} plan={plan} onAdded={() => {}} onClose={() => {}} />)
     type('shop.com/p/ni')
     type('shop.com/p/nig')
+    type('shop.com/p/nicg')
     await settle()
     expect(api).not.toHaveBeenCalled()
     await act(async () => { await vi.advanceTimersByTimeAsync(TYPED_LINK_DELAY_MS) })
     expect(api).toHaveBeenCalledTimes(1)
+  })
+
+  it('doesn’t add it twice after a lost answer and a look at the details', async () => {
+    const { onAdded } = await paste(found({ actives: [] }))
+    api.mockRejectedValueOnce(new Error('offline'))
+    click('Looks right, add it')
+    await act(async () => {})
+    click('Change details')
+    click('Back')
+    const after = [...shelf, row({ id: 'lost', name: 'Night Serum', brand: 'Acme' })]
+    api.mockResolvedValueOnce({ shelf: after })
+    click('Looks right, add it')
+    await act(async () => {})
+    expect(api.mock.calls.filter(([path]) => path === 'shelf')).toHaveLength(1)
+    expect(onAdded).toHaveBeenLastCalledWith(after)
   })
 
   it('keeps a correction made after a save whose answer was lost', async () => {

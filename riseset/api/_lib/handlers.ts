@@ -1,6 +1,6 @@
 import { CHECKIN_KINDS, FEEDBACK_MAX, FEEDBACK_TOPICS, WOULD_MISS, type WouldMiss } from '../../src/lib/feedback.js'
 import { isIrritated } from '../../src/lib/feeling.js'
-import { IRRITATION_PAUSE_NIGHTS, isNightActive, newSpell, planWeek, type ActiveClass, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
+import { ACTIVES, IRRITATION_PAUSE_NIGHTS, isNightActive, newSpell, planWeek, STEPS, USAGES, type ShelfItem, type Usage } from '../../src/engine/week.js'
 import { addDays, isoDay, parseDay, weekdayIndex } from '../../src/lib/days.js'
 import { isLastNightStill } from '../../src/lib/mode.js'
 import { BRAND_MAX, NAME_MAX } from './store.js'
@@ -13,9 +13,6 @@ const ok = (body: unknown): Result => ({ status: 200, body })
 const bad = (error: string): Result => ({ status: 400, body: { error } })
 const notFound = (error: string): Result => ({ status: 404, body: { error } })
 
-const STEPS: Step[] = ['cleanse', 'treat', 'moisturise', 'protect', 'other']
-const ACTIVES: ActiveClass[] = ['retinoid', 'aha', 'bha', 'vitamin_c', 'benzoyl_peroxide']
-const USAGES: Usage[] = ['auto', 'morning', 'night', 'as_needed', 'not_scheduled']
 const SKIN_TYPES = ['dry', 'normal', 'combination', 'oily', 'changes'] as const
 const CONCERNS = ['breakouts', 'texture', 'dark_spots', 'redness', 'dryness', 'oiliness', 'fine_lines', 'pores']
 const FEELINGS: Feeling[] = ['tight', 'red', 'breakout', 'fine']

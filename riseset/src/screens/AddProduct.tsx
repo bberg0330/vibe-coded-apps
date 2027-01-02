@@ -50,7 +50,7 @@ type Props = {
   onClose: () => void
 }
 
-/** Add a product by search or by name (Figma "Add product — …" screens). */
+/** Add a product by search, by link or by name (Figma "Add product — …" screens). */
 export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
   const [view, setView] = useState<View>({ kind: 'search' })
   const [saving, setSaving] = useState(false)
@@ -112,7 +112,12 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
   /** A failed try may have been saved with its answer lost, so leaving it shows what the server has. */
   const catchUp = () => { if (tried) savedShelf().then(onAdded, () => {}) }
 
-  const back = (to: View = { kind: 'search' }) => { catchUp(); setError(null); setTried(null); setView(to) }
+  /** Back to the search, or to an earlier screen (`to`) for the same product, which still counts as the same try. */
+  function back(to?: View) {
+    if (!to) { catchUp(); setTried(null) }
+    setError(null)
+    setView(to ?? { kind: 'search' })
+  }
 
   /** Adds a product that isn't in the catalogue. */
   const addCustom = (custom: Custom) => add({ custom }, { ...custom, brand: custom.brand ?? null, usage: 'auto' })
@@ -168,7 +173,11 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
   }
 }
 
-const isTyping = (before: string, after: string) => after.slice(0, -1) === before || before.slice(0, -1) === after
+/** One letter added or removed, anywhere: typing, rather than a paste. */
+function isOneLetterEdit(before: string, after: string) {
+  const [short, long] = before.length < after.length ? [before, after] : [after, before]
+  return long.length === short.length + 1 && [...long].some((_, i) => long.slice(0, i) + long.slice(i + 1) === short)
+}
 
 /** Debounced search of the catalogue, or a look at a pasted product link; products already on the shelf can't be added twice. */
 function Search({ shelf, onCancel, onPick, onFound, onByName }: {
@@ -182,7 +191,7 @@ function Search({ shelf, onCancel, onPick, onFound, onByName }: {
   const [results, setResults] = useState<{ query: string; products: Product[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notProduct, setNotProduct] = useState(false)
-  /** The last change was more than one letter added or removed at the end. */
+  /** The last change was more than one letter. */
   const [pasted, setPasted] = useState(false)
   const q = query.trim()
   const link = linkIn(q)
@@ -243,7 +252,7 @@ function Search({ shelf, onCancel, onPick, onFound, onByName }: {
             aria-describedby={notProduct ? 'link-error' : q.length < 2 ? 'link-help' : undefined}
             autoFocus
             value={query}
-            onChange={(e) => { setPasted(!isTyping(query, e.target.value)); setQuery(e.target.value) }}
+            onChange={(e) => { setPasted(!isOneLetterEdit(query, e.target.value)); setQuery(e.target.value) }}
           />
         </label>
         {q.length < 2 && <p id="link-help" className="footnote secondary">Paste the link to a product page from a brand or shop.</p>}

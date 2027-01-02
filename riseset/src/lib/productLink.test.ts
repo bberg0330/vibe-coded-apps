@@ -27,6 +27,7 @@ describe('checking the server’s answer', () => {
       null, undefined, {}, 'x', { kind: 'found' }, { kind: 'inLibrary' },
       { ...found, step: 'polish' }, { ...found, actives: ['zinc'] }, { ...found, brand: {} }, { ...found, ingredientsRead: undefined },
       { kind: 'inLibrary', product: { ...product, keyIngredients: undefined } },
+      { kind: 'inLibrary', product: { ...product, defaultUsage: 'sometimes' } },
     ]
     for (const b of bad) expect(isLinkResult(b)).toBe(false)
   })
