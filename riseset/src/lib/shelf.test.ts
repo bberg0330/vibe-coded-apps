@@ -27,6 +27,12 @@ describe('shelf', () => {
     expect(s.get('patch')).toMatchObject({ label: 'As needed', tone: 'addon' })
   })
 
+  it('schedules a vitamin C moisturiser and sunscreen like any other', () => {
+    const s = schedules([basics[0], row({ id: 'c-cream', step: 'moisturise', activeClass: 'vitamin_c' }), row({ id: 'c-spf', step: 'protect', activeClass: 'vitamin_c' })], ctx(now))
+    expect(s.get('c-cream')).toMatchObject({ label: 'Daily' })
+    expect(s.get('c-spf')).toMatchObject({ label: 'Mornings' })
+  })
+
   it('marks a retinoid as not scheduled when pregnancy might apply', () => {
     const shelf = [...basics, row({ id: 'retinal', step: 'treat', activeClass: 'retinoid' })]
     expect(schedules(shelf, ctx(now, true)).get('retinal')).toMatchObject({ label: 'Not scheduled', filters: [] })
