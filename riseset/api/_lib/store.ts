@@ -46,9 +46,15 @@ export type ShelfPatch = Partial<{ usage: Usage; inUse: boolean } & PlanDates>
 /** Other products to retire in the same transaction, from `on`. */
 export type Retire = { ids: string[]; on: string }
 
+/** A product someone added by name or by link. */
+export type CustomProduct = { name: string; brand?: string; step: Step; activeClass: ActiveClass | null }
+
 export type NewShelfItem =
   | { productId: string; usage?: Usage }
-  | { custom: { name: string; brand?: string; step: Step; activeClass: ActiveClass | null }; usage?: Usage }
+  | { custom: CustomProduct; usage?: Usage }
+
+/** A product added by link, for the owner to review for the library. Never says who added it. */
+export type Suggestion = { link: string; name: string; brand: string | null; step: Step; activeClass: ActiveClass | null; ingredients: string | null }
 
 export type Feeling = 'tight' | 'red' | 'breakout' | 'fine'
 export type FeedbackKind = 'note' | CheckinKind
@@ -57,8 +63,8 @@ export type FeedbackContext = { screen?: string; version?: string; userAgent?: s
 export type NewFeedback = { kind: FeedbackKind; body: string; wouldMiss: WouldMiss | null; topic: FeedbackTopic | null; context: FeedbackContext }
 
 /**
- * Everything the API reads and writes. Every method takes the signed-in
- * user's id and only ever touches that user's rows.
+ * Everything the API reads and writes. Every method about a person takes the
+ * signed-in user's id and only ever touches that user's rows.
  */
 export interface RisesetStore {
   getProfile(userId: string): Promise<Profile | null>
@@ -66,6 +72,8 @@ export interface RisesetStore {
   updateProfile(userId: string, patch: Partial<Profile>): Promise<Profile>
   searchProducts(query: string, limit: number): Promise<Product[]>
   getProduct(productId: string): Promise<Product | null>
+  /** Keeps the first suggestion for each link; later ones change nothing. */
+  addSuggestion(suggestion: Suggestion): Promise<void>
   listShelf(userId: string): Promise<ShelfRow[]>
   /** Adds an item and retires others: both happen or neither does. */
   addShelfItem(userId: string, item: NewShelfItem & { usage: Usage; startedOn: string }, retire?: Retire): Promise<ShelfRow>

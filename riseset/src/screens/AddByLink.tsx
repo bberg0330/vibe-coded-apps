@@ -46,6 +46,7 @@ export function CheckDetails({ found, saving, error, onBack, onAdd, onChange }: 
         <p className="headline note__title">Check it against the packaging</p>
         <p className="subheadline note__body">Shop pages can be out of date. Riseset uses strong actives to plan your nights, so it’s worth a quick look.</p>
       </div>
+      <p className="footnote secondary">We may add this product to the Riseset library. We never share who added it.</p>
       <div className="footer footer--sticky">
         {error && <p role="alert" className="field-error">{error}</p>}
         <Button disabled={saving} onClick={onAdd}>{saving ? 'Adding…' : 'Looks right, add it'}</Button>
