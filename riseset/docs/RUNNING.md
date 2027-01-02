@@ -67,6 +67,21 @@ Every product added by link from the check screen is kept once in `product_sugge
 
 Products already on people's shelves stay as they are.
 
+## Sign-in
+
+Email and password, for invited testers only. An emailed link can't sign in the iPhone Home Screen app, because links open in the browser and the two don't share a sign-in.
+
+- **Add a tester:** Supabase → Authentication → Users → *Add user*, with *Auto Confirm User* on. New sign-ups stay turned off under Authentication → Sign In / Providers.
+- **Change a password:** in the Supabase SQL editor, then delete the query, since the editor can save it. Never put a password in chat, a commit or an issue.
+
+  ```sql
+  update auth.users
+  set encrypted_password = extensions.crypt('a long password', extensions.gen_salt('bf'))
+  where email = 'the tester''s address';
+  ```
+
+- **Before inviting more people:** add a way to reset a password or sign in with an emailed code. Both need a custom email sender or a paid Supabase plan.
+
 ## Environment variables
 
 Set on the `riseset` Vercel project (all environments):
@@ -75,8 +90,8 @@ Set on the `riseset` Vercel project (all environments):
 |---|---|---|
 | `SUPABASE_URL` | `api/_lib/supabaseStore.ts` | Project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | `api/_lib/supabaseStore.ts` | **Sensitive.** Add it in Vercel → Settings → Environment Variables. Without it every API route answers 503. |
-| `VITE_SUPABASE_URL` | browser sign-in (next PR) | Project URL |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | browser sign-in (next PR) | Publishable key; safe in the browser because RLS blocks direct table access |
+| `VITE_SUPABASE_URL` | browser sign-in (`src/lib/supabase.ts`) | Project URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | browser sign-in (`src/lib/supabase.ts`) | Publishable key; safe in the browser because RLS blocks direct table access |
 
 ## API
 

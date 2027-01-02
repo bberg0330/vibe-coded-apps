@@ -160,7 +160,6 @@ body {
 .caption { font: var(--text-caption); margin: 0; }
 .secondary { color: var(--label-secondary); }
 .centered { text-align: center; }
-.icon-accent { color: var(--accent); }
 .active-text { color: var(--active); }
 .recover-text { color: var(--recover); }
 
