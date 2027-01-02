@@ -32,7 +32,7 @@ export const TYPED_LINK_DELAY_MS = 1500
 
 type View = { kind: 'search' } | { kind: 'confirm'; product: Product }
   /** `from` is where Back goes, when that isn't the search. */
-  | { kind: 'byName'; start?: Partial<Custom>; from?: View }
+  | { kind: 'byName'; start?: Partial<Custom>; source?: Source; from?: View }
   | { kind: 'check'; found: FoundProduct; source: Source; from?: View }
   | { kind: 'ingredients'; found: FoundProduct; source: Source; text: string }
   | { kind: 'alreadyHave'; body: AddBody; product: NewProduct; owned: ShelfRow[] }
@@ -131,10 +131,14 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
   /** Adds a product that isn't in the catalogue. */
   const addCustom = (custom: Custom, source?: Source) => add({ custom, ...source }, { ...custom, brand: custom.brand ?? null, usage: 'auto' })
 
-  /** The form, filled in with what a link told us. Without a name, the step was only a guess. */
-  const fillIn = (found: FoundProduct, from?: View) => {
+  /**
+   * The form, filled in with what a link told us. Without a name, the step was
+   * only a guess. Only the check screen says the product may join the library,
+   * so only it passes on the `source`.
+   */
+  const fillIn = (found: FoundProduct, from?: View, source?: Source) => {
     setError(null)
-    setView({ kind: 'byName', start: { ...customFrom(found), ...(!found.name && { step: undefined }) }, from })
+    setView({ kind: 'byName', start: { ...customFrom(found), ...(!found.name && { step: undefined }) }, source, from })
   }
 
   /** Shows a product read from a link. One with no name needs the form, and one with no list needs the list. */
@@ -150,10 +154,9 @@ export function AddProduct({ shelf, plan, onAdded, onClose }: Props) {
     case 'confirm':
       return <Confirm product={view.product} saving={saving} error={error} onBack={() => back()} onAdd={(usage) => add({ productId: view.product.id, usage }, { ...view.product, usage })} />
     case 'byName':
-      // Only the check screen says the product may join the library, so only one that was there is suggested.
-      return <ByName start={view.start} saving={saving} error={error} onBack={() => back(view.from)} onAdd={(custom) => addCustom(custom, view.from?.kind === 'check' ? view.from.source : undefined)} />
+      return <ByName start={view.start} saving={saving} error={error} onBack={() => back(view.from)} onAdd={(custom) => addCustom(custom, view.source)} />
     case 'check':
-      return <CheckDetails found={view.found} saving={saving} error={error} onBack={() => back(view.from)} onAdd={() => addCustom(customFrom(view.found), view.source)} onChange={() => fillIn(view.found, view)} />
+      return <CheckDetails found={view.found} saving={saving} error={error} onBack={() => back(view.from)} onAdd={() => addCustom(customFrom(view.found), view.source)} onChange={() => fillIn(view.found, view, view.source)} />
     case 'ingredients':
       return (
         <PasteIngredients
