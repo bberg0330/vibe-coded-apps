@@ -5,7 +5,7 @@
 import figma from 'figma'
 
 const instance = figma.selectedInstance
-const isPressed = instance.getEnum('State', { Rest: '', Pressed: ' isPressed' })
+const state = instance.getEnum('State', { Rest: 'rest', Pressed: 'pressed', Right: 'right', Wrong: 'wrong' })
 const computerLetter = instance.getBoolean('Show computer key')
   ? ` computerLetter="${instance.getString('Computer key')}"`
   : ''
@@ -14,6 +14,6 @@ const computerLetter = instance.getBoolean('Show computer key')
 export default {
   id: 'PianoKey',
   imports: ["import { PianoKey } from '../components/PianoKey'"],
-  example: figma.code`<PianoKey place={place}${isPressed}${computerLetter} onTap={() => tap(place.midi)} />`,
+  example: figma.code`<PianoKey place={place} state="${state}"${computerLetter} onTap={() => tap(place.midi)} />`,
   metadata: { nestable: true },
 }

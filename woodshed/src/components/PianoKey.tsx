@@ -1,38 +1,40 @@
 import type { CSSProperties } from 'react'
 import { keyName, MIDDLE_C, type PianoKeyPlace } from '../music/keyboard'
-import { SharpSign } from './icons'
+import { CheckIcon, CrossIcon, SharpSign } from './icons'
+
+/** `right` and `wrong` grade a note the learner played. */
+export type KeyState = 'rest' | 'pressed' | 'right' | 'wrong'
 
 type Props = {
   place: PianoKeyPlace
-  isPressed: boolean
+  state: KeyState
   /** The computer's key that plays it, once that keyboard is in use. */
   computerLetter?: string
-  /** Plays it for someone who can't hold it down, such as with a screen reader. */
-  onTap: () => void
+  /** Plays it for someone who can't hold it down, such as with a screen reader. Left out on a piano that only shows notes. */
+  onTap?: () => void
 }
 
 /**
  * One key of the piano (Figma "Piano key"). A C always shows its name, any
- * other key only while pressed, when a dot marks it too. CSS classes:
- * .piano-key, .piano-key--black and .piano-key--pressed
+ * other key only while pressed or graded, when a dot, check or ✕ marks it too.
+ * CSS classes: .piano-key, .piano-key--black, .piano-key--pressed,
+ * .piano-key--right and .piano-key--wrong
  */
-export function PianoKey({ place, isPressed, computerLetter, onTap }: Props) {
+export function PianoKey({ place, state, computerLetter, onTap }: Props) {
   const { midi, pitch, isBlack, whiteKeysBefore } = place
-  const showsName = isPressed || (pitch.letter === 'C' && !isBlack)
+  const showsName = state !== 'rest' || (pitch.letter === 'C' && !isBlack)
   const isMiddleC = midi === MIDDLE_C
-  const classes = ['piano-key', isBlack && 'piano-key--black', isPressed && 'piano-key--pressed']
-  return (
-    <button
-      type="button"
-      className={classes.filter(Boolean).join(' ')}
-      style={{ '--white-keys-before': whiteKeysBefore } as CSSProperties}
-      data-midi={midi}
-      aria-label={keyName(midi)}
-      // A press by finger or mouse is the piano's to handle. Only other ways of pressing a button count 0 clicks.
-      onClick={({ detail }) => detail === 0 && onTap()}
-    >
+  const classes = ['piano-key', isBlack && 'piano-key--black', state !== 'rest' && `piano-key--${state}`]
+  const looks = {
+    className: classes.filter(Boolean).join(' '),
+    style: { '--white-keys-before': whiteKeysBefore } as CSSProperties,
+  }
+  const face = (
+    <>
       {computerLetter && <span className="piano-key__computer">{computerLetter}</span>}
-      {isPressed && <span className="piano-key__dot" />}
+      {state === 'pressed' && <span className="piano-key__dot" />}
+      {state === 'right' && <CheckIcon className="piano-key__grade" />}
+      {state === 'wrong' && <CrossIcon className="piano-key__grade" />}
       <span className="piano-key__name">
         {showsName && isMiddleC && <span className="piano-key__middle">Middle</span>}
         {showsName && (
@@ -42,6 +44,19 @@ export function PianoKey({ place, isPressed, computerLetter, onTap }: Props) {
           </span>
         )}
       </span>
+    </>
+  )
+  if (!onTap) return <div {...looks}>{face}</div>
+  return (
+    <button
+      type="button"
+      {...looks}
+      data-midi={midi}
+      aria-label={keyName(midi)}
+      // A press by finger or mouse is the piano's to handle. Only other ways of pressing a button count 0 clicks.
+      onClick={({ detail }) => detail === 0 && onTap()}
+    >
+      {face}
     </button>
   )
 }
