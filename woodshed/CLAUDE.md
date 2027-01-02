@@ -74,6 +74,7 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - **The microphone hears the speakers.** While it is grading, silence reference notes and show the metronome visually, unless the user says they have headphones on. On iPhone and iPad, playback can also get quieter while the microphone is open, so close it when an exercise ends.
 - **Two listeners.** YIN names single notes. For chords, `engine/` compares the strum's chroma with chord templates, to check the chord an exercise asked for (and say which notes are missing) or to name what was played. Show the closest matches when the top two are near: in planning tests G7 was usually heard as G, because only one string plays its seventh.
 - **Strings ring on.** Two notes at once read as a third, lower note nobody played, so `input/listener.ts` cancels the notes still ringing before it names a new one. Known limit: a note one octave, two octaves, or an octave and a fifth above a ringing note (low E to high E, for example) is heard as the ringing note plucked again. Keep those jumps out of single-note drills, or ask the learner to stop the string first. Low strings ringing together can also be misheard.
+- **A finger coming off a string sounds the open string** (F lifted gives an E nobody plucked). The listener reports such a note with `wasPlucked: false`, and the drill ignores it when it is lower than the last note. Only lower ones, because a real pluck much softer than the last can be mistaken for a lift.
 - **Test the listener on real recordings when its rules change.** Made-up plucks (`input/testSounds.ts`) run in CI but are kinder than a guitar. The notes used so far are the `tonejs-instrument-guitar-acoustic-mp3` npm package, mixed so that they overlap; keep recordings out of the repo. Include long waits after the last note: beginners take their time, and old strings are misheard then.
 - **The tuner follows the listener, not the raw sound.** A `PitchReading` is only the newest note's pitch, with older strings cancelled; the raw pitch jumps to an overtone as a thick string fades. The tuner never says to tighten a string that is more than two semitones out without first asking whether it is the right one, because tightening the wrong string can snap it. A reading counts only after a new pluck, since older strings ring on; one that is exactly an overtone interval below the string asked for means a ringing string is drowning it out.
 - **The app's own sound is always in tune.** Ignore the microphone while a reference note plays (`hooks/useTuner.ts`).
@@ -88,6 +89,14 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - **One learner, no sign-in.** The user is Woodshed's only user, so there are no accounts and no sign-in screen. The cloud copy still has to be closed to strangers: how is undecided until Phase 1 step 7, and needs the user's approval.
 - **Supabase project:** undecided until Phase 1 step 7, the first step that needs one. Keep Woodshed out of Movie Night's project, because that is the app in daily use. Proposed: share Riseset's while both are in development. In a shared project, Woodshed's tables start with `woodshed_`, and its migrations touch nothing else.
 
+## The drill
+
+- **It waits for the right note, however many tries it takes.** `engine/drill.ts` holds the rules and `hooks/useDrill.ts` joins them to the microphone and the store. A right note stays marked for 900 ms; playing the next one sooner counts, so nobody has to wait.
+- **What counts as a miss:** a wrong note, the right letter in the wrong octave, and "Show me where". A missed note comes up more often next time.
+- **Each answer is saved as its note is played right,** so stopping early loses nothing. If saving fails, practice goes on and the result says so.
+- **The drill outlives the microphone.** If it drops out, the learner returns to the same note. It closes when the drill ends.
+- **Until there are lessons** (Phase 1 step 8), Home offers one drill of E, F and G. The finish button says "Done", and becomes "Back to lessons" then; "Show me where" does the teaching.
+
 ## UI
 
 - **The look is a lamp-lit practice shed:** dark green felt, sheet music on spruce-coloured paper, and the marigold lamp colour (`accent/lamp`) for what to do next, so a screen has at most one button in it. Colour, spacing and type tokens live in `src/styles.css`.
@@ -101,7 +110,7 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - Correct and wrong always carry a second cue besides green and red (an icon, shape or label).
 - The practice view shows the exercise, the instrument, tempo and progress. Everything else waits until the exercise ends.
 - **`notation/layout.ts` decides where things go; VexFlow only draws them there.** Its rules are in staff spaces, so they serve every size, and it returns plain numbers to unit-test. VexFlow measures text through canvas, which jsdom lacks, so check `notation/engrave.ts` in headless Chromium.
-- **A staff is sized by CSS.** A screen gives `Staff` its height and may set `--staff-space`; music that doesn't fit shrinks. VexFlow and Bravura load with the first staff shown.
+- **A staff is sized by CSS.** A screen gives `Staff` its height and may set `--staff-space`; music that doesn't fit shrinks. VexFlow and Bravura load with the first staff shown; if they can't, `onLoadFailed` is called, and showing a new `Staff` tries again.
 - **A grand staff takes one note at a time, on either staff.** Each note names its staff, because middle C can be written on both. Go no lower than B3 on the treble staff and no higher than D4 on the bass: past that a note runs into the names lessons print between the staffs. Two hands at once comes in Phase 4; its screens are already designed.
 - **The grand staff is twice as tall, so phones drop the on-screen piano for it.** Held sideways, the paper fills the screen below the top bar, which then carries the feedback (Figma's Feedback bar). "Show me where" shows the key instead.
 
@@ -114,6 +123,7 @@ File `AyqatTUabGSfuEqwxhRQB1` (Woodshed — App Design, Framebridge workspace). 
 - The staffs in the screens are hand-drawn stand-ins for what `Staff` draws: match their sizes, marks and spacing, not each note's exact pixel.
 - `03 Screens`: iPad and Mac, iPhone landscape, iPhone portrait.
 - `04 Flows`: the order of the first-notes screens.
+- Screens named "once there are lessons" are Phase 1 step 8's; the ones beside them without that are what the app shows now. Fretboard and the drill's progress bar are drawn in the screens, not components.
 - The app icon (`App icon` in `02 Components`) is drawn in `public/favicon.svg`. After changing it, render `favicon-32.png` from it, and `apple-touch-icon.png` (180px) without the rounded corners: iPhone rounds them itself, and older ones ignore SVG icons.
 
 ## Roadmap
