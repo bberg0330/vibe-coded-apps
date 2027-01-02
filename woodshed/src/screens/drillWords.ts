@@ -1,55 +1,77 @@
+import type { FeedbackState } from '../components/Feedback'
 import { isJustRight, missedCards, streak, type Drill } from '../engine/drill'
 import { easiestPlace, fretName, type FretPlace } from '../music/fretboard'
-import { spokenList, spokenName, type Pitch } from '../music/pitch'
+import { wherePianoKey, type PianoKeyPlace } from '../music/keyboard'
+import { spokenList, spokenName, toMidi, type Pitch } from '../music/pitch'
 import { ordinal, STANDARD_TUNING, stringOrdinal, type GuitarString } from '../music/tuning'
 
-type Words = { state: 'listening' | 'right' | 'wrong'; headline: string; detail: string }
+type Words = {
+  state: FeedbackState
+  headline: string
+  detail: string
+  /** The same on one line, or null while there is nothing to say yet. */
+  line: string | null
+}
 
-/** What the drill says about the note just played, and what to do next. */
-export function drillWords(drill: Drill): Words {
+/** Where a note is played, in words that go after "You want E: " and "You want the higher one, ". */
+type Where = { find: string; place: string; octavePlace: string }
+
+/**
+ * What the drill says about the note just played, and what to do next. `keys`
+ * are the on-screen piano's, if that is being played and not the guitar.
+ */
+export function drillWords(drill: Drill, keys: readonly PianoKeyPlace[] | null = null): Words {
   const { cards, position, heard, isRepeat, showsWhere, isJustShown } = drill
   const asked = cards[position]!.pitch
   const name = spokenName(asked)
-  const place = easiestPlace(asked, STANDARD_TUNING)!
+  const where = keys ? whereOnPiano(asked, keys) : whereOnGuitar(asked)
+  const waiting = keys ? 'ready' : 'listening'
 
   if (isJustRight(drill)) {
     const inARow = streak(drill)
-    return {
-      state: 'right',
-      headline: `Yes, that’s ${name}`,
-      detail:
-        inARow > 1
-          ? `${inARow} in a row.`
-          : position + 1 < cards.length
-            ? 'On to the next one.'
-            : 'That was the last one.',
-    }
+    const headline = `Yes, that’s ${name}`
+    const next = position + 1 < cards.length ? 'On to the next one.' : 'That was the last one.'
+    return { state: 'right', headline, detail: inARow > 1 ? `${inARow} in a row.` : next, line: headline }
   }
   if (showsWhere && (isJustShown || !heard)) {
-    return { state: 'listening', headline: `Find ${name} here`, detail: howToPlay(place) }
+    const headline = `Find ${name} here`
+    return { state: waiting, headline, detail: where.find, line: headline }
   }
   if (!heard) {
-    return { state: 'listening', headline: 'Play the marked note', detail: 'Take your time. I’ll wait.' }
+    const detail = 'Take your time. I’ll wait.'
+    return { state: waiting, headline: 'Play the marked note', detail, line: null }
   }
   if (heard.outcome === 'octave') {
     const [was, want] = heard.played.octave < asked.octave ? ['lower', 'higher'] : ['higher', 'lower']
-    return isRepeat
-      ? {
-          state: 'wrong',
-          headline: `I still hear the ${was} ${name}`,
-          detail: 'Rest your hand on the strings to quiet them. Then try again.',
-        }
-      : {
-          state: 'wrong',
-          headline: `That was a ${was} ${name}`,
-          detail: `You want the ${want} one, on the ${stringName(place.string)}.`,
-        }
+    const isRinging = isRepeat && !keys
+    const headline = isRinging ? `I still hear the ${was} ${name}` : `That was a ${was} ${name}`
+    const detail = isRinging
+      ? 'Rest your hand on the strings to quiet them. Then try again.'
+      : `You want the ${want} one, ${where.octavePlace}.`
+    return { state: 'wrong', headline, detail, line: `${headline}. Go ${want}.` }
   }
+  const headline = `That was ${spokenName(heard.played)}`
   return {
     state: 'wrong',
-    headline: `That was ${spokenName(heard.played)}`,
-    detail: `You want ${name}: the ${stringName(place.string)}, ${fretName(place)}.`,
+    headline,
+    detail: `You want ${name}: ${where.place}.`,
+    line: `${headline}. You want ${name}.`,
   }
+}
+
+function whereOnGuitar(pitch: Pitch): Where {
+  const place = easiestPlace(pitch, STANDARD_TUNING)!
+  const string = stringName(place.string)
+  return {
+    find: howToPlay(place),
+    place: `the ${string}, ${fretName(place)}`,
+    octavePlace: `on the ${string}`,
+  }
+}
+
+function whereOnPiano(pitch: Pitch, keys: readonly PianoKeyPlace[]): Where {
+  const place = wherePianoKey(toMidi(pitch), keys)
+  return { find: `It’s ${place}.`, place, octavePlace: place }
 }
 
 function howToPlay({ string, fret }: FretPlace): string {

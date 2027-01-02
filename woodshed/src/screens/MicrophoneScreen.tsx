@@ -5,11 +5,13 @@ type Props = {
   /** Why the last try failed, or null before the first one. */
   problem: MicrophoneProblem | null
   onTurnOn: () => void
+  /** Offers the on-screen piano instead, where it will do. */
+  onUsePiano?: () => void
   onBack: () => void
 }
 
 /** Asks for the microphone, and says what to do when it can't be used. CSS class: .message */
-export function MicrophoneScreen({ problem, onTurnOn, onBack }: Props) {
+export function MicrophoneScreen({ problem, onTurnOn, onUsePiano, onBack }: Props) {
   const { title, body } = words(problem, browserName(navigator.userAgent))
   return (
     <main className="screen">
@@ -21,7 +23,14 @@ export function MicrophoneScreen({ problem, onTurnOn, onBack }: Props) {
       <div className="message" role={problem ? 'alert' : undefined}>
         <h1 className="message__title">{title}</h1>
         <p className="message__body">{body}</p>
-        <Button onClick={onTurnOn}>{problem ? 'Try again' : 'Turn on microphone'}</Button>
+        <div className="message__actions">
+          <Button onClick={onTurnOn}>{problem ? 'Try again' : 'Turn on microphone'}</Button>
+          {onUsePiano && (
+            <Button variant="secondary" onClick={onUsePiano}>
+              Use the on-screen piano
+            </Button>
+          )}
+        </div>
       </div>
     </main>
   )

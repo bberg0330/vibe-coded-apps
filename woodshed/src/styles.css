@@ -210,6 +210,12 @@ button {
   font: var(--type-body-large);
 }
 
+.message__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-16);
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .screen {
     gap: var(--space-8);
@@ -343,6 +349,20 @@ button {
 .feedback--wrong .feedback__icon,
 .feedback--wrong .feedback__headline {
   color: var(--feedback-wrong);
+}
+
+/* On one line. --letters is how many it has, each about 0.54em wide. */
+.feedback-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  container-type: inline-size;
+}
+
+.feedback-bar .feedback__headline {
+  font: var(--type-title-small);
+  font-size: min(24px, calc((100cqw - 42px) / (var(--letters) * 0.54)));
+  white-space: nowrap;
 }
 
 @media (orientation: landscape) and (max-height: 500px), (orientation: portrait) and (max-width: 600px) {
@@ -869,7 +889,8 @@ button {
   transform: translateX(-50%);
 }
 
-.piano-key--pressed {
+.piano-key--pressed,
+.piano-key--shown {
   background: var(--accent-lamp);
   color: var(--accent-on-lamp);
 }
@@ -926,6 +947,11 @@ button {
   background: currentColor;
 }
 
+.piano-key__pointer {
+  width: 22px;
+  height: 16px;
+}
+
 .piano-key__grade {
   width: 24px;
   height: 24px;
@@ -948,6 +974,11 @@ button {
     gap: 2px;
     padding-inline: 1px;
   }
+
+  .piano-key__pointer {
+    width: 18px;
+    height: 13px;
+  }
 }
 
 @media (orientation: portrait) and (max-width: 600px) {
@@ -956,6 +987,11 @@ button {
 
     gap: 2px;
     padding-inline: 1px;
+  }
+
+  .piano-key__pointer {
+    width: 18px;
+    height: 13px;
   }
 }
 
@@ -1291,6 +1327,10 @@ button {
   align-self: center;
 }
 
+.drill__help--away {
+  visibility: hidden;
+}
+
 .drill .piano,
 .drill .fretboard {
   grid-area: instrument;
@@ -1360,12 +1400,25 @@ button {
     margin-inline: 0;
   }
 
+  .drill--piano {
+    grid-template:
+      'top' auto
+      'staff' minmax(140px, 7fr)
+      'instrument' minmax(104px, 6fr)
+      / 100%;
+  }
+
   .drill .fretboard {
     max-height: none;
   }
 
   .drill__top {
     gap: var(--space-16);
+  }
+
+  .drill__message {
+    flex: 1;
+    min-width: 0;
   }
 
   .drill__progress {

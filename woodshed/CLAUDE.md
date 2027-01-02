@@ -91,10 +91,12 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 
 ## The drill
 
-- **It waits for the right note, however many tries it takes.** `engine/drill.ts` holds the rules and `hooks/useDrill.ts` joins them to the microphone and the store. A right note stays marked for 900 ms; playing the next one right sooner counts, so nobody has to wait, and a wrong one is ignored until then.
+- **It waits for the right note, however many tries it takes.** `engine/drill.ts` holds the rules and `hooks/useDrill.ts` joins them to the clock and the store. A right note stays marked for 900 ms; playing the next one right sooner counts, so nobody has to wait, and a wrong one is ignored until then.
 - **What counts as a miss:** a wrong note, the right letter in the wrong octave, and "Show me where". A missed note comes up more often next time.
 - **Each answer is saved as its note is played right,** so stopping early loses nothing. If saving fails, practice goes on and the result says so.
-- **The drill outlives the microphone.** If it drops out, the learner returns to the same note. It closes when the drill ends.
+- **One instrument is heard at a time.** The microphone screen also offers the on-screen piano, which plays the drill with the microphone off. With the guitar, the piano only shows which note was played.
+- **The drill outlives the microphone.** If it drops out, the learner returns to the same note, on the guitar or the piano. It closes when the drill ends.
+- **The piano stays put while it is played.** In the drill it has no Lower and Higher, so its keys (`PIANOS` in `PianoPractice.tsx`) must reach every note in the deck.
 - **Until there are lessons** (Phase 1 step 8), Home offers one drill of E, F and G. The finish button says "Done", and becomes "Back to lessons" then; "Show me where" does the teaching.
 
 ## UI
@@ -119,7 +121,7 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 File `AyqatTUabGSfuEqwxhRQB1` (Woodshed — App Design, Framebridge workspace). The CSS tokens in `src/styles.css` mirror its variables by name (`paper/ink` becomes `--paper-ink`). The repo-root "Design first" rule applies to every screen.
 
 - `01 Foundations`: Color (one mode, **Green felt**) and Layout variables, and text styles (Caprasimo for display, Instrument Sans for UI).
-- `02 Components`: Button, Lesson Row, String Button, Feedback, Piano key, Piano. Button and Feedback have a Compact size: Feedback's is for every phone, Button's for a phone held sideways. Feedback bar is for the grand staff drill on a phone held sideways; its React component comes with that drill. Code Connect publishes from `figma.config.json` here.
+- `02 Components`: Button, Lesson Row, String Button, Feedback, Piano key, Piano. Button and Feedback have a Compact size: Feedback's is for every phone, Button's for a phone held sideways. Feedback bar is for a phone held sideways, in the piano drill and later the grand staff one; React has no `Detail` in it yet, which only the grand staff uses. Code Connect publishes from `figma.config.json` here.
 - The staffs in the screens are hand-drawn stand-ins for what `Staff` draws: match their sizes, marks and spacing, not each note's exact pixel.
 - `03 Screens`: iPad and Mac, iPhone landscape, iPhone portrait.
 - `04 Flows`: the order of the first-notes screens.

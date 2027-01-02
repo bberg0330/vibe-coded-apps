@@ -1,19 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createDeviceProgressStore } from '../data/deviceProgressStore'
 import { cardId, type Card } from '../engine/cards'
-import {
-  hideWhere,
-  isFinished,
-  isJustRight,
-  moveOn,
-  play,
-  showWhere,
-  startDrill,
-  type Drill,
-} from '../engine/drill'
+import { hideWhere, isJustRight, moveOn, play, showWhere, startDrill, type Drill } from '../engine/drill'
 import { makeExercise } from '../engine/exercise'
 import { reviewCards, type Answer } from '../engine/schedule'
-import { useMicrophone } from './useMicrophone'
+import type { NoteEvent } from '../input/noteSource'
+import type { InstrumentKind } from '../music/instrument'
 
 /** How long a right note stays marked before the next one is asked for. */
 const MARKED_MS = 900
@@ -21,13 +13,11 @@ const MARKED_MS = 900
 const store = createDeviceProgressStore()
 
 /**
- * A drill on a guitar heard by the microphone. Every note played right is saved
- * at once, so stopping early loses nothing. If the microphone goes away, the
- * drill waits on the same note until it is back. Nothing counts while there is
- * no music to read.
+ * A drill, its rules joined to the clock and the store. Give every note that is
+ * played to `hear`. One played right is saved at once, so stopping early loses
+ * nothing.
  */
-export function useDrill(deck: readonly Card[], length: number, hasMusic: boolean) {
-  const { microphone, problem, turnOn, turnOff } = useMicrophone()
+export function useDrill(deck: readonly Card[], length: number) {
   const [drill, setDrill] = useState<Drill | null>(null)
   const [hasUnsaved, setHasUnsaved] = useState(false)
   /** The newest drill, for notes that come faster than React draws. */
@@ -54,11 +44,11 @@ export function useDrill(deck: readonly Card[], length: number, hasMusic: boolea
     setHasUnsaved(false)
   }
 
-  function save(card: Card, firstTry: boolean) {
+  function save(card: Card, instrument: InstrumentKind, firstTry: boolean) {
     const answer: Answer = {
       id: crypto.randomUUID(),
       cardId: cardId(card),
-      instrument: 'guitar',
+      instrument,
       firstTry,
       at: Date.now(),
     }
@@ -68,48 +58,32 @@ export function useDrill(deck: readonly Card[], length: number, hasMusic: boolea
     )
   }
 
-  useEffect(() => {
-    if (!hasMusic) return
-    return microphone?.onNote((note) => {
-      const before = latest.current
-      if (note.type !== 'on' || !before) return
-      const after = play(before, 'guitar', note)
-      change(after)
-      if (after.firstTries.length > before.firstTries.length) {
-        save(after.cards[after.position]!, after.firstTries[after.position]!)
-      }
-    })
-  }, [microphone, hasMusic])
+  function hear(instrument: InstrumentKind, note: NoteEvent) {
+    const before = latest.current
+    if (note.type !== 'on' || !before) return
+    const after = play(before, instrument, note)
+    change(after)
+    if (after.firstTries.length > before.firstTries.length) {
+      save(after.cards[after.position]!, instrument, after.firstTries[after.position]!)
+    }
+  }
 
   const isMarked = drill !== null && isJustRight(drill)
   useEffect(() => {
     if (!isMarked) return
-    const timer = setTimeout(() => {
-      const next = moveOn(latest.current!)
-      change(next)
-      if (isFinished(next)) turnOff()
-    }, MARKED_MS)
+    const timer = setTimeout(() => change(moveOn(latest.current!)), MARKED_MS)
     return () => clearTimeout(timer)
     // A note played early keeps it marked, but for another note, which gets its own time.
   }, [isMarked, drill?.position])
 
   return {
-    isListening: microphone !== null,
-    problem,
-    /** Null until the microphone is first asked for. */
+    /** Null until it begins. */
     drill,
     /** An answer in this drill couldn't be saved. */
     hasUnsaved,
-    /** Call it from a tap. Goes on with a drill that was interrupted. */
-    listen() {
-      if (!latest.current) begin()
-      return turnOn()
-    },
-    /** Call it from a tap. The notes missed last time come up more often. */
-    async playAgain() {
-      await turnOn()
-      begin()
-    },
+    /** Starts a new one. The notes missed before come up more often. */
+    begin,
+    hear,
     showWhere: () => latest.current && change(showWhere(latest.current)),
     hideWhere: () => latest.current && change(hideWhere(latest.current)),
   }
