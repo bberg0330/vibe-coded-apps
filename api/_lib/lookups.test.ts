@@ -261,6 +261,7 @@ describe('handleRecommendations', () => {
     expect(items[0].rt).toMatchObject({ tomatometer: 96, popcornmeter: 90 })
     // Every film had its answer, so the list may sit at the CDN for the day.
     expect(result.cacheControl).toBe(SHARED_CACHE)
+    expect(result.after).toBeUndefined()
   })
 
   it('still answers without Rotten Tomatoes when its table is down', async () => {
@@ -282,37 +283,64 @@ describe('handleRecommendations', () => {
     return { rtStore, deps: { filmInfo, fetch: site } }
   }
 
-  it(`looks up Rotten Tomatoes on the spot for at most ${RECOMMENDATION_RT_LOOKUPS} films a list, across all its batches`, async () => {
-    stubUpstream([film(100), ...Array.from({ length: SHARED_LIST_SIZE }, (_, i) => film(200 + i))])
+  /** Scores of `overall` from both halves for each film, already in the score cache. */
+  const cacheOf = (overall: Record<number, number>): ScoreCache => ({
+    get: vi.fn().mockResolvedValue(new Map(Object.entries(overall).map(([id, n]) => [Number(id), { critic: n, audience: n }]))),
+    put: vi.fn().mockResolvedValue(undefined),
+    markPending: vi.fn().mockResolvedValue(undefined),
+    due: vi.fn(),
+  })
+
+  it("answers without waiting for Rotten Tomatoes's site, then looks up only the films it left out", async () => {
+    stubUpstream([film(100), film(200), film(201), film(202)])
+    const { rtStore, deps } = unseenRt()
+
+    const result = await handleRecommendations({ source: '100' }, KEYS, cacheOf({ 200: 80, 201: 60, 202: 65 }), rtStore, deps)
+
+    expect((result.body as { items: { tmdbId: number }[] }).items.map((m) => m.tmdbId)).toEqual([200])
+    expect(deps.fetch).not.toHaveBeenCalled()
+    expect(rtStore.save).not.toHaveBeenCalled()
+    // Films are still waiting for Rotten Tomatoes, so the list sits at the CDN for an hour, not a day.
+    expect(result.cacheControl).toBe(PARTIAL_LIST_CACHE)
+
+    await result.after!()
+
+    expect(rtStore.save.mock.calls.map(([r]) => r.tmdbId).sort()).toEqual([201, 202])
+  })
+
+  it('leaves films on the list to their own cards', async () => {
+    stubUpstream([film(100), film(200)])
     const { rtStore, deps } = unseenRt()
 
     const result = await handleRecommendations({ source: '100' }, KEYS, undefined, rtStore, deps)
 
-    expect(result.status).toBe(200)
-    expect((result.body as { items: unknown[] }).items).toHaveLength(SHARED_LIST_SIZE)
-    // Three batches of films, one budget.
-    expect(rtStore.known.mock.calls.length).toBeGreaterThan(1)
-    expect(rtStore.save).toHaveBeenCalledTimes(RECOMMENDATION_RT_LOOKUPS)
-    expect(new Set(rtStore.save.mock.calls.map(([r]) => r.tmdbId)).size).toBe(RECOMMENDATION_RT_LOOKUPS)
-    // Films are still waiting for Rotten Tomatoes, so the list sits at the CDN for an hour, not a day.
     expect(result.cacheControl).toBe(PARTIAL_LIST_CACHE)
+    expect(result.after).toBeUndefined()
   })
 
-  it('spends the on-the-spot lookups on the best films by the scores already known', async () => {
-    const ids = Array.from({ length: 7 }, (_, i) => 200 + i)
+  it(`spends at most ${RECOMMENDATION_RT_LOOKUPS} lookups, on the best films by the scores already known`, async () => {
+    const ids = Array.from({ length: RECOMMENDATION_RT_LOOKUPS + 2 }, (_, i) => 200 + i)
     stubUpstream([film(100), ...ids.map((id) => film(id))])
-    // 206 scores best, 200 worst.
-    const cache: ScoreCache = {
-      get: vi.fn().mockResolvedValue(new Map(ids.map((id) => [id, { critic: id - 130, audience: id - 130 }]))),
-      put: vi.fn().mockResolvedValue(undefined),
-      markPending: vi.fn().mockResolvedValue(undefined),
-      due: vi.fn(),
-    }
     const { rtStore, deps } = unseenRt()
 
-    await handleRecommendations({ source: '100' }, KEYS, cache, rtStore, deps)
+    // All under the floor: 200 scores worst, the last best.
+    const overall = Object.fromEntries(ids.map((id) => [id, id - 150]))
+    const result = await handleRecommendations({ source: '100' }, KEYS, cacheOf(overall), rtStore, deps)
+    await result.after!()
 
-    expect(rtStore.save.mock.calls.map(([r]) => r.tmdbId).sort()).toEqual([202, 203, 204, 205, 206])
+    expect(rtStore.save.mock.calls.map(([r]) => r.tmdbId).sort()).toEqual(ids.slice(2))
+  })
+
+  it('logs a failure in the lookups after the answer instead of throwing', async () => {
+    stubUpstream([film(100), film(200)])
+    const { rtStore, deps } = unseenRt()
+    const result = await handleRecommendations({ source: '100' }, KEYS, cacheOf({ 200: 60 }), rtStore, deps)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    rtStore.known.mockRejectedValue(new Error('table down'))
+
+    await expect(result.after!()).resolves.toBeUndefined()
+
+    expect(log).toHaveBeenCalled()
   })
 
   it('rejects a bad source id and a missing token', async () => {
