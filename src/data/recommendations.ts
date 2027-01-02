@@ -11,8 +11,8 @@ import type { WatchEntry } from '../types'
 export type { RecommendationWithAttribution } from './recommendationEngine'
 export { SCORE_FLOOR, overallScore } from './recommendationEngine'
 
-/** A recommendation with its one-line caption (see `whyThisOne`); null when there is nothing to say. */
-export type RankedRecommendation = RecommendationWithAttribution & { reason?: string | null }
+/** A recommendation with its one-line caption (see `whyThisOne`). */
+export type RankedRecommendation = RecommendationWithAttribution & { reason?: string }
 
 export type Recommendations = {
   source: WatchEntry['movie']
@@ -43,7 +43,7 @@ function ratedWatches(): WatchEntry[] {
 
 /**
  * Recommendations for `profileId`: films sharing top-billed cast with the
- * source film (see `pickSourceMovie`), ranked and quality-floored on the
+ * source film (see `pickSourceMovie`), topped up with similar ones, ranked and quality-floored on the
  * server (see `buildRecommendations` in recommendationEngine.ts).
  *
  * The server's list is the same for every household, so the CDN can share
@@ -54,7 +54,7 @@ function ratedWatches(): WatchEntry[] {
  * and the films' scores (see recommendationRanking.ts), and keeps the top `MAX_RESULTS`.
  */
 /** Bump when the server's floor, scoring or choice of films changes: it is part of the CDN's cache key. */
-export const LIST_RULE = 'overall-7-wider-cast'
+export const LIST_RULE = 'overall-8-similar-films'
 
 /** What the server sends for a source film, parsed. The same for every household. */
 type ServerList = { items: RecommendationWithAttribution[]; actorFilms: ReturnType<typeof parseActorFilms> }
@@ -86,7 +86,7 @@ function requestServerList(sourceId: number): Promise<ServerList> {
 }
 
 /** The household's half: drops what it has seen and ranks the rest by its ratings. Runs on every read, so a new watch or rating shows at once. */
-function forHousehold(list: ServerList, sourceId: number, profileId: string): RankedRecommendation[] {
+function forHousehold(list: ServerList, source: WatchEntry['movie'], profileId: string): RankedRecommendation[] {
   const seen = new Set<number>([
     ...getHistory().map((e) => e.movie.tmdbId),
     ...getSeenBefore().map((e) => e.movie.tmdbId),
@@ -97,16 +97,16 @@ function forHousehold(list: ServerList, sourceId: number, profileId: string): Ra
   const ratings = householdRatings(watches)
   // Newest first, so the caption names the film the household watched most recently.
   const titles = new Map(watches.map((w) => [w.movie.tmdbId, w.movie.title] as const))
-  return rankForHousehold(unseen, list.actorFilms, ratings, sourceId)
+  return rankForHousehold(unseen, list.actorFilms, ratings, source.tmdbId)
     .slice(0, MAX_RESULTS)
-    .map((m) => ({ ...m, reason: whyThisOne(m, list.actorFilms, ratings, titles, PROFILES, profileId, sourceId) }))
+    .map((m) => ({ ...m, reason: whyThisOne(m, list.actorFilms, ratings, titles, PROFILES, profileId, source) }))
 }
 
 export async function getRecommendationsFor(profileId: string): Promise<Recommendations | null> {
   const source = pickSourceMovie(profileId)
   if (!source) return null
   const list = await fetchServerList(source.tmdbId, profileId)
-  return { source, items: forHousehold(list, source.tmdbId, profileId) }
+  return { source, items: forHousehold(list, source, profileId) }
 }
 
 /** The list the device remembers for this film. It was written by an earlier version of the app, perhaps, so its shape is checked. */
@@ -122,7 +122,7 @@ function rememberedServerList(sourceId: number, profileId: string): ServerList |
 export function peekRecommendations(profileId: string): Recommendations | null {
   const source = pickSourceMovie(profileId)
   const list = source && (peekCached<ServerList>(listKey(source.tmdbId)) ?? rememberedServerList(source.tmdbId, profileId))
-  return source && list ? { source, items: forHousehold(list, source.tmdbId, profileId) } : null
+  return source && list ? { source, items: forHousehold(list, source, profileId) } : null
 }
 
 /** Starts the request for the profile's list without waiting for it. A failure is ignored here: the screen asks again. */

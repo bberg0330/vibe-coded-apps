@@ -3,11 +3,11 @@ import { usePlexIds } from '../hooks/usePlexFilms'
 import { SectionHeading } from './SectionHeading'
 import { castReason } from '../data/recommendationRanking'
 import type { Movie } from '../types'
-import type { RecommendationWithAttribution } from '../data/recommendations'
+import type { RankedRecommendation } from '../data/recommendations'
 
 type Props = {
   /** `reason` is the caption from `whyThisOne`; without it the card falls back to the shared-cast line. */
-  movies: (RecommendationWithAttribution & { reason?: string | null })[]
+  movies: RankedRecommendation[]
   title: string
   onOpen?: (movie: Movie) => void
   onToggleWatchlist?: (movie: Movie) => void
@@ -36,7 +36,7 @@ export function RecommendationsCarousel({
               <RecommendationCard
                 movie={movie}
                 onOpen={onOpen}
-                reason={movie.reason !== undefined ? movie.reason : castReason(movie.viaActors)}
+                reason={movie.reason ?? castReason(movie.viaActors)}
                 onToggleWatchlist={onToggleWatchlist}
                 onWatchlist={isOnWatchlist?.(movie.tmdbId) ?? false}
                 watchlistPending={isWatchlistPending?.(movie.tmdbId) ?? false}

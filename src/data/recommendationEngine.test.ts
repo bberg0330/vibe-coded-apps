@@ -21,6 +21,7 @@ let deps: EngineDeps & {
   getFilmography: ReturnType<typeof vi.fn>
   getScores: ReturnType<typeof vi.fn>
   getRuntime: ReturnType<typeof vi.fn>
+  getSimilar: ReturnType<typeof vi.fn>
 }
 
 /** Scores by tmdbId; films not listed have none. */
@@ -39,6 +40,7 @@ beforeEach(() => {
     getScores: vi.fn(async (movies: Movie[]) =>
       new Map(movies.map((m) => [m.tmdbId, { critic: 80, audience: 80 }]))),
     getRuntime: vi.fn().mockResolvedValue(100),
+    getSimilar: vi.fn().mockResolvedValue([]),
   }
 })
 
@@ -321,5 +323,61 @@ describe('buildRecommendations — batched score lookups', () => {
 
     expect(await build(12)).toEqual([])
     expect(scoredCount()).toBe(72)
+  })
+})
+
+describe('buildRecommendations — similar films when the cast leaves the list short', () => {
+  const many = (from: number, n: number) => Array.from({ length: n }, (_, i) => movie(from + i, 1000 - i))
+
+  it('adds them after the cast matches, with no actors to credit', async () => {
+    deps.getFilmography.mockResolvedValue([movie(200)])
+    deps.getSimilar.mockResolvedValue([movie(700, 1), movie(701, 99)])
+
+    const result = await build()
+
+    expect(deps.getSimilar).toHaveBeenCalledWith(SOURCE)
+    expect(result.map((m) => [m.tmdbId, m.viaActors.length])).toEqual([[200, 1], [700, 0], [701, 0]])
+  })
+
+  it('does not ask for them when the cast already gives enough', async () => {
+    deps.getFilmography.mockResolvedValue(many(5000, 30))
+
+    expect(await build(40)).toHaveLength(30)
+    expect(deps.getSimilar).not.toHaveBeenCalled()
+  })
+
+  it('stops at 30 films in all', async () => {
+    deps.getFilmography.mockResolvedValue(many(5000, 29))
+    deps.getSimilar.mockResolvedValue(many(7000, 20))
+
+    expect(await build(40)).toHaveLength(30)
+  })
+
+  it('holds them to the same rules: score, release year, exclusions, runtime and votes', async () => {
+    deps.getRuntime.mockImplementation(async (id: number) => (id === 705 ? 20 : 100))
+    deps.getSimilar.mockResolvedValue([
+      movie(SOURCE), movie(700), movie(701), { ...movie(702), year: null }, { ...movie(703), year: 2027 },
+      { ...movie(704), voteCount: 3 }, { ...movie(705), voteCount: 500 }, { ...movie(706), voteCount: 500 },
+    ])
+    scoresById({
+      [SOURCE]: { critic: 90, audience: 90 }, 700: { critic: 90, audience: 90 }, 701: { critic: 60, audience: 60 },
+      702: { critic: 90, audience: 90 }, 703: { critic: 90, audience: 90 },
+      704: { critic: null, audience: 90 }, 705: { critic: null, audience: 90 }, 706: { critic: null, audience: 90 },
+    })
+
+    expect((await build(12, new Set([700]))).map((m) => m.tmdbId)).toEqual([706])
+  })
+
+  it('never scores a film twice, and credits the actors of one the cast lookups did not reach', async () => {
+    const films = many(5000, 73)
+    deps.getFilmography.mockResolvedValue(films)
+    deps.getSimilar.mockResolvedValue([films[0], films[72], movie(700)])
+    scoresById({ 5072: { critic: 90, audience: 90 }, 700: { critic: 90, audience: 90 } })
+
+    const result = await build()
+
+    expect(result.map((m) => [m.tmdbId, m.viaActors.length])).toEqual([[5072, 1], [700, 0]])
+    const looked = deps.getScores.mock.calls.flatMap(([batch]) => (batch as Movie[]).map((m) => m.tmdbId))
+    expect(new Set(looked).size).toBe(looked.length)
   })
 })

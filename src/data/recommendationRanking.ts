@@ -54,7 +54,7 @@ export function rankingPoints(
   return movie.viaActors.length * SHARED_ACTOR_POINTS + scorePoints + ratingPoints
 }
 
-/** Highest points first; ties keep the server's order. */
+/** Films sharing an actor first, then similar ones; in each, highest points first. Ties keep the server's order. */
 export function rankForHousehold(
   items: RecommendationWithAttribution[],
   actorFilms: ActorFilms,
@@ -62,8 +62,8 @@ export function rankForHousehold(
   sourceId?: number,
 ): RecommendationWithAttribution[] {
   return items
-    .map((movie, serverRank) => ({ movie, serverRank, points: rankingPoints(movie, actorFilms, ratings, sourceId) }))
-    .sort((a, b) => b.points - a.points || a.serverRank - b.serverRank)
+    .map((movie, serverRank) => ({ movie, serverRank, points: rankingPoints(movie, actorFilms, ratings, sourceId), similar: movie.viaActors.length === 0 }))
+    .sort((a, b) => Number(a.similar) - Number(b.similar) || b.points - a.points || a.serverRank - b.serverRank)
     .map(({ movie }) => movie)
 }
 
@@ -162,7 +162,7 @@ export function tasteReason(
   return actor && title ? `${best.who} loved ${shortTitle(title)} with ${actor.name}` : null
 }
 
-/** One caption for a recommendation: household taste, else shared cast, else its overall score. */
+/** One caption for a recommendation: household taste, else shared cast, else the film it is similar to. */
 export function whyThisOne(
   movie: RecommendationWithAttribution,
   actorFilms: ActorFilms,
@@ -170,10 +170,9 @@ export function whyThisOne(
   titles: Map<number, string>,
   profiles: Profile[],
   activeProfileId: string,
-  sourceId?: number,
-): string | null {
-  const overall = overallScore(movie)
-  return tasteReason(movie, actorFilms, ratings, titles, profiles, activeProfileId, sourceId)
+  source: { tmdbId: number; title: string },
+): string {
+  return tasteReason(movie, actorFilms, ratings, titles, profiles, activeProfileId, source.tmdbId)
     ?? castReason(movie.viaActors)
-    ?? (overall === null ? null : `Rated ${Math.round(overall)} overall`)
+    ?? `Similar to ${shortTitle(source.title)}`
 }

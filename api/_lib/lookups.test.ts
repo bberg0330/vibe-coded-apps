@@ -100,6 +100,7 @@ describe('handleRecommendations', () => {
   /** TMDB: source 100 has one actor (1) whose filmography is `films`; OMDb: 80/80 for everything. */
   function stubUpstream(films: (ReturnType<typeof film> & { character?: string; vote_count?: number })[]) {
     fetchMock.mockImplementation(async (url: string) => {
+      if (url.includes('/movie/100/recommendations')) return ok({ results: [] })
       if (url.includes('omdbapi.com')) {
         return ok({ Response: 'True', Year: '2000', imdbRating: '8.0', Metascore: '80' })
       }
@@ -176,6 +177,34 @@ describe('handleRecommendations', () => {
     const { items } = (await handleRecommendations({ source: '100' }, KEYS)).body as { items: unknown[] }
 
     expect(items).toHaveLength(SHARED_LIST_SIZE)
+  })
+
+  it('fills a short list with the first two pages of films TMDB finds similar', async () => {
+    stubUpstream([film(200)])
+    const upstream = fetchMock.getMockImplementation() as (url: string) => Promise<unknown>
+    fetchMock.mockImplementation(async (url: string) => {
+      if (!url.includes('/movie/100/recommendations')) return upstream(url)
+      return ok({ results: [film(new URL(url).searchParams.get('page') === '2' ? 701 : 700)] })
+    })
+
+    const result = await handleRecommendations({ source: '100' }, KEYS)
+
+    const { items, actorFilms } = result.body as { items: { tmdbId: number }[]; actorFilms: unknown }
+    expect(items.map((m) => m.tmdbId)).toEqual([200, 700, 701])
+    expect(actorFilms).toEqual({ 1: [200] })
+    expect(result.cacheControl).toBe(SHARED_CACHE)
+  })
+
+  it('still sends the cast matches when the similar films fail, but caches the list for an hour only', async () => {
+    stubUpstream([film(200)])
+    const upstream = fetchMock.getMockImplementation() as (url: string) => Promise<unknown>
+    fetchMock.mockImplementation(async (url: string) => (url.includes('/recommendations') ? { ok: false, status: 429 } : upstream(url)))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await handleRecommendations({ source: '100' }, KEYS)
+
+    expect((result.body as { items: { tmdbId: number }[] }).items.map((m) => m.tmdbId)).toEqual([200])
+    expect(result.cacheControl).toBe(PARTIAL_LIST_CACHE)
   })
 
   it("leaves out a short, going by TMDB's runtime", async () => {

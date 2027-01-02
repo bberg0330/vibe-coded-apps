@@ -8,7 +8,7 @@ import type { RtScoreData, ScoreData } from './scores'
 import { movieBlend } from './scoreBlend.js'
 
 /**
- * A recommended film plus the source-film cast members who are also in it, in billing order,
+ * A recommended film plus the source-film cast members who are also in it, in billing order (none: it is a similar film),
  * and its Rotten Tomatoes scores when the server has them (absent or null: none on record).
  */
 export type RecommendationWithAttribution = Movie & { viaActors: CastMember[]; rt?: RtScoreData | null }
@@ -22,6 +22,8 @@ export type EngineDeps = {
   getScores: ScoreLookup
   /** A film's length in minutes; null when TMDB doesn't know. */
   getRuntime: (movieId: number) => Promise<number | null>
+  /** Films like this one, best match first. Only asked when the cast leaves the list short. */
+  getSimilar: (movieId: number) => Promise<Movie[]>
 }
 
 export type EngineOptions = {
@@ -45,8 +47,8 @@ const SCORED_POOL_SIZE = 72
  */
 const SCORE_BATCH_SIZE = 24
 
-/** With this many films through, little-known ones aren't worth a lookup: the row shows 20, and some of these will have been watched. */
-const ENOUGH_WITHOUT_LITTLE_KNOWN = 30
+/** With this many films through, little-known and similar ones aren't worth a lookup: the row shows 20, and some of these will have been watched. */
+const ENOUGH_FOR_A_ROW = 30
 
 /** Minimum Overall score (0-100; see scoreBlend.ts) for a film to be recommended. */
 export const SCORE_FLOOR = 70
@@ -78,6 +80,9 @@ const MIN_TMDB_VOTES = 50
  * audience (if enough people voted); missing scores use whatever is present;
  * with none, the film is dropped. So is a film whose only score is IMDb's when
  * hardly anyone has voted for it on TMDB, and so are shorts. Returned items carry their scores.
+ *
+ * When the cast leaves the list short, similar films top it up, under the same
+ * rules and after every cast match.
  */
 export async function buildRecommendations(
   sourceId: number,
@@ -90,13 +95,14 @@ export async function buildRecommendations(
   const filmographies = await Promise.all(topCast.map((actor) => deps.getFilmography(actor.tmdbId)))
 
   const thisYear = now.getFullYear()
+  const isOffered = (m: Movie) =>
+    m.tmdbId !== sourceId && !exclude.has(m.tmdbId) && m.year !== null && m.year <= thisYear
 
   // Actors are visited in billing order, so viaActors[0] is the best-billed.
   const candidates = new Map<number, RecommendationWithAttribution>()
   topCast.forEach((actor, i) => {
     for (const movie of filmographies[i]) {
-      if (movie.tmdbId === sourceId || exclude.has(movie.tmdbId)) continue
-      if (movie.year === null || movie.year > thisYear) continue
+      if (!isOffered(movie)) continue
       const existing = candidates.get(movie.tmdbId)
       if (existing) {
         if (!existing.viaActors.some((a) => a.tmdbId === actor.tmdbId)) existing.viaActors.push(actor)
@@ -132,19 +138,35 @@ export async function buildRecommendations(
 
   const items: RecommendationWithAttribution[] = []
   for (let i = 0; i < pool.length && items.length < limit; i += SCORE_BATCH_SIZE) {
-    if (items.length >= ENOUGH_WITHOUT_LITTLE_KNOWN && isLittleKnown(pool[i])) break
-    const batch = pool.slice(i, i + SCORE_BATCH_SIZE)
-    // A failed lookup counts as "no OMDb scores" for the batch, not as a failed list.
-    const scores = await deps.getScores(batch).catch(() => new Map<number, ScoreData>())
-    const passing = batch.flatMap((candidate) => {
-      const found = scores.get(candidate.tmdbId) ?? {}
-      const movie = withScores(candidate, found)
-      return clearsFloor(movie) && !isObscure(movie, found, thisYear) ? [movie] : []
-    })
-    const shorts = await Promise.all(passing.map((m) => isShort(m, deps.getRuntime)))
-    items.push(...passing.filter((_, n) => !shorts[n]))
+    if (items.length >= ENOUGH_FOR_A_ROW && isLittleKnown(pool[i])) break
+    items.push(...await passingFilms(pool.slice(i, i + SCORE_BATCH_SIZE), deps, thisYear))
   }
-  return items.slice(0, limit)
+
+  const enough = Math.min(limit, ENOUGH_FOR_A_ROW)
+  if (items.length >= enough) return items.slice(0, limit)
+
+  const scored = new Set(pool.map((m) => m.tmdbId))
+  const similar = (await deps.getSimilar(sourceId))
+    .filter((m) => isOffered(m) && !scored.has(m.tmdbId))
+    // One that shares an actor after all, but ranked too low to be scored above, keeps its credit.
+    .map((m) => candidates.get(m.tmdbId) ?? { ...m, viaActors: [] })
+  for (let i = 0; i < similar.length && items.length < enough; i += SCORE_BATCH_SIZE) {
+    items.push(...await passingFilms(similar.slice(i, i + SCORE_BATCH_SIZE), deps, thisYear))
+  }
+  return items.slice(0, enough)
+}
+
+/** The films of a batch that clear the floor and aren't obscure or shorts, in order, with their scores. */
+async function passingFilms(batch: RecommendationWithAttribution[], deps: EngineDeps, thisYear: number): Promise<RecommendationWithAttribution[]> {
+  // A failed lookup counts as "no OMDb scores" for the batch, not as a failed list.
+  const scores = await deps.getScores(batch).catch(() => new Map<number, ScoreData>())
+  const passing = batch.flatMap((candidate) => {
+    const found = scores.get(candidate.tmdbId) ?? {}
+    const movie = withScores(candidate, found)
+    return clearsFloor(movie) && !isObscure(movie, found, thisYear) ? [movie] : []
+  })
+  const shorts = await Promise.all(passing.map((m) => isShort(m, deps.getRuntime)))
+  return passing.filter((_, n) => !shorts[n])
 }
 
 /**

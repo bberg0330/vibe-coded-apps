@@ -7,7 +7,7 @@
 // adapters around these, so dev and prod can't drift.
 //
 // Lives under api/_lib so Vercel doesn't deploy it as a function of its own.
-import { toMovie, toCast, toRuntime, isRole, type TmdbCredit, type TmdbCast } from '../../src/api/tmdbMap.js'
+import { toMovie, toCast, toRuntime, isRole, type TmdbCredit, type TmdbCast, type TmdbMovie } from '../../src/api/tmdbMap.js'
 import { buildRecommendations, type ScoreLookup } from '../../src/data/recommendationEngine.js'
 import type { ActorFilms } from '../../src/types.js'
 import { tmdbFetch, UpstreamError } from './upstream.js'
@@ -154,6 +154,9 @@ export const PARTIAL_LIST_CACHE = 'public, s-maxage=3600, stale-while-revalidate
 /** How many floor-passing films the shared list carries, so household exclusions still leave a full row. */
 export const SHARED_LIST_SIZE = 40
 
+/** TMDB pages of similar films (20 each) a short list may draw on. */
+const SIMILAR_PAGES = ['1', '2']
+
 /** Films looked up at once when the score table doesn't hold them: someone is waiting for the list. */
 const RECOMMENDATION_SCORE_CONCURRENCY = 12
 
@@ -232,6 +235,18 @@ export async function handleRecommendations(
           complete = false
           console.error('recommendations: could not read a runtime', id, err instanceof Error ? err.message : err)
           return null
+        }
+      },
+      getSimilar: async (id) => {
+        try {
+          const pages = await Promise.all(SIMILAR_PAGES.map((page) =>
+            tmdbFetch<{ results: TmdbMovie[] }>(token, `/movie/${id}/recommendations`, { page })))
+          return [...new Map(pages.flatMap((p) => p.results).map((m) => [m.id, toMovie(m)])).values()]
+        } catch (err) {
+          // The cast matches still go out: don't keep the short list for a day.
+          complete = false
+          console.error('recommendations: could not read similar films', id, err instanceof Error ? err.message : err)
+          return []
         }
       },
     }, { limit: SHARED_LIST_SIZE })
