@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { testWeek } from '../test/week'
+import { item, testWeek } from '../test/week'
 import { Today } from './Today'
 
 const api = vi.hoisted(() => vi.fn())
@@ -65,6 +65,15 @@ describe('Today', () => {
     expect(within(sheet).getByText('How to apply')).toBeInTheDocument()
     fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('treats a vitamin C moisturiser and sunscreen as everyday steps', () => {
+    const steps = [item('C cream', 'moisturise', 'vitamin_c'), item('C sunscreen', 'protect', 'vitamin_c')]
+    render(<Today week={week({ morning: steps })} now={morning} {...props} />)
+    expect(screen.getByText('2 steps · about 2 minutes')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Why C cream' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Why C sunscreen' }))
+    expect(screen.getByText('Shields skin from the sun’s UV through the day.')).toBeInTheDocument()
   })
 
   it('links the Why sheet to the article for the step, closing the sheet', () => {

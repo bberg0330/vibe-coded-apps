@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { plannedActive } from '../engine/week'
 import { Button } from '../components/Button'
 import { NavBar } from '../components/NavBar'
 import { ProductHead } from '../components/ProductHead'
@@ -17,7 +18,7 @@ export function CheckDetails({ found, saving, error, onBack, onAdd, onChange }: 
   onChange: () => void
 }) {
   const [active = null, ...others] = found.actives
-  const hint = activeHint(active)
+  const hint = activeHint(plannedActive({ activeClass: active, step: found.step }))
   return (
     <main className="screen screen--nav add-by-link">
       <NavBar left={<button type="button" className="text-button nav-bar__button" onClick={onBack} disabled={saving}>Back</button>} title="Check the details" focusTitle />

@@ -18,7 +18,7 @@ lets anyone on it reach the machine (CVE-2026-140097, fixed in Vite 8.3.7+).
 
 ## Hosting
 
-- **Vercel:** project `riseset` (team daisy-grove-products), root directory `riseset/`, framework Vite. `riseset/vercel.json` limits deployments to `main` and branches named `<type>/riseset-…`; every merge to `main` deploys it, whichever app changed.
+- **Vercel:** project `riseset` (team daisy-grove-products), root directory `riseset/`, framework Vite. `riseset/vercel.json` limits deployments to `production/riseset` and branches named `<type>/riseset-…`. A merge to `main` deploys it only if it changed Riseset; see *Deploying* in the repo-root `docs/RUNNING.md`.
 - **Supabase:** project `Riseset` (ref `afgmchvzmktguuqwllau`, us-east-1). Separate from Movie Night's project.
 
 ## Database

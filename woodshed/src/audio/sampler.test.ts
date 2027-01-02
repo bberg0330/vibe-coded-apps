@@ -23,7 +23,7 @@ const createBuffer = (_channels: number, length: number, rate: number) => ({
   copyToChannel: vi.fn(),
 })
 
-function setUp() {
+function setUp(loudness?: number) {
   const sources: ReturnType<typeof newSource>[] = []
   const newSource = () => ({
     buffer: null,
@@ -46,11 +46,12 @@ function setUp() {
   } as unknown as AudioContext
   const fetched = vi.fn(async (_url: string) => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) }))
   vi.stubGlobal('fetch', fetched)
-  const sampler = createSampler(context, [
+  const recordings = [
     { midi: 60, url: 'C4' },
     { midi: 63, url: 'Ds4' },
     { midi: 66, url: 'Fs4' },
-  ])
+  ]
+  const sampler = createSampler(context, recordings, loudness)
   return { sampler, sources, gain, fetched }
 }
 
@@ -109,9 +110,16 @@ test('letting go twice, as a key and a closing screen might, is harmless', async
 
 test('every recording is set to one loudness by its louder channel, turned up only so far', () => {
   const sampleOf = (volume: number) =>
-    toSample(recorded({ volume }), { createBuffer } as unknown as BaseAudioContext)
+    toSample(recorded({ volume }), { createBuffer } as unknown as BaseAudioContext, 0.07)
   expect(sampleOf(0.5).gain * 0.5).toBeCloseTo(0.07)
   expect(sampleOf(0.1).gain * 0.1).toBeCloseTo(0.07)
   expect(sampleOf(0.001).gain).toBe(4)
   expect(sampleOf(0)).toMatchObject({ start: 0, gain: 1 })
+})
+
+test('an instrument can be louder than the others', async () => {
+  const { sampler, gain } = setUp(0.2)
+  await sampler.load(60, 60)
+  sampler.play(60)
+  expect(gain.value).toBeCloseTo(0.2 / 0.5)
 })

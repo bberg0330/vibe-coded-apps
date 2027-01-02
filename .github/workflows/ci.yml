@@ -29,6 +29,9 @@ jobs:
       - name: Build (type-check and bundle)
         run: npm run build
 
+      - name: Test the deploy script
+        run: .github/scripts/deploy-apps.test.sh
+
   riseset:
     runs-on: ubuntu-latest
     defaults:

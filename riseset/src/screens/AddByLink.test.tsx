@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import type { PlanContext, Product, ShelfRow } from '../lib/shelf'
+import { schedules, type PlanContext, type Product, type ShelfRow } from '../lib/shelf'
 import { AddProduct, LINK_DELAY_MS, TYPED_LINK_DELAY_MS } from './AddProduct'
 
 const api = vi.hoisted(() => vi.fn())
@@ -85,6 +85,16 @@ describe('adding a product by link', () => {
     click('Looks right, add it')
     await act(async () => {})
     expect(api.mock.lastCall![1].body.custom.activeClass).toBe('retinoid')
+  })
+
+  it('adds a vitamin C sunscreen as the morning sunscreen, without the serum hint', async () => {
+    const { onAdded } = await paste(found({ name: 'C Sunscreen', step: 'protect', actives: ['vitamin_c'] }), { shelf: shelf.slice(0, 2) })
+    expect(screen.getByText('Vitamin C')).toBeInTheDocument()
+    expect(screen.queryByText(/Best in the morning/)).toBeNull()
+    api.mockResolvedValueOnce({ item: row({ name: 'C Sunscreen', step: 'protect', activeClass: 'vitamin_c' }) })
+    click('Looks right, add it')
+    await act(async () => {})
+    expect(schedules(onAdded.mock.lastCall![0], plan).get('new')?.label).toBe('Mornings')
   })
 
   it('asks for the ingredients when a shop blocks us, and finds a retinol in them', async () => {

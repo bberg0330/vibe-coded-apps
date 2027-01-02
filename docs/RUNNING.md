@@ -76,6 +76,19 @@ pull request and on pushes to `main`, for each app. `main` requires all three
 jobs so auto-merge waits for them: `test-and-build` (Movie Night), `riseset` and
 `woodshed`. Vercel's checks aren't required, since most branches skip them.
 
+## Deploying
+
+Merging to `main` deploys the apps whose files changed, for all three apps in
+the repo. The *Deploy* workflow (`.github/workflows/deploy.yml`) compares `main`
+with each app's `production/<app>` branch (`movie-night`, `riseset`, `woodshed`)
+and pushes `main`'s files to the ones that differ. Each Vercel project deploys
+to production from its own branch. Markdown and `docs/` changes deploy nothing.
+
+The run waits for Vercel and fails if a deploy does, for example at the limit of
+100 a day. The next merge tries again. To try sooner, or to deploy an app after
+changing its environment variables: GitHub → Actions → *Deploy* → *Run workflow*,
+and pick the app.
+
 ## Navigation and reloading
 
 The URL reflects where you are — search, a film's cast, or an actor's
