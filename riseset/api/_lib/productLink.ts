@@ -1,25 +1,9 @@
 import { activesInName, activesOnList, guessStep, mergeActives } from '../../src/lib/ingredients.js'
-import type { ActiveClass, Step } from '../../src/engine/week.js'
+import type { LinkResult } from '../../src/lib/productLink.js'
 import { fetchPage, pageUrl, type Fetched } from './fetchPage.js'
 import type { Result } from './handlers.js'
 import { nameFromLink, readProductPage } from './productPage.js'
 import type { Product, RisesetStore } from './store.js'
-
-/** What a pasted link turned out to be. Nothing is saved: the person checks a `found` product first. */
-export type LinkResult =
-  | { kind: 'inLibrary'; product: Product }
-  | {
-      kind: 'found'
-      /** Empty when neither the page nor the link gives one. */
-      name: string
-      brand: string | null
-      step: Step
-      /** Strong actives, the one that decides the plan first. */
-      actives: ActiveClass[]
-      /** False when only the name was checked, so "no actives" can't be claimed. */
-      ingredientsRead: boolean
-    }
-  | { kind: 'notProduct' }
 
 const matchKey = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^a-z\d]/g, '')
 
@@ -46,7 +30,7 @@ export async function readLink(store: RisesetStore, input: unknown, open: (url: 
   const page = fetched.kind === 'page' ? readProductPage(fetched.html, fetched.url) : null
   if (fetched.kind === 'page' ? !page : url.pathname === '/') return answer({ kind: 'notProduct' })
 
-  const name = page?.name || nameFromLink(url)
+  const name = page?.name || nameFromLink(fetched.kind === 'page' ? fetched.url : url)
   const brand = page?.brand ?? null
   const product = await inLibrary(store, name, brand)
   if (product) return answer({ kind: 'inLibrary', product })

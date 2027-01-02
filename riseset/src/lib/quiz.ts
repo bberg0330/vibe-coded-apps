@@ -1,3 +1,5 @@
+import { joinWithAnd } from './text'
+
 /** The onboarding quiz: questions, answers, and how answers become a profile. */
 
 export type Concern = 'breakouts' | 'texture' | 'dark_spots' | 'redness' | 'dryness' | 'oiliness' | 'fine_lines' | 'pores'
@@ -137,9 +139,6 @@ const GOOD_FITS: Record<Concern, string> = {
   pores: 'niacinamide',
 }
 
-const list = (items: string[]) =>
-  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
-
 /** Turns quiz answers into the plain-language "Your skin" summary. */
 export function describeSkin(a: QuizAnswers): SkinSummary {
   const type = a.skinType ?? 'normal'
@@ -150,7 +149,7 @@ export function describeSkin(a: QuizAnswers): SkinSummary {
     ? `${TYPE_DESCRIPTION[type]} It can react to strong products, so we’ll start gently.`
     : TYPE_DESCRIPTION[type]
   const labels = a.concerns.map((c) => CONCERNS.find((x) => x.value === c)!.label.toLowerCase())
-  const goals = labels.length ? `Less ${list(labels)}` : 'A simple, steady routine'
+  const goals = labels.length ? `Less ${joinWithAnd(labels)}` : 'A simple, steady routine'
   const fits = [...new Set(a.concerns.map((c) => GOOD_FITS[c]))]
     .filter((f) => !(pregnant && f === 'retinal'))
   if (type === 'dry' || sensitive) fits.push('ceramides')
@@ -159,5 +158,5 @@ export function describeSkin(a: QuizAnswers): SkinSummary {
     : sensitive
       ? 'Exfoliating acids: once a week to start'
       : 'Strong actives: two nights a week to start'
-  return { title, description, goals, goEasyOn, goodFits: list([...new Set(fits)]) || 'Gentle cleanser, moisturiser and SPF' }
+  return { title, description, goals, goEasyOn, goodFits: joinWithAnd([...new Set(fits)]) || 'Gentle cleanser, moisturiser and SPF' }
 }
