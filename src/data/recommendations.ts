@@ -67,8 +67,8 @@ const listKey = (sourceId: number) => `${sourceId}:${LIST_RULE}`
  */
 async function fetchServerList(sourceId: number, profileId: string): Promise<ServerList> {
   const list = await requestServerList(sourceId)
-  // An answer that lands after the device locked must not put the copy back.
-  if (hasSessionToken()) rememberList(profileId, listKey(sourceId), list)
+  // An answer that lands after the device locked must not put the copy back, nor a late one for an earlier film replace this film's.
+  if (hasSessionToken() && pickSourceMovie(profileId)?.tmdbId === sourceId) rememberList(profileId, listKey(sourceId), list)
   return list
 }
 
@@ -112,7 +112,7 @@ export async function getRecommendationsFor(profileId: string): Promise<Recommen
 /** The list the device remembers for this film. It was written by an earlier version of the app, perhaps, so its shape is checked. */
 function rememberedServerList(sourceId: number, profileId: string): ServerList | undefined {
   const list = rememberedList(profileId, listKey(sourceId)) as Partial<ServerList> | undefined
-  return Array.isArray(list?.items) ? { items: list.items, actorFilms: parseActorFilms(list.actorFilms) } : undefined
+  return Array.isArray(list?.items) && list.items.every((m) => Array.isArray(m?.viaActors)) ? { items: list.items, actorFilms: parseActorFilms(list.actorFilms) } : undefined
 }
 
 /**

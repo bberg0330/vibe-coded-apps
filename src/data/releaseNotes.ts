@@ -33,7 +33,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     title: 'Now showing: the extended cut',
     subtitle: 'More recommendations, less waiting',
     rows: [
-      { glyph: '🍿', title: 'A longer, quicker row', body: 'Because you watched now has up to 20 films and shows up sooner. Swipe along to see them all.' },
+      { glyph: '🍿', title: 'A longer, quicker row', body: '“Because you watched” now has up to 20 films and shows up sooner. Swipe along to see them all.' },
     ],
   },
   {

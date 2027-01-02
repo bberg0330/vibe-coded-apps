@@ -35,6 +35,7 @@ describe('remembered lists', () => {
   it('gives each profile its own list back after a relaunch', async () => {
     rememberList('laura', '100:r', ['a'])
     rememberList('brian', '200:r', ['b'])
+    await vi.advanceTimersByTimeAsync(0)
     await relaunch(backend)
 
     expect(rememberedList('laura', '100:r')).toEqual(['a'])
@@ -57,16 +58,38 @@ describe('remembered lists', () => {
     expect(rememberedList('laura', '100:r')).toBeUndefined()
   })
 
-  it('writes once for the same list, so its age counts from when it arrived', () => {
+  it('writes once for the same list, so its age counts from when it arrived', async () => {
     const list = ['a']
     rememberList('laura', '100:r', list)
     vi.advanceTimersByTime(1000)
     rememberList('laura', '100:r', list)
+    await vi.advanceTimersByTimeAsync(0)
     expect(backend.put).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the other profile\'s list when one arrives before the saved ones are read', async () => {
+    const saved: Saved = { brian: { key: '200:r', list: ['b'], savedAt: Date.now() } }
+    let answer!: (v: Saved | null) => void
+    backend.get.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    const reading = loadRememberedLists()
+    rememberList('laura', '100:r', ['a'])
+    answer(saved)
+    await reading
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(Object.keys(backend.held ?? {}).sort()).toEqual(['brian', 'laura'])
+  })
+
+  it('does not write a list that was waiting when the device locked', async () => {
+    rememberList('laura', '100:r', ['a'])
+    await clearRememberedLists()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(backend.held).toBeNull()
   })
 
   it('wipes memory and the device, and a read still on its way cannot bring the lists back', async () => {
     rememberList('laura', '100:r', ['a'])
+    await vi.advanceTimersByTimeAsync(0)
     const saved = backend.held
     let answer!: (v: Saved | null) => void
     backend.get.mockReturnValue(new Promise((resolve) => { answer = resolve }))

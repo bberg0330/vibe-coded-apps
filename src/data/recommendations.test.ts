@@ -252,8 +252,22 @@ describe('the list remembered between launches', () => {
     expect(peekRecommendations('laura')).toBeNull()
   })
 
-  it('ignores a saved record it cannot read', () => {
-    rememberList('laura', `100:${LIST_RULE}`, { films: [] })
+  it('is not replaced by a late answer for the film before', async () => {
+    let answerFirst!: (v: unknown) => void
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise((resolve) => { answerFirst = resolve })))
+    const first = getRecommendationsFor('laura')
+    vi.mocked(getRecentlyWatchedBy).mockReturnValue(watchingEntry(101))
+    serve([300])
+    await getRecommendationsFor('laura')
+    answerFirst({ ok: true, status: 200, json: async () => ({ items: [item(200)] }) })
+    await first
+    forgetMemory()
+
+    expect(peekRecommendations('laura')?.items.map((m) => m.tmdbId)).toEqual([300])
+  })
+
+  it.each([{ films: [] }, { items: [{ tmdbId: 1 }] }, { items: [null] }])('ignores a saved record it cannot read: %j', (saved) => {
+    rememberList('laura', `100:${LIST_RULE}`, saved)
     expect(peekRecommendations('laura')).toBeNull()
   })
 })

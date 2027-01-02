@@ -21,6 +21,8 @@ const READ_LIMIT_MS = 300
 const deviceRecord = indexedDbRecord<ByProfile>('recommendations')
 let backend: RecordBackend<ByProfile> = deviceRecord
 let held: ByProfile = {}
+/** The read at launch. Writes wait for it, as each one writes every profile's list. */
+let reading: Promise<void> = Promise.resolve()
 /** Bumped by a wipe, so a read still on its way can't bring the lists back. */
 let generation = 0
 
@@ -28,18 +30,19 @@ let generation = 0
 export function resetRememberedListsForTests(next: RecordBackend<ByProfile> | null = null): void {
   backend = next ?? deviceRecord
   held = {}
+  reading = Promise.resolve()
   generation++
 }
 
 /** Reads the lists from the device, ready for `rememberedList`. Never rejects, and gives up after a moment. */
 export async function loadRememberedLists(): Promise<void> {
   const startedIn = generation
-  const read = backend.get().then((saved) => {
+  reading = backend.get().then((saved) => {
     // A list that arrived from the server meanwhile is newer than the saved one.
     if (generation === startedIn && saved && typeof saved === 'object') held = { ...saved, ...held }
   }).catch(() => { /* no storage: nothing is remembered */ })
   let timer: ReturnType<typeof setTimeout> | undefined
-  await Promise.race([read, new Promise<void>((resolve) => { timer = setTimeout(resolve, READ_LIMIT_MS) })])
+  await Promise.race([reading, new Promise<void>((resolve) => { timer = setTimeout(resolve, READ_LIMIT_MS) })])
   clearTimeout(timer)
 }
 
@@ -54,7 +57,10 @@ export function rememberList(profileId: string, key: string, list: unknown): voi
   const saved = held[profileId]
   if (saved?.key === key && saved.list === list) return
   held = { ...held, [profileId]: { key, list, savedAt: Date.now() } }
-  backend.put(held).catch(() => { /* not kept: the next launch waits for the server */ })
+  const writtenIn = generation
+  void reading
+    .then(() => (generation === writtenIn ? backend.put(held) : undefined))
+    .catch(() => { /* not kept: the next launch waits for the server */ })
 }
 
 /** Forgets every profile's list. Called when the session locks. */

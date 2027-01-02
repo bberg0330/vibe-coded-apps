@@ -141,7 +141,7 @@ queued: writes are simply refused until the connection is back, when the app ref
 
 - Each profile's last "Because you watched" list is kept in the same database (`src/data/rememberedLists.ts`),
   so the row can draw at launch and offline. It shows for up to 7 days, and only while the film it is based on
-  is still the same. A fresh list replaces it the next time Search opens.
+  is still the same. A row already on screen stays put; the fresh list shows the next time Search opens.
 - Both copies are deleted when the server answers 401 (the device locks). They are never sent anywhere.
 - A device with no copy (never loaded the app online) still gets the "Can't reach the Movie Night server" screen.
 - TMDB-backed screens (search, Cast) keep their own error and retry state.

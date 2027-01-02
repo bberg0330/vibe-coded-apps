@@ -232,8 +232,8 @@ export function SearchScreen({
       // primary search task (unlike the main search effect above, which
       // does surface errors). A TMDB failure while fetching them (e.g. a
       // missing key or a non-2xx response bubbling up from getMovieCredits/
-      // getActorFilmography) should fail silently: the carousel simply
-      // doesn't render, matching the "no active profile" behavior, rather
+      // getActorFilmography) should fail silently: unless a row
+      // is already up, the carousel simply doesn't render, matching the "no active profile" behavior, rather
       // than producing an unhandled promise rejection.
       if (cancelled || showing) return
       setRecommendations([])
