@@ -96,6 +96,22 @@ test('a fading string is not heard as its overtone', () => {
   expect(listen(faded).notes).toEqual([40])
 })
 
+test('tells a plucked note from a finger that came off a ringing string', () => {
+  const lifted = pluckedStrings(2, [
+    { midi: F4, at: 0.3, stopAt: 1, sustain: 4 },
+    { midi: E4, at: 1, loudness: 0.1, sustain: 4 },
+  ])
+  const sameString = inTurn([F4, E4, G4, E4], { ring: false })
+  const otherString = inTurn([F4, B3, G4, D4])
+  expect(listen(lifted).played.map(({ midi, wasPlucked }) => [midi, wasPlucked])).toEqual([
+    [F4, true],
+    [E4, false],
+  ])
+  for (const plucked of [sameString, otherString]) {
+    expect(listen(plucked).played.map(({ wasPlucked }) => wasPlucked)).toEqual([true, true, true, true])
+  }
+})
+
 test('a louder pluck has more velocity', () => {
   const [soft] = listen(inTurn([E4], { loudness: 0.05 })).played
   const [hard] = listen(inTurn([E4], { loudness: 0.3 })).played

@@ -89,7 +89,7 @@ export function engrave(target: SVGGElement, layout: Layout): void {
       autoStem: true,
     })
     if (sign) drawn.addModifier(new Accidental(sign))
-    const ink = note.mark === 'right' ? RIGHT : INK
+    const ink = note.mark === 'right' || note.mark === 'just-right' ? RIGHT : INK
     drawn.setStyle(ink).setLedgerLineStyle({ ...ink, lineWidth: LINE_WIDTH })
     return drawn.setStave(staves.get(clef)!)
   })

@@ -48,7 +48,7 @@ export function Piano({ keys, pressed, computerLetters, onPress, onLift }: Props
       className="piano"
       role="group"
       aria-label="Piano"
-      style={{ '--white-keys': keys.filter(({ isBlack }) => !isBlack).length } as CSSProperties}
+      style={whiteKeyCount(keys)}
       onPointerDown={(event) => {
         if (event.button !== 0) return
         // So that a finger that leaves the piano is still followed, and its key let go.
@@ -73,11 +73,41 @@ export function Piano({ keys, pressed, computerLetters, onPress, onLift }: Props
         <PianoKey
           key={place.midi}
           place={place}
-          isPressed={pressed.has(place.midi)}
+          state={pressed.has(place.midi) ? 'pressed' : 'rest'}
           computerLetter={computerLetters?.[index]}
           onTap={() => tap(place.midi)}
         />
       ))}
     </div>
   )
+}
+
+/**
+ * The same piano, only to show which note was played on another instrument. Its
+ * keys can't be pressed, and screen readers skip it: the feedback beside it says
+ * the same. CSS class: .piano--picture
+ */
+export function PianoPicture({
+  keys,
+  graded,
+}: {
+  keys: readonly PianoKeyPlace[]
+  /** The note to mark, if it is on these keys. */
+  graded: { midi: number; state: 'right' | 'wrong' } | null
+}) {
+  return (
+    <div className="piano piano--picture" style={whiteKeyCount(keys)} aria-hidden="true">
+      {keys.map((place) => (
+        <PianoKey
+          key={place.midi}
+          place={place}
+          state={graded?.midi === place.midi ? graded.state : 'rest'}
+        />
+      ))}
+    </div>
+  )
+}
+
+function whiteKeyCount(keys: readonly PianoKeyPlace[]): CSSProperties {
+  return { '--white-keys': keys.filter(({ isBlack }) => !isBlack).length } as CSSProperties
 }

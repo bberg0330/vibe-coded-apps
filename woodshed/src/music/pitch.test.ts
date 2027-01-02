@@ -1,4 +1,4 @@
-import { fromMidi, parsePitch, pitchId, pitchName, spokenName, toMidi } from './pitch'
+import { fromMidi, parsePitch, pitchId, pitchName, spokenList, spokenName, toMidi } from './pitch'
 
 test.each([
   ['C4', 60],
@@ -42,4 +42,9 @@ test.each(['', 'H4', 'e5', 'E', 'F##4', 'E5 '])('rejects %j', (text) => {
 
 test('says signs in words', () => {
   expect(['E4', 'F#4', 'Bb3'].map((text) => spokenName(parsePitch(text)))).toEqual(['E', 'F sharp', 'B flat'])
+})
+
+test('lists several notes the way they are said', () => {
+  const list = (notes: string) => spokenList(notes.split(' ').map(parsePitch))
+  expect([list('E5'), list('E5 G5'), list('E5 F#5 G5')]).toEqual(['E', 'E and G', 'E, F sharp and G'])
 })

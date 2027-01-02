@@ -87,6 +87,7 @@ body {
 }
 
 h1,
+h2,
 p {
   margin: 0;
 }
@@ -111,7 +112,8 @@ button {
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
-  .wide-only {
+  .wide-only,
+  .not-sideways {
     display: none;
   }
 
@@ -842,6 +844,11 @@ button {
   font: var(--type-body-strong);
 }
 
+/* Only shows notes, so a finger on it may scroll the page. */
+.piano--picture {
+  touch-action: auto;
+}
+
 /* Reaches over the gap, so that no finger falls between two keys. */
 .piano-key:not(.piano-key--black)::after {
   content: '';
@@ -864,6 +871,16 @@ button {
 
 .piano-key--pressed {
   background: var(--accent-lamp);
+  color: var(--accent-on-lamp);
+}
+
+.piano-key--right {
+  background: var(--feedback-right);
+  color: var(--accent-on-lamp);
+}
+
+.piano-key--wrong {
+  background: var(--feedback-wrong);
   color: var(--accent-on-lamp);
 }
 
@@ -907,6 +924,12 @@ button {
   height: 10px;
   border-radius: 50%;
   background: currentColor;
+}
+
+.piano-key__grade {
+  width: 24px;
+  height: 24px;
+  margin-bottom: -2px;
 }
 
 .piano-key__computer {
@@ -1125,4 +1148,375 @@ button {
     gap: var(--space-12);
     padding-bottom: 0;
   }
+}
+
+/* Fretboard. It fills the height it is given. --row is how many strings are
+   above, --fret which fret. Sizes are the Mac and iPad ones. */
+
+.fretboard {
+  --first-row: 15%;
+  --names: 112px;
+  --neck: 138px;
+  --neck-end: 24px;
+  --nut: 7px;
+  --fret-width: 3px;
+  --thinnest: 1.6px;
+  --thicker: 0.7px;
+  --dot: 32px;
+  --row-gap: calc((100% - 2 * var(--first-row)) / 5);
+
+  position: relative;
+  border-radius: var(--radius-control);
+  background: var(--bg-sunken);
+  color: var(--label-secondary);
+  font: var(--type-body-strong);
+}
+
+.fretboard > * {
+  position: absolute;
+  top: calc(var(--first-row) + var(--row, 0) * var(--row-gap));
+  transform: translate(-50%, -50%);
+}
+
+.fretboard__name {
+  left: var(--names);
+}
+
+.fretboard > .fretboard__end {
+  left: 15px;
+  color: var(--label-primary);
+  font: var(--type-label);
+  transform: translateY(-50%);
+}
+
+.fretboard > .fretboard__string {
+  right: var(--neck-end);
+  left: var(--neck);
+  height: calc(var(--thinnest) + var(--row) * var(--thicker));
+  background: var(--label-primary);
+  transform: translateY(-50%);
+}
+
+/* Just past the outer strings at both ends. */
+.fretboard > .fretboard__nut,
+.fretboard > .fretboard__fret {
+  top: calc(var(--first-row) - 6px);
+  bottom: calc(var(--first-row) - 6px);
+  left: var(--neck);
+  width: var(--nut);
+  background: var(--label-primary);
+  transform: none;
+}
+
+/* Frets and dots sit at a share of the neck's length. */
+.fretboard > .fretboard__fret {
+  left: calc(var(--neck) + (100% - var(--neck) - var(--neck-end)) * var(--fret) / 5);
+  width: var(--fret-width);
+  background: var(--control-outline);
+  transform: translateX(-100%);
+}
+
+/* A finger goes between two frets. */
+.fretboard__dot {
+  left: calc(var(--neck) + var(--nut) / 2 + (100% - var(--neck) - var(--neck-end)) * (var(--fret) - 0.5) / 5);
+  display: grid;
+  width: var(--dot);
+  height: var(--dot);
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-lamp);
+  color: var(--accent-on-lamp);
+}
+
+.fretboard__dot--open {
+  left: var(--names);
+}
+
+@media (orientation: landscape) and (max-height: 500px), (orientation: portrait) and (max-width: 600px) {
+  .fretboard {
+    --first-row: 11.8%;
+    --names: 108px;
+    --neck: 132px;
+    --neck-end: 18px;
+    --nut: 6px;
+    --fret-width: 2px;
+    --thinnest: 1.4px;
+    --thicker: 0.6px;
+    --dot: 28px;
+
+    font: var(--type-label);
+  }
+
+  .fretboard__dot--open {
+    --dot: 32px;
+  }
+}
+
+/* Drill. The help button keeps its place while a right note hides it, so that
+   nothing moves. */
+
+.drill {
+  display: grid;
+  grid-template:
+    'top top' auto
+    'staff staff' minmax(200px, 370px)
+    'feedback help' minmax(72px, auto)
+    'instrument instrument' minmax(130px, 214px)
+    / minmax(0, 1fr) auto;
+  gap: var(--space-20) var(--space-24);
+  /* Exactly the window, so that the music and the instrument give up height to fit. */
+  height: 100vh;
+  height: 100dvh;
+  align-content: start;
+  padding-bottom: max(var(--space-24), var(--safe-bottom));
+}
+
+.drill__top {
+  display: flex;
+  grid-area: top;
+  align-items: center;
+  gap: var(--space-24);
+}
+
+.drill .staff {
+  grid-area: staff;
+}
+
+.drill .feedback {
+  grid-area: feedback;
+}
+
+.drill__help {
+  grid-area: help;
+  align-self: center;
+}
+
+.drill .piano,
+.drill .fretboard {
+  grid-area: instrument;
+}
+
+.drill .fretboard {
+  max-height: 200px;
+}
+
+.drill__progress {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+}
+
+.drill__progress span {
+  flex: 1;
+  height: 10px;
+  border: 1px solid var(--control-outline);
+  border-radius: 5px;
+  background: var(--bg-raised);
+}
+
+.drill__progress .is-done {
+  border-color: transparent;
+  background: var(--feedback-right) border-box;
+}
+
+.drill__progress .is-current {
+  border-color: transparent;
+  background: var(--accent-lamp) border-box;
+}
+
+/* An iPad held upright needs two lines for the longer feedback. */
+@media (orientation: portrait) and (max-width: 920px) {
+  .drill {
+    grid-template-rows: auto minmax(200px, 370px) minmax(102px, auto) minmax(130px, 214px);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .drill {
+    --side: max(var(--space-16), var(--safe-side));
+
+    grid-template:
+      'top top' auto
+      'staff staff' minmax(140px, 1fr)
+      'feedback help' minmax(56px, auto)
+      / minmax(0, 1fr) auto;
+    gap: var(--space-8) var(--space-16);
+    padding-bottom: max(var(--space-12), var(--safe-bottom));
+  }
+
+  .drill .staff {
+    margin-inline: calc(-1 * var(--side));
+  }
+
+  .drill--where {
+    grid-template:
+      'top top top' auto
+      'staff instrument instrument' minmax(140px, 1fr)
+      'feedback feedback help' minmax(56px, auto)
+      / calc(50% - var(--space-8)) minmax(0, 1fr) auto;
+  }
+
+  .drill--where .staff {
+    margin-inline: 0;
+  }
+
+  .drill .fretboard {
+    max-height: none;
+  }
+
+  .drill__top {
+    gap: var(--space-16);
+  }
+
+  .drill__progress {
+    gap: 5px;
+  }
+
+  .drill__progress span {
+    height: 8px;
+  }
+
+  .drill__count {
+    font: var(--type-body-strong);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .drill {
+    grid-template:
+      'top' auto
+      'staff' minmax(150px, 260px)
+      'feedback' minmax(82px, auto)
+      'help' 56px
+      'instrument' minmax(110px, 170px)
+      / 100%;
+    gap: var(--space-20);
+    padding-bottom: max(var(--space-32), var(--safe-bottom));
+  }
+
+  .drill--where {
+    grid-template-rows: auto minmax(150px, 260px) minmax(82px, auto) 56px minmax(110px, 204px);
+  }
+
+  .drill .fretboard {
+    max-height: none;
+  }
+
+  .drill__top {
+    justify-content: space-between;
+  }
+
+  .drill__progress {
+    display: none;
+  }
+
+  .drill__help .button {
+    width: 100%;
+  }
+
+  .drill__help {
+    align-self: stretch;
+  }
+}
+
+/* Notes card: a few named notes, with words about them and what to do next.
+   Home and the end of a drill. */
+
+.notes-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  margin-top: var(--space-8);
+}
+
+.notes-card__title {
+  font: var(--type-display);
+  letter-spacing: -0.01em;
+}
+
+.notes-card__text {
+  max-width: 760px;
+  font: var(--type-body-large);
+}
+
+.notes-card .staff {
+  --staff-space: 30px;
+
+  height: 300px;
+}
+
+.notes-card__actions {
+  display: flex;
+  gap: var(--space-16);
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .notes-card {
+    display: grid;
+    grid-template:
+      '. staff' 1fr
+      'title staff' auto
+      'text staff' auto
+      'actions staff' auto
+      '. staff' 1fr
+      / 364fr 330fr;
+    gap: var(--space-12) var(--space-32);
+    margin-block: auto;
+  }
+
+  .notes-card__title {
+    grid-area: title;
+    font: var(--type-title-small);
+  }
+
+  .notes-card--alone .notes-card__title {
+    font: var(--type-title);
+  }
+
+  .notes-card__text {
+    grid-area: text;
+    font: var(--type-body);
+  }
+
+  .notes-card .staff {
+    --staff-space: 23px;
+
+    grid-area: staff;
+    height: 210px;
+  }
+
+  .notes-card__actions {
+    grid-area: actions;
+    gap: var(--space-12);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .notes-card {
+    margin-top: 0;
+  }
+
+  .notes-card__title {
+    font: var(--type-title);
+  }
+
+  .notes-card__text {
+    font: var(--type-body);
+  }
+
+  .notes-card .staff {
+    --staff-space: 23px;
+
+    height: 210px;
+  }
+
+  .notes-card__actions {
+    flex-direction: column;
+    gap: var(--space-20);
+  }
+}
+
+/* The end of a drill, where the card is all there is. */
+.notes-card--alone {
+  margin-block: auto;
 }

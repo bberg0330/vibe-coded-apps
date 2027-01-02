@@ -8,7 +8,7 @@ export type Answer = {
   cardId: string
   /** Not used for scheduling yet. Kept because it can't be recovered later. */
   instrument: InstrumentKind
-  /** The first note played was the right one. */
+  /** The first note played was the right one, and its place wasn't shown before that. */
   firstTry: boolean
   /** Milliseconds since 1970. */
   at: number

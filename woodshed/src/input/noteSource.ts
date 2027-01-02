@@ -8,6 +8,11 @@ export type NoteEvent = {
   /** Seconds on the AudioContext's clock. */
   time: number
   source: 'microphone' | 'screen' | 'computer keyboard'
+  /**
+   * False if the last note turned into this one with no pluck heard, as when a finger comes off a ringing string. A
+   * pluck much softer than the last one can sound the same. Only the microphone says it.
+   */
+  wasPlucked?: boolean
 }
 
 /** Anything that can play notes into the app. */

@@ -5,8 +5,11 @@ import type { Clef } from '../music/staff'
 export type StaffNote = {
   /** As written, which for a guitar is an octave above where it sounds. */
   pitch: Pitch
-  /** `right` turns it green with a check; `current` points to it and highlights its column. */
-  mark?: 'right' | 'current'
+  /**
+   * `right` turns it green with a check; `current` points to it and highlights its column. `just-right` has the check
+   * and the highlight, until the learner is asked for the next note.
+   */
+  mark?: 'right' | 'current' | 'just-right'
   /** What the learner played instead, written for the same instrument. A ✕ marks where it sits. */
   playedInstead?: Pitch
   /** A name to print with it, while the learner is still meeting the note. */

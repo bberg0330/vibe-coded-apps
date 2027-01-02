@@ -10,6 +10,10 @@ type Props = {
   label: string
   /** On a phone held sideways, runs the lines to the edges of the paper. */
   isEdgeToEdge?: boolean
+  /** The music can be read from now on. */
+  onLoaded?: () => void
+  /** The music couldn't be loaded, so the paper is blank. Showing a new staff tries again. */
+  onLoadFailed?: () => void
 }
 
 /**
@@ -18,10 +22,10 @@ type Props = {
  * if it doesn't fit. CSS classes: .staff, .staff--grand and
  * .staff--edge-to-edge, which set how large the music is.
  */
-export function Staff({ score, label, isEdgeToEdge = false }: Props) {
+export function Staff({ score, label, isEdgeToEdge = false, onLoaded, onLoadFailed }: Props) {
   const paper = useRef<HTMLDivElement>(null)
   const music = useRef<SVGGElement>(null)
-  const engraver = useEngraver()
+  const engraver = useEngraver(onLoaded, onLoadFailed)
   const [frame, setFrame] = useState<Frame | null>(null)
   const isGrand = score.staff === 'grand'
   const layout = useMemo(() => frame && layOut(score, frame), [score, frame])
@@ -51,11 +55,11 @@ export function Staff({ score, label, isEdgeToEdge = false }: Props) {
   )
 }
 
-/** The highlight behind the current note. */
+/** The highlight behind the note asked for. */
 function Columns({ layout: { notes, column } }: { layout: Layout }) {
   return notes.map(
     ({ note, x }, index) =>
-      note.mark === 'current' && (
+      (note.mark === 'current' || note.mark === 'just-right') && (
         <rect
           key={index}
           className="staff__column"
@@ -73,7 +77,7 @@ function Marks({ layout: { notes, space, markRow, labelMiddle } }: { layout: Lay
   const at = (x: number, y: number) => `translate(${x} ${y}) scale(${space})`
   return notes.map(({ note, x, wrong }, index) => (
     <g key={index}>
-      {note.mark === 'right' && (
+      {(note.mark === 'right' || note.mark === 'just-right') && (
         <path className="staff__check" transform={at(x, markRow)} d="M-0.4 0.02L-0.12 0.32L0.4 -0.32" />
       )}
       {note.mark === 'current' && (
@@ -110,13 +114,23 @@ function Hands({ layout: { hands } }: { layout: Layout }) {
 }
 
 /** Loads VexFlow and its font the first time a staff is shown, so the rest of the app doesn't wait for them. */
-function useEngraver(): Engraver | null {
+function useEngraver(onLoaded?: () => void, onLoadFailed?: () => void): Engraver | null {
   const [engraver, setEngraver] = useState<Engraver | null>(null)
+  const tell = useRef({ onLoaded, onLoadFailed })
+  useEffect(() => {
+    tell.current = { onLoaded, onLoadFailed }
+  })
   useEffect(() => {
     let isGone = false
-    import('../notation/engrave').then(async (loaded) => {
+    async function load() {
+      const loaded = await import('../notation/engrave')
       await loaded.loadMusicFont()
-      if (!isGone) setEngraver(loaded)
+      if (isGone) return
+      setEngraver(loaded)
+      tell.current.onLoaded?.()
+    }
+    load().catch(() => {
+      if (!isGone) tell.current.onLoadFailed?.()
     })
     return () => {
       isGone = true
