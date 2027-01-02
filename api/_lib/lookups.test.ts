@@ -98,7 +98,7 @@ describe('handleRecommendations', () => {
   })
 
   /** TMDB: source 100 has one actor (1) whose filmography is `films`; OMDb: 80/80 for everything. */
-  function stubUpstream(films: ReturnType<typeof film>[]) {
+  function stubUpstream(films: (ReturnType<typeof film> & { character?: string; vote_count?: number })[]) {
     fetchMock.mockImplementation(async (url: string) => {
       if (url.includes('omdbapi.com')) {
         return ok({ Response: 'True', Year: '2000', imdbRating: '8.0', Metascore: '80' })
@@ -152,17 +152,18 @@ describe('handleRecommendations', () => {
     expect(actorFilms).toEqual({ 1: [200, 207, 208, 209, 210, 211, 212] })
   })
 
-  it('drops an obscure film with only an IMDb score once Rotten Tomatoes is known to have none', async () => {
-    stubUpstream([film(200), film(201)])
+  it('drops an obscure film with only an IMDb score unless it is new and Rotten Tomatoes may yet score it', async () => {
+    const recent = `${new Date().getFullYear()}-01-01`
+    stubUpstream([film(200), { ...film(201), release_date: recent }, { ...film(202), release_date: recent }])
     const cache: ScoreCache = {
-      get: vi.fn().mockResolvedValue(new Map([200, 201].map((id) => [id, { critic: null, audience: 80 }]))),
+      get: vi.fn().mockResolvedValue(new Map([200, 201, 202].map((id) => [id, { critic: null, audience: 80 }]))),
       put: vi.fn().mockResolvedValue(undefined),
       markPending: vi.fn().mockResolvedValue(undefined),
       due: vi.fn(),
     }
-    // 200: checked, no page on the site. 201: the site refused, so nothing is known yet.
+    // The site refused 200 and 201, so nothing is known yet. 202: checked, no page on the site.
     const row = (status: 'not_found' | 'blocked') => ({ status, checkedAt: new Date(), rtPath: null, manualPath: null, attempts: 1, scores: null })
-    const rtStore = { known: vi.fn(async () => new Map([[200, row('not_found')], [201, row('blocked')]])), save: vi.fn() }
+    const rtStore = { known: vi.fn(async () => new Map([[200, row('blocked')], [201, row('blocked')], [202, row('not_found')]])), save: vi.fn() }
 
     const result = await handleRecommendations({ source: '100' }, KEYS, cache, rtStore)
 
@@ -175,6 +176,41 @@ describe('handleRecommendations', () => {
     const { items } = (await handleRecommendations({ source: '100' }, KEYS)).body as { items: unknown[] }
 
     expect(items).toHaveLength(SHARED_LIST_SIZE)
+  })
+
+  it("leaves out a short, going by TMDB's runtime", async () => {
+    stubUpstream([{ ...film(200), vote_count: 54 }, { ...film(201), vote_count: 54 }])
+    const upstream = fetchMock.getMockImplementation() as (url: string) => Promise<unknown>
+    fetchMock.mockImplementation(async (url: string) =>
+      /\/movie\/20[01]\?/.test(url) ? ok({ runtime: url.includes('/movie/200') ? 3 : 95 }) : upstream(url))
+    const cache: ScoreCache = {
+      get: vi.fn().mockResolvedValue(new Map([200, 201].map((id) => [id, { critic: null, audience: 80 }]))),
+      put: vi.fn().mockResolvedValue(undefined),
+      markPending: vi.fn().mockResolvedValue(undefined),
+      due: vi.fn(),
+    }
+
+    const { items } = (await handleRecommendations({ source: '100' }, KEYS, cache)).body as { items: { tmdbId: number }[] }
+
+    expect(items.map((m) => m.tmdbId)).toEqual([201])
+  })
+
+  it('keeps a film whose runtime lookup fails, but caches the list for an hour only', async () => {
+    stubUpstream([{ ...film(200), vote_count: 54 }])
+    const upstream = fetchMock.getMockImplementation() as (url: string) => Promise<unknown>
+    fetchMock.mockImplementation(async (url: string) => /\/movie\/200\?/.test(url) ? { ok: false, status: 429 } : upstream(url))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const cache: ScoreCache = {
+      get: vi.fn().mockResolvedValue(new Map([[200, { critic: null, audience: 80 }]])),
+      put: vi.fn().mockResolvedValue(undefined),
+      markPending: vi.fn().mockResolvedValue(undefined),
+      due: vi.fn(),
+    }
+
+    const result = await handleRecommendations({ source: '100' }, KEYS, cache)
+
+    expect((result.body as { items: { tmdbId: number }[] }).items.map((m) => m.tmdbId)).toEqual([200])
+    expect(result.cacheControl).toBe(PARTIAL_LIST_CACHE)
   })
 
   it('uses the score cache first and stores only fresh lookups', async () => {

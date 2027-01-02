@@ -20,6 +20,7 @@ let deps: EngineDeps & {
   getCredits: ReturnType<typeof vi.fn>
   getFilmography: ReturnType<typeof vi.fn>
   getScores: ReturnType<typeof vi.fn>
+  getRuntime: ReturnType<typeof vi.fn>
 }
 
 /** Scores by tmdbId; films not listed have none. */
@@ -37,6 +38,7 @@ beforeEach(() => {
     // Comfortably above the floor, so tests about ranking and exclusion aren't affected by it.
     getScores: vi.fn(async (movies: Movie[]) =>
       new Map(movies.map((m) => [m.tmdbId, { critic: 80, audience: 80 }]))),
+    getRuntime: vi.fn().mockResolvedValue(100),
   }
 })
 
@@ -157,7 +159,8 @@ describe('buildRecommendations — score floor', () => {
       { ...movie(901), voteCount: 50 },
       { ...movie(902), voteCount: 4 },
       { ...movie(903), voteCount: 4 },
-      { ...movie(904), voteCount: 4 },
+      { ...movie(904), voteCount: 4, year: 2026 },
+      { ...movie(905), voteCount: 4, year: 2012 }, // "How to Clean a Cast Iron Pan"
     ])
     scoresById({
       900: { critic: null, audience: 80, rt: null },
@@ -165,11 +168,33 @@ describe('buildRecommendations — score floor', () => {
       // Metacritic or Rotten Tomatoes vouches for a film TMDB's voters haven't reached.
       902: { critic: 80, audience: 80, rt: null },
       903: { critic: null, audience: 80, rt: rt(null, 96) },
-      // Rotten Tomatoes hasn't answered (lookup failed or still queued), so the film isn't judged on it.
+      // Rotten Tomatoes hasn't answered: a new release may yet get a score there, an old film had its chance.
       904: { critic: null, audience: 80 },
+      905: { critic: null, audience: 80 },
     })
 
     expect((await build()).map((m) => m.tmdbId)).toEqual([901, 902, 903, 904])
+  })
+
+  it('leaves out shorts, asking for the runtime only of films no critic has scored', async () => {
+    const voted = (id: number) => ({ ...movie(id), voteCount: 54 })
+    deps.getFilmography.mockResolvedValue([voted(900), voted(901), voted(902), voted(903), voted(904), voted(905)])
+    scoresById({
+      900: { critic: null, audience: 80 }, // "The Web" (2013), 3 minutes
+      901: { critic: null, audience: 80 },
+      902: { critic: null, audience: 80 }, // runtime not on TMDB
+      903: { critic: null, audience: 80 }, // lookup fails
+      904: { critic: 80, audience: 80 },
+      905: { critic: null, audience: 80, rt: rt(95, null) },
+    })
+    const runtimes: Record<number, number | null> = { 900: 3, 901: 40, 902: null }
+    deps.getRuntime.mockImplementation(async (id: number) => {
+      if (!(id in runtimes)) throw new Error('TMDB down')
+      return runtimes[id]
+    })
+
+    expect((await build()).map((m) => m.tmdbId)).toEqual([901, 902, 903, 904, 905])
+    expect(deps.getRuntime.mock.calls.map(([id]) => id)).toEqual([900, 901, 902, 903])
   })
 
   it('falls back to the TMDB vote average when IMDb has no rating', async () => {
