@@ -18,7 +18,6 @@ import { PROFILES, type ProfileId } from './data/profiles'
 import { getActiveProfileId, setActiveProfileId } from './data/activeProfile'
 import { setSnapshotBackendForTests, type SavedHousehold } from './data/offlineSnapshot'
 import { setOffline } from './data/connection'
-import { resetRecommendationCache } from './data/recommendationCache'
 
 // The 300ms search debounce is covered in SearchScreen.test.tsx; here it would
 // only add ~300ms to every test that types a query, so it is 0 unless a test
@@ -1841,8 +1840,6 @@ describe('App - recommendations prefetch', () => {
     return () => f.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/recommendations'))
       .map((url) => Number(new URL(url, 'http://app').searchParams.get('source')))
   }
-
-  beforeEach(() => resetRecommendationCache())
 
   it('asks for the home recommendations once: the early request and the screen share it', async () => {
     resetStoreForTests({ ...emptyStore(), history: [heat] })

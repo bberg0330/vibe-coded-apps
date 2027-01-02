@@ -414,8 +414,8 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [booting, activeProfileId])
 
-  // The film the home recommendations are based on moves with what's logged, undone and rated. Ask for
-  // its list as soon as it changes, so the row is ready (or on its way) by the time Search is opened.
+  // The film the home recommendations are based on moves with what's logged, undone and rated, and
+  // with the profile. Ask for its list as soon as it changes, so the row is ready (or on its way) by the time Search is opened.
   const recommendationSourceId = useMemo(
     () => (booting || !activeProfileId ? null : pickSourceMovie(activeProfileId)?.tmdbId ?? null),
     [booting, activeProfileId, historyVersion],

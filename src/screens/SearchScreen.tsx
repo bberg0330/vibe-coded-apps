@@ -96,7 +96,7 @@ export function SearchScreen({
   const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error' | 'nokey'>(restored ? 'done' : 'idle')
   const [attempt, setAttempt] = useState(0)
 
-  // A list already fetched (by the early request at launch, or a previous visit) draws on the first render.
+  // A list already fetched (by the app's early request, or a previous visit) draws on the first render.
   const [warm] = useState(() => (activeProfileId && !logMode ? peekRecommendations(activeProfileId) : null))
   const [recommendations, setRecommendations] = useState<RecommendationWithAttribution[]>(warm?.items ?? [])
   const [recommendationsFor, setRecommendationsFor] = useState<string | null>(warm?.source.title ?? null)
