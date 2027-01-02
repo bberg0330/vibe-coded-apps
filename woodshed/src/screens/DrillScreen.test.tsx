@@ -292,19 +292,56 @@ test('the piano drill goes on without sound, and says so', async () => {
   expect(store.saveAnswer).toHaveBeenCalledOnce()
 })
 
-test('on a phone held sideways, the feedback takes the place of the progress bar', async () => {
-  vi.spyOn(window, 'matchMedia').mockImplementation(
-    (query) =>
-      ({
-        matches: query === SIDEWAYS_PHONE,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-      }) as unknown as MediaQueryList,
-  )
+test('the computer’s keyboard reaches every note, and can’t move the piano', async () => {
   await startPianoDrill()
-  expect(screen.getByRole('status')).toHaveTextContent('')
-  expect(document.querySelector('.drill__progress')).toBeInTheDocument()
-  await pressKey(keyAsked() + 2)
-  expect(screen.getByRole('status')).toHaveTextContent(/^That was .+\. You want [EFG]\.$/)
-  expect(document.querySelector('.drill__progress')).not.toBeInTheDocument()
+  const press = (code: string) => act(async () => void fireEvent.keyDown(window, { code }))
+  await press('KeyX')
+  expect(document.querySelector('.piano-key')).toHaveAttribute('data-midi', '60')
+  const codes: Record<string, string> = { E: 'KeyD', F: 'KeyF', G: 'KeyG' }
+  await press(codes[asked()]!)
+  expect(store.saveAnswer).toHaveBeenCalledWith(expect.objectContaining({ firstTry: true }))
+  expect(document.querySelector('[data-midi="79"] .piano-key__computer')).toHaveTextContent('G')
+  expect(document.querySelector('[data-midi="60"] .piano-key__computer')).not.toBeInTheDocument()
+})
+
+test('a wrong note on the guitar isn’t marked on the piano the learner changes to', async () => {
+  await startDrill()
+  await pluck(SOUNDS[asked()]! - 2)
+  act(() => unplug())
+  await tap('Use the on-screen piano')
+  expect(screen.getByRole('status')).toHaveTextContent('Play the marked note')
+  expect(document.querySelector('.piano-key--wrong')).not.toBeInTheDocument()
+  await pressKey(keyAsked())
+  expect(store.saveAnswer).toHaveBeenCalledWith(expect.objectContaining({ firstTry: false }))
+})
+
+describe('on a phone held sideways', () => {
+  const bar = () => document.querySelector('.feedback-bar')
+  beforeEach(() => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === SIDEWAYS_PHONE,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    )
+  })
+
+  test('one line of feedback takes the place of the progress bar, and is read out in full', async () => {
+    await startPianoDrill()
+    expect(bar()).not.toBeInTheDocument()
+    expect(document.querySelector('.drill__progress')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Play the marked note. Take your time.')
+    await pressKey(keyAsked() + 2)
+    expect(bar()).toHaveTextContent(/^That was .+\. You want [EFG]\.$/)
+    expect(screen.getByRole('status')).toHaveTextContent('white keys right of the first C')
+    expect(document.querySelector('.drill__progress')).not.toBeInTheDocument()
+  })
+
+  test('says so if the piano has no sound', async () => {
+    piano.load.mockRejectedValue(new Error('offline'))
+    await startPianoDrill()
+    expect(bar()).toHaveTextContent('No sound. Your notes still count.')
+  })
 })

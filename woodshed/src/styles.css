@@ -317,6 +317,16 @@ button {
   }
 }
 
+/* Only for screen readers. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Feedback */
 
 .feedback {
@@ -967,17 +977,19 @@ button {
   line-height: 25px;
 }
 
+@media (orientation: landscape) and (max-height: 500px), (orientation: portrait) and (max-width: 600px) {
+  .piano-key__pointer {
+    width: 18px;
+    height: 13px;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .piano {
     --black-height: 56.5%;
 
     gap: 2px;
     padding-inline: 1px;
-  }
-
-  .piano-key__pointer {
-    width: 18px;
-    height: 13px;
   }
 }
 
@@ -987,11 +999,6 @@ button {
 
     gap: 2px;
     padding-inline: 1px;
-  }
-
-  .piano-key__pointer {
-    width: 18px;
-    height: 13px;
   }
 }
 

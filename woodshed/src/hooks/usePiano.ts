@@ -13,12 +13,19 @@ export type PianoSound = 'loading' | 'ready' | 'failed'
 /** Call it in the tap that leads to the piano, even if another screen comes first: browsers keep sound asleep otherwise. */
 export const wakeSound = wakeAudio
 
+/** A piano that stays where it is. */
+export type FixedPiano = {
+  /** Its first key, a C. */
+  start: number
+  /** The C that the computer's keyboard plays up from: it is too short for two octaves. */
+  computerStart: number
+}
+
 /**
  * An on-screen piano with so many white keys, played by fingers, the mouse and
- * the computer's keyboard. With `fixedStart` it stays on that C instead of
- * moving by octaves.
+ * the computer's keyboard. It moves by octaves, unless it is `fixed`.
  */
-export function usePiano(whiteKeys: number, fixedStart?: number) {
+export function usePiano(whiteKeys: number, fixed?: FixedPiano) {
   const [fingers] = useState(() => createFingers(() => audioContext().currentTime))
   const [chosenStart, setChosenStart] = useState(MIDDLE_C)
   const [pressed, setPressed] = useState<ReadonlySet<number>>(new Set())
@@ -28,11 +35,12 @@ export function usePiano(whiteKeys: number, fixedStart?: number) {
   const [hasUsedComputerKeyboard, setHasUsedComputerKeyboard] = useState(false)
 
   // A piano with more keys, after a phone is turned, can't start as high.
-  const start = fixedStart ?? Math.min(chosenStart, highestStart(whiteKeys))
+  const start = fixed?.start ?? Math.min(chosenStart, highestStart(whiteKeys))
   const keys = useMemo(() => pianoKeys(start, whiteKeys), [start, whiteKeys])
   const last = keys.at(-1)!.midi
+  const computerStart = fixed?.computerStart ?? start
   const move = (octaves: number) => {
-    if (fixedStart === undefined) setChosenStart(moveStart(start, octaves, whiteKeys))
+    if (!fixed) setChosenStart(moveStart(start, octaves, whiteKeys))
   }
 
   useEffect(() => {
@@ -72,16 +80,16 @@ export function usePiano(whiteKeys: number, fixedStart?: number) {
   }, [start, last, attempt])
 
   // The newest of these, without putting the listeners on again for every one.
-  const keyboard = useRef({ start, last, move })
+  const keyboard = useRef({ computerStart, last, move })
   useEffect(() => {
-    keyboard.current = { start, last, move }
+    keyboard.current = { computerStart, last, move }
   })
   useEffect(
     () =>
       listenToComputerKeyboard({
         onPress(code, semitones) {
           setHasUsedComputerKeyboard(true)
-          const midi = keyboard.current.start + semitones
+          const midi = keyboard.current.computerStart + semitones
           if (midi <= keyboard.current.last) fingers.press(code, midi, 'computer keyboard')
         },
         onLift: fingers.lift,
@@ -97,15 +105,17 @@ export function usePiano(whiteKeys: number, fixedStart?: number) {
     /** The last key pressed, kept after it is let go. */
     newest,
     sound,
-    /** What to print on the keys once the computer's keyboard is in use, from the first key up. */
-    computerLetters: hasUsedComputerKeyboard ? COMPUTER_LETTERS : null,
-    /** Calls a listener for every note, until the function it returns is called. */
-    onNote: fingers.onNote,
+    /** What to print on each key once the computer's keyboard is in use. */
+    computerLetters: hasUsedComputerKeyboard
+      ? keys.map(({ midi }) => COMPUTER_LETTERS[midi - computerStart])
+      : null,
+    /** For `useNotes`. */
+    source: fingers,
     press: (finger: Finger, midi: number) => fingers.press(finger, midi, 'screen'),
     lift: fingers.lift,
-    /** Each moves it one octave, and is missing where the piano ends. */
-    lower: fixedStart === undefined && start > LOWEST_START ? () => move(-1) : undefined,
-    higher: fixedStart === undefined && start < highestStart(whiteKeys) ? () => move(1) : undefined,
+    /** Each moves it one octave, and is missing where the piano ends or if it is fixed. */
+    lower: !fixed && start > LOWEST_START ? () => move(-1) : undefined,
+    higher: !fixed && start < highestStart(whiteKeys) ? () => move(1) : undefined,
     tryAgain: () => setAttempt((count) => count + 1),
   }
 }

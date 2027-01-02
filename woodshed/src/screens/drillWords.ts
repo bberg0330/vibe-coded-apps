@@ -9,12 +9,17 @@ type Words = {
   state: FeedbackState
   headline: string
   detail: string
-  /** The same on one line, or null while there is nothing to say yet. */
-  line: string | null
 }
 
-/** Where a note is played, in words that go after "You want E: " and "You want the higher one, ". */
-type Where = { find: string; place: string; octavePlace: string }
+/** Where a note is played. */
+type Where = {
+  /** A sentence. */
+  find: string
+  /** Goes after "You want E: ". */
+  place: string
+  /** Goes after "You want the higher one, ". */
+  octavePlace: string
+}
 
 /**
  * What the drill says about the note just played, and what to do next. `keys`
@@ -29,34 +34,50 @@ export function drillWords(drill: Drill, keys: readonly PianoKeyPlace[] | null =
 
   if (isJustRight(drill)) {
     const inARow = streak(drill)
-    const headline = `Yes, that’s ${name}`
     const next = position + 1 < cards.length ? 'On to the next one.' : 'That was the last one.'
-    return { state: 'right', headline, detail: inARow > 1 ? `${inARow} in a row.` : next, line: headline }
+    return {
+      state: 'right',
+      headline: `Yes, that’s ${name}`,
+      detail: inARow > 1 ? `${inARow} in a row.` : next,
+    }
   }
   if (showsWhere && (isJustShown || !heard)) {
-    const headline = `Find ${name} here`
-    return { state: waiting, headline, detail: where.find, line: headline }
+    return { state: waiting, headline: `Find ${name} here`, detail: where.find }
   }
   if (!heard) {
-    const detail = 'Take your time. I’ll wait.'
-    return { state: waiting, headline: 'Play the marked note', detail, line: null }
+    return { state: waiting, headline: 'Play the marked note', detail: 'Take your time. I’ll wait.' }
   }
   if (heard.outcome === 'octave') {
     const [was, want] = heard.played.octave < asked.octave ? ['lower', 'higher'] : ['higher', 'lower']
-    const isRinging = isRepeat && !keys
-    const headline = isRinging ? `I still hear the ${was} ${name}` : `That was a ${was} ${name}`
-    const detail = isRinging
-      ? 'Rest your hand on the strings to quiet them. Then try again.'
-      : `You want the ${want} one, ${where.octavePlace}.`
-    return { state: 'wrong', headline, detail, line: `${headline}. Go ${want}.` }
+    // A piano key stops sounding by itself.
+    return isRepeat && !keys
+      ? {
+          state: 'wrong',
+          headline: `I still hear the ${was} ${name}`,
+          detail: 'Rest your hand on the strings to quiet them. Then try again.',
+        }
+      : {
+          state: 'wrong',
+          headline: `That was a ${was} ${name}`,
+          detail: `You want the ${want} one, ${where.octavePlace}.`,
+        }
   }
-  const headline = `That was ${spokenName(heard.played)}`
   return {
     state: 'wrong',
-    headline,
+    headline: `That was ${spokenName(heard.played)}`,
     detail: `You want ${name}: ${where.place}.`,
-    line: `${headline}. You want ${name}.`,
   }
+}
+
+/** A drill on the piano in one short line, without where the key is. Null while there is nothing to say. */
+export function pianoLine(drill: Drill, keys: readonly PianoKeyPlace[]): string | null {
+  const { cards, position, heard, showsWhere } = drill
+  if (!heard && !showsWhere) return null
+  const { state, headline } = drillWords(drill, keys)
+  if (state !== 'wrong' || !heard) return headline
+  const asked = cards[position]!.pitch
+  if (heard.outcome !== 'octave') return `${headline}. You want ${spokenName(asked)}.`
+  return `${headline}. Go ${heard.played.octave < asked.octave ? 'higher' : 'lower'}.`
 }
 
 function whereOnGuitar(pitch: Pitch): Where {

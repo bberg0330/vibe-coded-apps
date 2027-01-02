@@ -4,6 +4,7 @@ import type { Card } from '../engine/cards'
 import { isFinished } from '../engine/drill'
 import { useDrill } from '../hooks/useDrill'
 import { useMicrophone } from '../hooks/useMicrophone'
+import { useNotes } from '../hooks/useNotes'
 import { wakeSound } from '../hooks/usePiano'
 import type { NoteEvent } from '../input/noteSource'
 import type { InstrumentKind } from '../music/instrument'
@@ -24,15 +25,14 @@ export function DrillScreen({ deck, onDone }: { deck: readonly Card[]; onDone: (
   const [instrument, setInstrument] = useState<InstrumentKind>('guitar')
   const [music, setMusic] = useState<'loading' | 'shown' | 'missing'>('loading')
   const { microphone, problem, turnOn, turnOff } = useMicrophone()
-  const { drill, hasUnsaved, begin, hear, showWhere, hideWhere } = useDrill(deck, LENGTH)
+  const { drill, hasUnsaved, begin, hear, forgetHeard, showWhere, hideWhere } = useDrill(deck, LENGTH)
   const isOver = drill !== null && isFinished(drill)
 
   function play(note: NoteEvent) {
     // Nothing counts while there is no music to read.
     if (music === 'shown') hear(instrument, note)
   }
-  // Again each time this is drawn, so that it always calls the newest `play`.
-  useEffect(() => microphone?.onNote(play))
+  useNotes(microphone, play)
 
   useEffect(() => {
     if (isOver) turnOff()
@@ -49,7 +49,8 @@ export function DrillScreen({ deck, onDone }: { deck: readonly Card[]; onDone: (
     // The browser may still be asking.
     turnOff()
     setInstrument('piano')
-    if (!drill) begin()
+    if (drill) forgetHeard()
+    else begin()
   }
 
   async function playAgain() {

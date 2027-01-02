@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { createDeviceProgressStore } from '../data/deviceProgressStore'
 import { cardId, type Card } from '../engine/cards'
-import { hideWhere, isJustRight, moveOn, play, showWhere, startDrill, type Drill } from '../engine/drill'
+import {
+  forgetHeard,
+  hideWhere,
+  isJustRight,
+  moveOn,
+  play,
+  showWhere,
+  startDrill,
+  type Drill,
+} from '../engine/drill'
 import { makeExercise } from '../engine/exercise'
 import { reviewCards, type Answer } from '../engine/schedule'
 import type { NoteEvent } from '../input/noteSource'
@@ -84,6 +93,8 @@ export function useDrill(deck: readonly Card[], length: number) {
     /** Starts a new one. The notes missed before come up more often. */
     begin,
     hear,
+    /** Call it when the learner changes instruments. */
+    forgetHeard: () => latest.current && change(forgetHeard(latest.current)),
     showWhere: () => latest.current && change(showWhere(latest.current)),
     hideWhere: () => latest.current && change(hideWhere(latest.current)),
   }

@@ -1,6 +1,6 @@
 import { useRef, type CSSProperties, type PointerEvent } from 'react'
 import type { PianoKeyPlace } from '../music/keyboard'
-import { PianoKey, type KeyState } from './PianoKey'
+import { PianoKey, type KeyMark } from './PianoKey'
 
 type Props = {
   /** From left to right, starting on a C. */
@@ -8,9 +8,9 @@ type Props = {
   /** The MIDI numbers of the keys that are down. */
   pressed: ReadonlySet<number>
   /** Keys to mark in a drill, by MIDI number, whether or not they are down. */
-  marks?: ReadonlyMap<number, KeyState>
-  /** What to print on the keys from the first one up, if the computer's keyboard is in use. */
-  computerLetters?: readonly string[] | null
+  marks?: ReadonlyMap<number, KeyMark>
+  /** What to print on each key, if the computer's keyboard is in use. */
+  computerLetters?: readonly (string | undefined)[] | null
   /** `finger` tells several fingers apart. One that slides to another key presses that too, without lifting. */
   onPress: (finger: number | string, midi: number) => void
   onLift: (finger: number | string) => void

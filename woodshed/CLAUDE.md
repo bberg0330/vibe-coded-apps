@@ -96,7 +96,7 @@ Imports run one way: `screens` → `hooks` → `audio`, `input`, `data` → `eng
 - **Each answer is saved as its note is played right,** so stopping early loses nothing. If saving fails, practice goes on and the result says so.
 - **One instrument is heard at a time.** The microphone screen also offers the on-screen piano, which plays the drill with the microphone off. With the guitar, the piano only shows which note was played.
 - **The drill outlives the microphone.** If it drops out, the learner returns to the same note, on the guitar or the piano. It closes when the drill ends.
-- **The piano stays put while it is played.** In the drill it has no Lower and Higher, so its keys (`PIANOS` in `PianoPractice.tsx`) must reach every note in the deck.
+- **The piano stays put while it is played.** In the drill it has no Lower and Higher, so its keys (`PIANO_START` in `DrillParts.tsx`) must reach every note in the deck. The computer's keyboard plays from the C below the deck's lowest note, and covers an octave and a half.
 - **Until there are lessons** (Phase 1 step 8), Home offers one drill of E, F and G. The finish button says "Done", and becomes "Back to lessons" then; "Show me where" does the teaching.
 
 ## UI

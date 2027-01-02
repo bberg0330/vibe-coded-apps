@@ -3,7 +3,8 @@ import { keyName, MIDDLE_C, type PianoKeyPlace } from '../music/keyboard'
 import { CheckIcon, CrossIcon, PointerIcon, SharpSign } from './icons'
 
 /** `shown` is the key to play. `right` and `wrong` grade a note the learner played. */
-export type KeyState = 'rest' | 'pressed' | 'shown' | 'right' | 'wrong'
+export type KeyMark = 'shown' | 'right' | 'wrong'
+export type KeyState = 'rest' | 'pressed' | KeyMark
 
 type Props = {
   place: PianoKeyPlace

@@ -3,9 +3,18 @@ import { Button } from '../components/Button'
 import { Staff } from '../components/Staff'
 import type { Card } from '../engine/cards'
 import { isJustRight, type Drill } from '../engine/drill'
+import type { Layout } from '../hooks/useLayout'
+import { MIDDLE_C, OCTAVE } from '../music/keyboard'
 import type { Score, StaffNote } from '../notation/score'
 
 const NOTES_IN_MEASURE = 4
+
+/** Where the piano starts in a drill. In each layout it reaches every note of the first lessons, where it is written. */
+export const PIANO_START: Record<Layout, number> = {
+  large: MIDDLE_C,
+  sideways: MIDDLE_C + OCTAVE,
+  upright: MIDDLE_C + OCTAVE,
+}
 
 /** What a drill needs on every instrument. */
 export type PracticeProps = {

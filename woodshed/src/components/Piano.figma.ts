@@ -5,6 +5,7 @@
 import figma from 'figma'
 
 // The keys drawn in Figma are examples. How many there are depends on the layout; the CSS sets their sizes.
+// A drill also passes `marks`, which has no property here, and gives `usePiano` a place to stay.
 const whiteKeys = figma.selectedInstance.getEnum('Layout', {
   'iPad and Mac': 15,
   'Phone sideways': 10,

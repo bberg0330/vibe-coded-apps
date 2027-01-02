@@ -1,7 +1,7 @@
 import { cards } from '../engine/cards'
 import { MIDDLE_C, pianoKeys } from '../music/keyboard'
 import { moveOn, play, showWhere, startDrill, type Drill } from '../engine/drill'
-import { drillWords, notesToReview, resultWords } from './drillWords'
+import { drillWords, notesToReview, pianoLine, resultWords } from './drillWords'
 
 // As a guitar sounds them, an octave below where they are written.
 const [LOW_E, E, F, G, HIGH_E] = [40, 64, 65, 67, 76]
@@ -49,7 +49,6 @@ test('shows where until something is played', () => {
     state: 'listening',
     headline: 'Find F here',
     detail: 'Thinnest string: press just left of the 1st fret (metal bar).',
-    line: 'Find F here',
   })
   expect(drillWords(playAll(showWhere(onF), G)).headline).toBe('That was G')
   expect(drillWords(showWhere(playAll(onF, G))).headline).toBe('Find F here')
@@ -63,28 +62,32 @@ test('on the piano, says where a key is from the nearest C below it', () => {
   const wordsFor = (drill: Drill) => drillWords(drill, keys)
   const after = (midi: number) => wordsFor(play(start, 'piano', { midi }))
 
-  expect(wordsFor(start)).toMatchObject({ state: 'ready', line: null })
+  expect(wordsFor(start)).toMatchObject({ state: 'ready' })
   expect(wordsFor(showWhere(start))).toEqual({
     state: 'ready',
     headline: 'Find E here',
     detail: 'It’s two white keys right of the second C.',
-    line: 'Find E here',
   })
   expect(after(PIANO_F)).toEqual({
     state: 'wrong',
     headline: 'That was F',
     detail: 'You want E: two white keys right of the second C.',
-    line: 'That was F. You want E.',
   })
   expect(after(PIANO_E - 12)).toMatchObject({
     headline: 'That was a lower E',
     detail: 'You want the higher one, two white keys right of the second C.',
-    line: 'That was a lower E. Go higher.',
   })
   // No string is left ringing.
   const twice = play(play(start, 'piano', { midi: PIANO_E - 12 }), 'piano', { midi: PIANO_E - 12 })
   expect(wordsFor(twice).headline).toBe('That was a lower E')
-  expect(after(PIANO_E).line).toBe('Yes, that’s E')
+
+  const line = (drill: Drill) => pianoLine(drill, keys)
+  const lineAfter = (midi: number) => line(play(start, 'piano', { midi }))
+  expect(line(start)).toBeNull()
+  expect(line(showWhere(start))).toBe('Find E here')
+  expect(lineAfter(PIANO_E)).toBe('Yes, that’s E')
+  expect(lineAfter(PIANO_F)).toBe('That was F. You want E.')
+  expect(lineAfter(PIANO_E - 12)).toBe('That was a lower E. Go higher.')
 })
 
 test('the result names the notes that need another look', () => {
