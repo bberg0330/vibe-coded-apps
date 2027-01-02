@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SearchScreen } from './SearchScreen'
 import { clearHttpCache } from '../api/http'
@@ -217,6 +217,25 @@ describe('recommendations carousel', () => {
 
     expect(screen.getByText('Fantastic Mr. Fox')).toBeInTheDocument()
     expect(screen.getByText('Because you watched Rushmore')).toBeInTheDocument()
+  })
+
+  it.each([
+    { outcome: 'a different fresh list', answer: () => Promise.resolve({ source, items: [{ ...recommendedMovie, tmdbId: 9, title: 'Another Film' }] }) },
+    { outcome: 'a failed request', answer: () => Promise.reject(new Error('offline')) },
+  ])('leaves a row that is already up alone on $outcome', async ({ answer }) => {
+    vi.mocked(getRecommendationsFor).mockImplementation(answer)
+    vi.mocked(peekRecommendations).mockReturnValue({ source, items: [recommendedMovie] })
+    render(
+      <SearchScreen debounceMs={0}
+        onOpenMovie={vi.fn()} onToggleWatched={vi.fn()} watchCountFor={() => 0}
+        activeProfileId="laura"
+      />,
+    )
+    await waitFor(() => expect(getRecommendationsFor).toHaveBeenCalled())
+    await act(async () => {})
+
+    expect(screen.getByText('Fantastic Mr. Fox')).toBeInTheDocument()
+    expect(screen.queryByText('Another Film')).not.toBeInTheDocument()
   })
 
   it('renders once the query is empty and a recommendation list resolves', async () => {

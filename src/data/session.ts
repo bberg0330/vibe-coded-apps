@@ -3,6 +3,7 @@
 // Replaces the write secret that used to ship in the bundle.
 
 import { clearSavedHousehold } from './offlineSnapshot'
+import { clearRememberedLists } from './rememberedLists'
 
 const TOKEN_KEY = 'mn.session'
 
@@ -50,8 +51,9 @@ export function onLocked(listener: () => void): () => void {
 
 function lock(): void {
   writeToken(null)
-  // The saved household copy must not outlive the passcode.
+  // The saved household copies must not outlive the passcode.
   void clearSavedHousehold()
+  void clearRememberedLists()
   for (const l of lockListeners) l()
 }
 
