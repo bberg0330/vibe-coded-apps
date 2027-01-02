@@ -195,6 +195,24 @@ describe('handleRecommendations', () => {
     expect(items.map((m) => m.tmdbId)).toEqual([201])
   })
 
+  it('keeps a film whose runtime lookup fails, but caches the list for an hour only', async () => {
+    stubUpstream([{ ...film(200), vote_count: 54 }])
+    const upstream = fetchMock.getMockImplementation() as (url: string) => Promise<unknown>
+    fetchMock.mockImplementation(async (url: string) => /\/movie\/200\?/.test(url) ? { ok: false, status: 429 } : upstream(url))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const cache: ScoreCache = {
+      get: vi.fn().mockResolvedValue(new Map([[200, { critic: null, audience: 80 }]])),
+      put: vi.fn().mockResolvedValue(undefined),
+      markPending: vi.fn().mockResolvedValue(undefined),
+      due: vi.fn(),
+    }
+
+    const result = await handleRecommendations({ source: '100' }, KEYS, cache)
+
+    expect((result.body as { items: { tmdbId: number }[] }).items.map((m) => m.tmdbId)).toEqual([200])
+    expect(result.cacheControl).toBe(PARTIAL_LIST_CACHE)
+  })
+
   it('uses the score cache first and stores only fresh lookups', async () => {
     stubUpstream([film(200), film(201)])
     const cache: ScoreCache = {

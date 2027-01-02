@@ -59,6 +59,11 @@ export function toMovie(raw: TmdbMovie): Movie {
   }
 }
 
+/** A film's `runtime` from `/movie/{id}`, in whole minutes; null when TMDB doesn't know it (0 or missing). */
+export function toRuntime({ runtime }: { runtime?: unknown }): number | null {
+  return typeof runtime === 'number' && Number.isFinite(runtime) && runtime > 0 ? Math.round(runtime) : null
+}
+
 /** TMDB credits, mapped and sorted by billing order (lowest `order` first). */
 export function toCast(raw: TmdbCast[]): CastMember[] {
   return raw

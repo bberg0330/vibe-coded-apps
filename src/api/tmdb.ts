@@ -4,7 +4,7 @@ import {
   serviceForProviderId, rentServiceForProviderId,
 } from '../data/providers'
 import type { Movie, CastMember, Person, ServiceKey, RentKey, Availability } from '../types'
-import { toMovie, toCast, type TmdbMovie, type TmdbCast } from './tmdbMap'
+import { toMovie, toCast, toRuntime, type TmdbMovie, type TmdbCast } from './tmdbMap'
 
 export { toMovie }
 
@@ -124,8 +124,7 @@ export async function getMovieDetails(movieId: number): Promise<Movie> {
  * missing). Same URL as getMovieDetails, so the session cache serves both.
  */
 export async function getMovieRuntime(movieId: number): Promise<number | null> {
-  const raw = await tmdbGet<{ runtime?: unknown }>(`/movie/${movieId}`, {})
-  return typeof raw.runtime === 'number' && Number.isFinite(raw.runtime) && raw.runtime > 0 ? Math.round(raw.runtime) : null
+  return toRuntime(await tmdbGet<{ runtime?: unknown }>(`/movie/${movieId}`, {}))
 }
 
 /**

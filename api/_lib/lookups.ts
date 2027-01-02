@@ -7,7 +7,7 @@
 // adapters around these, so dev and prod can't drift.
 //
 // Lives under api/_lib so Vercel doesn't deploy it as a function of its own.
-import { toMovie, toCast, isRole, type TmdbCredit, type TmdbCast } from '../../src/api/tmdbMap.js'
+import { toMovie, toCast, toRuntime, isRole, type TmdbCredit, type TmdbCast } from '../../src/api/tmdbMap.js'
 import { buildRecommendations, type ScoreLookup } from '../../src/data/recommendationEngine.js'
 import type { ActorFilms } from '../../src/types.js'
 import { tmdbFetch, UpstreamError } from './upstream.js'
@@ -144,8 +144,8 @@ export async function handleRt(query: Query, keys: LookupKeys, store?: RtStore, 
 export const RECOMMENDATION_RT_LOOKUPS = 5
 
 /**
- * A list missing some films' Rotten Tomatoes scores is cached for an hour, not a day, so
- * the scores looked up since (on the spot or overnight) reach it soon.
+ * A list missing some films' Rotten Tomatoes scores (or a runtime, after a failed lookup) is cached
+ * for an hour, not a day, so the answers found since (on the spot or overnight) reach it soon.
  */
 export const PARTIAL_LIST_CACHE = 'public, s-maxage=3600, stale-while-revalidate=86400'
 
@@ -177,7 +177,7 @@ export async function handleRecommendations(
   // within a batch the best films by what we know go first, as they're likeliest to make the list.
   // Without the table, or if it fails, films go without Rotten Tomatoes.
   const rtOptions = { ...onDemandOptions(keys, rtDeps), budget: { left: RECOMMENDATION_RT_LOOKUPS, halted: false } }
-  let rtComplete = true
+  let complete = true
   const getScores: ScoreLookup = async (movies) => {
     const { scores } = await resolveScores(movies, keys, scoreCache)
     if (!rtStore) return scores
@@ -186,11 +186,11 @@ export async function handleRecommendations(
     const ids = movies.map((m) => m.tmdbId).sort((a, b) => overall(b) - overall(a))
     try {
       const rt = await rtOnDemand(rtStore, ids, rtOptions)
-      if (rt.size < ids.length) rtComplete = false
+      if (rt.size < ids.length) complete = false
       // null included: it says Rotten Tomatoes has no score, where a missing one says it hasn't answered.
       for (const [id, rtScores] of rt) scores.set(id, { ...scores.get(id), rt: rtScores })
     } catch (err) {
-      rtComplete = false
+      complete = false
       console.error('rotten tomatoes: recommendations could not read scores', err instanceof Error ? err.message : err)
     }
     return scores
@@ -209,10 +209,18 @@ export async function handleRecommendations(
         return films
       },
       getScores,
-      // TMDB sends 0 for a length it doesn't know.
-      getRuntime: async (id) => (await tmdbFetch<{ runtime?: number | null }>(token, `/movie/${id}`, {})).runtime || null,
+      getRuntime: async (id) => {
+        try {
+          return toRuntime(await tmdbFetch<{ runtime?: unknown }>(token, `/movie/${id}`, {}))
+        } catch (err) {
+          // The film stays, so a short may be on this list: don't keep it for a day.
+          complete = false
+          console.error('recommendations: could not read a runtime', id, err instanceof Error ? err.message : err)
+          return null
+        }
+      },
     }, { limit: SHARED_LIST_SIZE })
-    return { status: 200, body: { items, actorFilms }, cacheControl: rtComplete ? SHARED_CACHE : PARTIAL_LIST_CACHE }
+    return { status: 200, body: { items, actorFilms }, cacheControl: complete ? SHARED_CACHE : PARTIAL_LIST_CACHE }
   } catch (err) {
     return { status: err instanceof UpstreamError ? err.status : 502, body: { error: 'recommendations_failed' } }
   }
