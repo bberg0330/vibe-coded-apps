@@ -75,8 +75,14 @@ describe('yearsToCheck', () => {
     expect(yearsToCheck(saved, { year: 2022, page: 1 }, NOW)).toEqual([2026, 2025, 2023])
   })
 
+  it('includes last year once a new year starts, even one later than where the backfill began', () => {
+    const old: SavedYear = { refreshAfter: null, version: REWIND_RANKING_VERSION - 1 }
+    const saved = new Map(range(2002, 26).map((y) => [y, old] as const))
+    expect(yearsToCheck(saved, { year: 2001, page: 1 }, new Date('2027-01-03T09:17:00Z'))).toEqual(range(2002, 26).reverse())
+  })
+
   it(`checks at most ${YEARS_PER_RUN} past years a night, and every year once the backfill is done`, () => {
-    expect(yearsToCheck(new Map(), null, NOW)).toEqual([2026, 2025, 2024, 2023, 2022, 2021])
+    expect(yearsToCheck(new Map(), null, NOW)).toEqual([2026, ...range(2026 - YEARS_PER_RUN, YEARS_PER_RUN).reverse()])
   })
 })
 
@@ -164,10 +170,11 @@ describe('rtScore', () => {
   const counts = (criticReviews: number | null, audienceRatings: number | null): RtCounts => ({ criticReviews, audienceRatings })
   const scored = (tm: number | null, pm: number | null, c: RtCounts | null = null): RewindScore => ({ critic: null, audience: null, rt: rt(tm, pm), rtCounts: c })
 
-  it('is null for a film with no Rotten Tomatoes score, whatever else it has', () => {
+  it('is null for a film with no Tomatometer, whatever else it has and however many people rated it', () => {
     expect(rtScore(undefined)).toBeNull()
     expect(rtScore({ critic: 95, audience: 95 })).toBeNull()
     expect(rtScore(scored(null, null, counts(500, 5000)))).toBeNull()
+    expect(rtScore(scored(null, 99, counts(null, 250000)))).toBeNull()
   })
   it('is close to the average of the two scores when plenty of people stand behind both', () => {
     const score = rtScore(scored(94, 96, counts(5000, 250000)))!
@@ -177,24 +184,28 @@ describe('rtScore', () => {
   it('puts 93% from hundreds of reviews above 100% from a handful', () => {
     expect(rtScore(scored(93, 93, counts(400, 5000)))!).toBeGreaterThan(rtScore(scored(100, 100, counts(8, 50)))!)
   })
-  it('uses the one score a film has, shrunk by its own count', () => {
+  it('uses the Tomatometer alone, shrunk by its own count, for a film with no Popcornmeter', () => {
     expect(rtScore(scored(90, null, counts(425, null)))!).toBeCloseTo((425 * 90 + 25 * 84) / 450, 5)
-    expect(rtScore(scored(null, 90, counts(null, 900)))!).toBeCloseTo((900 * 90 + 100 * 81) / 1000, 5)
   })
-  it('takes a score whose page has not been read for counts at the typical score, so a lone 100% cannot top a year', () => {
+  it('counts a Popcornmeter with no count ("Fewer than 50 Ratings") as a few ratings, so a poor one still pulls a film down', () => {
+    const few = (pm: number) => rtScore(scored(90, pm, counts(100, null)))!
+    expect(few(43)).toBeCloseTo(((100 * 90 + 25 * 84) / 125 + (25 * 43 + 100 * 81) / 125) / 2, 5)
+    expect(few(43)).toBeLessThan(few(81))
+  })
+  it('takes a Tomatometer whose page has not been read for counts at the typical score, so a lone 100% cannot top a year', () => {
     expect(rtScore(scored(100, null))!).toBeCloseTo(84, 5)
-    expect(rtScore(scored(100, 100))!).toBeCloseTo((84 + 81) / 2, 5)
     expect(rtScore(scored(100, null))!).toBeLessThan(rtScore(scored(93, 93, counts(400, 5000)))!)
   })
 })
 
 describe('rankByRottenTomatoes', () => {
-  it('orders by Rotten Tomatoes best first, drops films without a score, and breaks ties by votes then id', () => {
-    const films = [film(1, 8, 100), film(2, 8, 900), film(3, 8, 900), film(4, 9.9, 50000), film(5, 8, 500)]
+  it('orders by Rotten Tomatoes best first, drops films without a critic score, and breaks ties by votes then id', () => {
+    const films = [film(1, 8, 100), film(2, 8, 900), film(3, 8, 900), film(4, 9.9, 50000), film(5, 8, 500), film(6, 9.9, 50000)]
     const counts = { criticReviews: 300, audienceRatings: 5000 }
     const scores = new Map<number, RewindScore>([
       [1, { critic: null, audience: null, rt: rt(80, 80), rtCounts: counts }], [2, { critic: null, audience: null, rt: rt(80, 80), rtCounts: counts }],
       [3, { critic: null, audience: null, rt: rt(80, 80), rtCounts: counts }], [4, { critic: 99, audience: 99 }], [5, { critic: null, audience: null, rt: rt(95, 95), rtCounts: counts }],
+      [6, { critic: 99, audience: 99, rt: rt(null, 99), rtCounts: { criticReviews: null, audienceRatings: 250000 } }],
     ])
     expect(rankByRottenTomatoes(films, scores).map((f) => f.tmdbId)).toEqual([5, 2, 3, 1])
   })
@@ -263,7 +274,7 @@ describe('refreshRewind', () => {
     expect(films).toHaveLength(REWIND_SIZE)
     expect(films[0]).toEqual({ tmdbId: 1, title: 'Film 1', posterPath: '/p1.jpg', releaseDate: '2019-05-01', voteAverage: 8, voteCount: 900, popularity: 50 })
     expect(refreshAfter).toBeNull()
-    expect(summary).toEqual({ saved: [2025], notReady: [] })
+    expect(summary).toEqual({ saved: [2025], notReady: [], outOfTime: [] })
   })
 
   it('lists a year by Rotten Tomatoes alone, and keeps films without a score out of the list but in the pool to be looked up', async () => {
@@ -465,13 +476,38 @@ describe('refreshRewind', () => {
     log.mockRestore()
   })
 
-  it('stops starting years after the deadline', async () => {
+  it('keeps an audience-only film out of the list but in the pool, so it is still looked up', async () => {
+    stubDiscover({ 2025: [1, 2] })
+    const store = memoryStore(new Map([[2026, current()]]), (id) => ({ critic: null, audience: null, rt: id === 1 ? rt(80, 80) : rt(null, 99) }))
+
+    await refreshRewind('tmdb', store, { cursor: { year: 2024, page: 1 }, now: NOW })
+
+    const [, films, , , extras] = store.save.mock.calls[0]
+    expect(films.map((f) => f.tmdbId)).toEqual([1])
+    expect(extras.contenders.map((f) => f.tmdbId)).toEqual([2])
+  })
+
+  it('carries on with the other years when one fails, and logs it', async () => {
+    stubDiscover({ 2026: [1], 2025: [2] })
+    const store = memoryStore()
+    store.save.mockRejectedValueOnce(new Error('supabase down'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const summary = await refreshRewind('tmdb', store, { cursor: { year: 2024, page: 1 }, now: NOW })
+
+    expect(summary.saved).toEqual([2025])
+    expect(log).toHaveBeenCalledWith('rewind: could not rebuild year', 2026, 'supabase down')
+    log.mockRestore()
+  })
+
+  it('stops starting years after the deadline, and says which ones wait for tomorrow', async () => {
     stubDiscover({ 2026: [1] })
     const store = memoryStore()
 
-    await refreshRewind('tmdb', store, { cursor: null, now: NOW, deadline: Date.now() - 1 })
+    const summary = await refreshRewind('tmdb', store, { cursor: { year: 2023, page: 1 }, now: NOW, deadline: Date.now() - 1 })
 
     expect(fetchMock).not.toHaveBeenCalled()
+    expect(summary).toEqual({ saved: [], notReady: [], outOfTime: [2026, 2025, 2024] })
   })
 })
 
@@ -488,8 +524,8 @@ describe('yearsReadyToSettle', () => {
 
   it(`takes at most ${YEARS_PER_RUN} a night, newest first`, async () => {
     const store = memoryStore(new Map(), undefined, () => true)
-    const saved = new Map(range(2010, 10).map((y) => [y, unsettled([y])] as const))
-    expect(await yearsReadyToSettle(store, saved, NOW)).toEqual(range(2015, YEARS_PER_RUN).reverse())
+    const saved = new Map(range(2025 - YEARS_PER_RUN, YEARS_PER_RUN + 1).map((y) => [y, unsettled([y])] as const))
+    expect(await yearsReadyToSettle(store, saved, NOW)).toEqual(range(2026 - YEARS_PER_RUN, YEARS_PER_RUN).reverse())
   })
 
   it('logs a failed check and lets the night go on', async () => {

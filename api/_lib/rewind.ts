@@ -3,7 +3,7 @@
 // See docs/superpowers/specs/2026-11-24-rewind-design.md and
 // docs/superpowers/specs/2026-11-25-rewind-ranking-design.md.
 import { tmdbFetch } from './upstream.js'
-import { BACKFILL_END_YEAR, BACKFILL_START_YEAR, RANKING_MIN_VOTES, type BackfillCursor, type FilmRef } from './ratings.js'
+import { BACKFILL_END_YEAR, RANKING_MIN_VOTES, type BackfillCursor, type FilmRef } from './ratings.js'
 import type { RewindFilm } from '../../src/types'
 import type { ScoreData } from '../../src/data/scores'
 import type { RtCounts } from './rottenTomatoes.js'
@@ -29,11 +29,14 @@ export const REWIND_CONTENDERS = 300
  * Bump when the ranking changes: saved years from an older version are rebuilt
  * by the nightly run, and keep being served until their replacement is saved.
  */
-export const REWIND_RANKING_VERSION = 8
+export const REWIND_RANKING_VERSION = 9
 /** The current year's list is rebuilt this often, since new films keep arriving. */
 export const REFRESH_CURRENT_AFTER_DAYS = 7
-/** Past years checked per night, newest first, so one run stays well inside its time limit. */
-export const YEARS_PER_RUN = 5
+/**
+ * Past years checked per night, newest first. A year takes about a second, so this
+ * many fit in the time the run gives Rewind; its deadline stops a slow night early, and the rest wait for the next.
+ */
+export const YEARS_PER_RUN = 30
 /** TMDB's discover endpoint serves at most this many pages per query. */
 const TMDB_MAX_PAGE = 500
 const DAY = 24 * 60 * 60 * 1000
@@ -104,24 +107,28 @@ const RT_TYPICAL = { tomatometer: 84, popcornmeter: 81 }
 const RT_CRITIC_WEIGHT = 25
 /** Verified audience ratings of weight carried by the typical Popcornmeter. The page only says "50+", "250+"... so counts are floors. */
 const RT_AUDIENCE_WEIGHT = 100
+/** What a Popcornmeter with no count stands for: below its lowest band the page only says "Fewer than 50 Ratings" (a page not read for counts yet is taken the same way). */
+const RT_FEW_RATINGS = 25
 
-/** A score with no count (its page hasn't been read for counts yet) is taken at the typical score until it is: nothing is known to back it. */
-const shrunk = (score: number | null, count: number | null | undefined, typical: number, weight: number) =>
-  score === null ? null : ((count ?? 0) * score + weight * typical) / ((count ?? 0) + weight)
+/** A score pulled toward a typical one, which carries the weight of `weight` people. */
+const shrunk = (score: number, count: number, typical: number, weight: number) => (count * score + weight * typical) / (count + weight)
 
 /**
- * A film's Rotten Tomatoes score, 0-100: the average of its Tomatometer and Popcornmeter, each
- * shrunk toward a typical score by its count (the one it has, when only one). Null with neither,
- * which is what keeps a film out of a year's list.
+ * A film's Rotten Tomatoes score, 0-100: the average of its Tomatometer and Popcornmeter (or the
+ * Tomatometer alone), each shrunk toward a typical score by its count. Null with no Tomatometer,
+ * however well audiences rate it, which is what keeps a film critics haven't scored out of a year's list.
  */
 export function rtScore(score: RewindScore | undefined): number | null {
-  const tomatometer = shrunk(score?.rt?.tomatometer ?? null, score?.rtCounts?.criticReviews, RT_TYPICAL.tomatometer, RT_CRITIC_WEIGHT)
-  const popcornmeter = shrunk(score?.rt?.popcornmeter ?? null, score?.rtCounts?.audienceRatings, RT_TYPICAL.popcornmeter, RT_AUDIENCE_WEIGHT)
-  return mean([tomatometer, popcornmeter])
+  const { tomatometer = null, popcornmeter = null } = score?.rt ?? {}
+  if (tomatometer === null) return null
+  // No count means we have none for the page (say, not read for one yet): nothing is known to back the score, so it is taken at the typical one.
+  const critics = shrunk(tomatometer, score?.rtCounts?.criticReviews ?? 0, RT_TYPICAL.tomatometer, RT_CRITIC_WEIGHT)
+  if (popcornmeter === null) return critics
+  return mean([critics, shrunk(popcornmeter, score?.rtCounts?.audienceRatings ?? RT_FEW_RATINGS, RT_TYPICAL.popcornmeter, RT_AUDIENCE_WEIGHT)])
 }
 
 /**
- * The films of a pool that have a Rotten Tomatoes score, best first (ties go to the film more
+ * The films of a pool that have a critic score on Rotten Tomatoes, best first (ties go to the film more
  * people have voted on, then the lower id). Films without one aren't in the list at all, and
  * two films on the same Rotten Tomatoes page (a duplicate TMDB entry) are one: the better placed stays.
  */
@@ -256,7 +263,7 @@ export function yearsToCheck(saved: Map<number, SavedYear>, cursor: BackfillCurs
   if (stale(thisYear) || (thisYear?.refreshAfter && thisYear.refreshAfter <= now)) years.push(current)
   // A null cursor means the backfill has finished every year.
   const reached = cursor ? cursor.year + 1 : BACKFILL_END_YEAR
-  for (let y = Math.min(BACKFILL_START_YEAR, current - 1); y >= reached && years.length < YEARS_PER_RUN + 1; y--) {
+  for (let y = current - 1; y >= reached && years.length < YEARS_PER_RUN + 1; y--) {
     if (stale(saved.get(y))) years.push(y)
   }
   return years
@@ -278,11 +285,11 @@ export async function refreshRewind(
 ) {
   const now = opts.now ?? new Date()
   const saved = await store.saved()
-  const summary = { saved: [] as number[], notReady: [] as { year: number; unchecked: number }[] }
+  const summary = { saved: [] as number[], notReady: [] as { year: number; unchecked: number }[], outOfTime: [] as number[] }
 
   const settling = new Set(await yearsReadyToSettle(store, saved, now))
-  for (const year of [...yearsToCheck(saved, opts.cursor, now), ...settling]) {
-    if (opts.deadline !== undefined && Date.now() > opts.deadline) break
+
+  const rebuild = async (year: number) => {
     const films = await yearFilms(token, year)
     const scores = await store.scores(films.map((f) => f.tmdbId))
     const unrated = films.filter((f) => !scores.has(f.tmdbId))
@@ -294,18 +301,18 @@ export async function refreshRewind(
       await store.queue(unrated.map((f) => ({ tmdbId: f.tmdbId, year })))
         .catch((err) => console.error('rewind: could not queue unrated films', year, err))
       summary.notReady.push({ year, unchecked: unrated.length })
-      continue
+      return
     }
     // A rebuild that finds nothing (say TMDB has no runtimes for a new year yet)
     // must not wipe out a list we already have; try again tomorrow.
     if (films.length === 0 && saved.has(year)) {
       summary.notReady.push({ year, unchecked: 0 })
-      continue
+      return
     }
     const current = year === now.getUTCFullYear()
     const refreshAfter = current ? new Date(now.getTime() + REFRESH_CURRENT_AFTER_DAYS * DAY) : null
     // The blend picks the pool whose Rotten Tomatoes scores get looked up; the list is the pool's films
-    // that have a score, in Rotten Tomatoes order. Films without one wait in the pool (and are still looked up).
+    // that have a critic score, in Rotten Tomatoes order. Films without one wait in the pool (and are still looked up).
     const pool = rankFilms(films, scores).slice(0, REWIND_CONTENDERS)
     const listed = rankByRottenTomatoes(pool, scores).slice(0, REWIND_SIZE)
     const inList = new Set(listed.map((f) => f.tmdbId))
@@ -313,7 +320,7 @@ export async function refreshRewind(
     // Don't swap a list we have for an empty one: Rotten Tomatoes may just not have answered yet.
     if (listed.length === 0 && films.length > 0 && saved.has(year)) {
       summary.notReady.push({ year, unchecked: 0 })
-      continue
+      return
     }
     // The current year re-ranks weekly anyway. A past year is settled once Rotten Tomatoes has
     // answered (and its counts are read) for its whole pool of REWIND_CONTENDERS, and until then re-ranks when it has: once,
@@ -325,6 +332,19 @@ export async function refreshRewind(
     }))
     await store.save(year, listed, now, refreshAfter, { contenders: waiting, rtSettled })
     summary.saved.push(year)
+  }
+
+  for (const year of [...yearsToCheck(saved, opts.cursor, now), ...settling]) {
+    if (opts.deadline !== undefined && Date.now() > opts.deadline) {
+      summary.outOfTime.push(year)
+      continue
+    }
+    try {
+      await rebuild(year)
+    } catch (err) {
+      // Its old list keeps being served and tomorrow tries again; the other years, and the rest of the nightly run, go on.
+      console.error('rewind: could not rebuild year', year, err instanceof Error ? err.message : err)
+    }
   }
   return summary
 }
