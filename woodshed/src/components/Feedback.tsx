@@ -1,9 +1,16 @@
-import { CheckIcon, CrossIcon, MicrophoneIcon } from './icons'
+import { CheckIcon, CrossIcon, MicrophoneIcon, PianoIcon } from './icons'
 
-const ICONS = { listening: MicrophoneIcon, right: CheckIcon, wrong: CrossIcon }
+/** `listening` is the microphone waiting, `ready` the on-screen piano. */
+export const FEEDBACK_ICONS = {
+  listening: MicrophoneIcon,
+  ready: PianoIcon,
+  right: CheckIcon,
+  wrong: CrossIcon,
+}
+export type FeedbackState = keyof typeof FEEDBACK_ICONS
 
 type Props = {
-  state: keyof typeof ICONS
+  state: FeedbackState
   /** What the app heard. */
   headline: string
   /** What to do next. */
@@ -16,7 +23,7 @@ type Props = {
  * .feedback
  */
 export function Feedback({ state, headline, detail }: Props) {
-  const Icon = ICONS[state]
+  const Icon = FEEDBACK_ICONS[state]
   return (
     <div className={`feedback feedback--${state}`} role="status">
       <Icon className="feedback__icon" />

@@ -15,6 +15,34 @@ export function MicrophoneIcon({ className }: IconProps) {
   )
 }
 
+/** The on-screen piano is ready to play. Takes its colour from the text around it. */
+export function PianoIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+      <path
+        d="M15.2834 21.6665V30.8332M24.7167 21.6665V30.8332M5.83337 9.1665H34.1667V30.8332H5.83337V9.1665Z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12.7833 9.1665H17.7833V21.6665H12.7833V9.1665ZM22.2167 9.1665H27.2167V21.6665H22.2167V9.1665Z"
+        fill="currentColor"
+      />
+    </svg>
+  )
+}
+
+/** Points down at what to play. Takes its colour from the text around it. */
+export function PointerIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 22 16" aria-hidden="true">
+      <path d="M0 0H22L11 16L0 0Z" fill="currentColor" />
+    </svg>
+  )
+}
+
 /** Right, or in tune. Takes its colour from the text around it. */
 export function CheckIcon({ className }: IconProps) {
   return (

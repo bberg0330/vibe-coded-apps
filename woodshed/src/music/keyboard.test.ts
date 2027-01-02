@@ -1,4 +1,4 @@
-import { highestStart, LOWEST_START, MIDDLE_C, moveStart, pianoKeys } from './keyboard'
+import { highestStart, LOWEST_START, MIDDLE_C, moveStart, pianoKeys, wherePianoKey } from './keyboard'
 import { pitchId } from './pitch'
 
 const ids = (start: number, whiteKeys: number) =>
@@ -32,4 +32,15 @@ test('moves an octave at a time and stops at both ends', () => {
   expect(moveStart(MIDDLE_C, 1, 15)).toBe(MIDDLE_C)
   expect(moveStart(MIDDLE_C, 1, 8)).toBe(72)
   expect(moveStart(LOWEST_START, -1, 8)).toBe(LOWEST_START)
+})
+
+test.each([
+  [60, 'the first C'],
+  [62, 'one white key right of the first C'],
+  [71, 'six white keys right of the first C'],
+  [76, 'two white keys right of the second C'],
+  [78, 'the black key just right of the second F'],
+  [84, 'the third C'],
+])('says where key %i is', (midi, where) => {
+  expect(wherePianoKey(midi, pianoKeys(MIDDLE_C, 15))).toBe(where)
 })

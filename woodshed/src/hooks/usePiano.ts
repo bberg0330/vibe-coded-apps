@@ -13,8 +13,12 @@ export type PianoSound = 'loading' | 'ready' | 'failed'
 /** Call it in the tap that leads to the piano, even if another screen comes first: browsers keep sound asleep otherwise. */
 export const wakeSound = wakeAudio
 
-/** An on-screen piano with so many white keys, played by fingers, the mouse and the computer's keyboard. */
-export function usePiano(whiteKeys: number) {
+/**
+ * An on-screen piano with so many white keys, played by fingers, the mouse and
+ * the computer's keyboard. With `fixedStart` it stays on that C instead of
+ * moving by octaves.
+ */
+export function usePiano(whiteKeys: number, fixedStart?: number) {
   const [fingers] = useState(() => createFingers(() => audioContext().currentTime))
   const [chosenStart, setChosenStart] = useState(MIDDLE_C)
   const [pressed, setPressed] = useState<ReadonlySet<number>>(new Set())
@@ -24,10 +28,12 @@ export function usePiano(whiteKeys: number) {
   const [hasUsedComputerKeyboard, setHasUsedComputerKeyboard] = useState(false)
 
   // A piano with more keys, after a phone is turned, can't start as high.
-  const start = Math.min(chosenStart, highestStart(whiteKeys))
+  const start = fixedStart ?? Math.min(chosenStart, highestStart(whiteKeys))
   const keys = useMemo(() => pianoKeys(start, whiteKeys), [start, whiteKeys])
   const last = keys.at(-1)!.midi
-  const move = (octaves: number) => setChosenStart(moveStart(start, octaves, whiteKeys))
+  const move = (octaves: number) => {
+    if (fixedStart === undefined) setChosenStart(moveStart(start, octaves, whiteKeys))
+  }
 
   useEffect(() => {
     const sounds = new Map<number, Sound | null>()
@@ -93,11 +99,13 @@ export function usePiano(whiteKeys: number) {
     sound,
     /** What to print on the keys once the computer's keyboard is in use, from the first key up. */
     computerLetters: hasUsedComputerKeyboard ? COMPUTER_LETTERS : null,
+    /** Calls a listener for every note, until the function it returns is called. */
+    onNote: fingers.onNote,
     press: (finger: Finger, midi: number) => fingers.press(finger, midi, 'screen'),
     lift: fingers.lift,
     /** Each moves it one octave, and is missing where the piano ends. */
-    lower: start > LOWEST_START ? () => move(-1) : undefined,
-    higher: start < highestStart(whiteKeys) ? () => move(1) : undefined,
+    lower: fixedStart === undefined && start > LOWEST_START ? () => move(-1) : undefined,
+    higher: fixedStart === undefined && start < highestStart(whiteKeys) ? () => move(1) : undefined,
     tryAgain: () => setAttempt((count) => count + 1),
   }
 }

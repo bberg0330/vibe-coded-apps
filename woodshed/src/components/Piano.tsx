@@ -1,12 +1,14 @@
 import { useRef, type CSSProperties, type PointerEvent } from 'react'
 import type { PianoKeyPlace } from '../music/keyboard'
-import { PianoKey } from './PianoKey'
+import { PianoKey, type KeyState } from './PianoKey'
 
 type Props = {
   /** From left to right, starting on a C. */
   keys: readonly PianoKeyPlace[]
   /** The MIDI numbers of the keys that are down. */
   pressed: ReadonlySet<number>
+  /** Keys to mark in a drill, by MIDI number, whether or not they are down. */
+  marks?: ReadonlyMap<number, KeyState>
   /** What to print on the keys from the first one up, if the computer's keyboard is in use. */
   computerLetters?: readonly string[] | null
   /** `finger` tells several fingers apart. One that slides to another key presses that too, without lifting. */
@@ -21,7 +23,7 @@ const TAP_MS = 400
  * The on-screen piano (Figma "Piano"), for fingers and the mouse. Sliding
  * across the keys plays them. It fills the height it is given. CSS class: .piano
  */
-export function Piano({ keys, pressed, computerLetters, onPress, onLift }: Props) {
+export function Piano({ keys, pressed, marks, computerLetters, onPress, onLift }: Props) {
   const taps = useRef(new Map<number, ReturnType<typeof setTimeout>>())
 
   function reach(event: PointerEvent, element: Element | null) {
@@ -73,7 +75,7 @@ export function Piano({ keys, pressed, computerLetters, onPress, onLift }: Props
         <PianoKey
           key={place.midi}
           place={place}
-          state={pressed.has(place.midi) ? 'pressed' : 'rest'}
+          state={marks?.get(place.midi) ?? (pressed.has(place.midi) ? 'pressed' : 'rest')}
           computerLetter={computerLetters?.[index]}
           onTap={() => tap(place.midi)}
         />

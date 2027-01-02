@@ -1,9 +1,9 @@
 import type { CSSProperties } from 'react'
 import { keyName, MIDDLE_C, type PianoKeyPlace } from '../music/keyboard'
-import { CheckIcon, CrossIcon, SharpSign } from './icons'
+import { CheckIcon, CrossIcon, PointerIcon, SharpSign } from './icons'
 
-/** `right` and `wrong` grade a note the learner played. */
-export type KeyState = 'rest' | 'pressed' | 'right' | 'wrong'
+/** `shown` is the key to play. `right` and `wrong` grade a note the learner played. */
+export type KeyState = 'rest' | 'pressed' | 'shown' | 'right' | 'wrong'
 
 type Props = {
   place: PianoKeyPlace
@@ -16,9 +16,9 @@ type Props = {
 
 /**
  * One key of the piano (Figma "Piano key"). A C always shows its name, any
- * other key only while pressed or graded, when a dot, check or ✕ marks it too.
- * CSS classes: .piano-key, .piano-key--black, .piano-key--pressed,
- * .piano-key--right and .piano-key--wrong
+ * other key only while pressed, shown or graded, when a dot, ▼, check or ✕
+ * marks it too. CSS classes: .piano-key, .piano-key--black, .piano-key--pressed,
+ * .piano-key--shown, .piano-key--right and .piano-key--wrong
  */
 export function PianoKey({ place, state, computerLetter, onTap }: Props) {
   const { midi, pitch, isBlack, whiteKeysBefore } = place
@@ -33,6 +33,7 @@ export function PianoKey({ place, state, computerLetter, onTap }: Props) {
     <>
       {computerLetter && <span className="piano-key__computer">{computerLetter}</span>}
       {state === 'pressed' && <span className="piano-key__dot" />}
+      {state === 'shown' && <PointerIcon className="piano-key__pointer" />}
       {state === 'right' && <CheckIcon className="piano-key__grade" />}
       {state === 'wrong' && <CrossIcon className="piano-key__grade" />}
       <span className="piano-key__name">

@@ -33,6 +33,19 @@ export function keyName(midi: number): string {
   return midi === MIDDLE_C ? 'Middle C' : spokenName(fromMidi(midi))
 }
 
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six']
+const ORDINAL = ['first', 'second', 'third']
+
+/** Where to find a key on a piano with these keys, counted from a C: `two white keys right of the second C`. */
+export function wherePianoKey(midi: number, keys: readonly PianoKeyPlace[]): string {
+  const { pitch, isBlack, whiteKeysBefore } = keys.find((key) => key.midi === midi)!
+  const nth = ORDINAL[Math.floor(whiteKeysBefore / WHITE_KEYS_IN_OCTAVE)]
+  if (isBlack) return `the black key just right of the ${nth} ${pitch.letter}`
+  const fromC = whiteKeysBefore % WHITE_KEYS_IN_OCTAVE
+  if (pitch.letter === 'C') return `the ${nth} C`
+  return `${COUNT[fromC]} white ${fromC === 1 ? 'key' : 'keys'} right of the ${nth} C`
+}
+
 /** The last C that a piano with so many white keys can start on. */
 export function highestStart(whiteKeys: number): number {
   return HIGHEST_C - Math.floor((whiteKeys - 1) / WHITE_KEYS_IN_OCTAVE) * OCTAVE
