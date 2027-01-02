@@ -300,6 +300,21 @@ describe('buildRecommendations — batched score lookups', () => {
     expect(scoredCount()).toBe(48)
   })
 
+  it('leaves little-known films unscored once enough better-known ones pass', async () => {
+    const films = (wellKnown: number) => [
+      ...Array.from({ length: wellKnown }, (_, i) => ({ ...movie(6000 + i, 100 - i), voteCount: 50 })),
+      ...Array.from({ length: 72 - wellKnown }, (_, i) => ({ ...movie(7000 + i, 500), voteCount: 3 })),
+    ]
+    deps.getFilmography.mockResolvedValue(films(48))
+    expect(await build(60)).toHaveLength(48)
+    expect(scoredCount()).toBe(48)
+
+    deps.getScores.mockClear()
+    deps.getFilmography.mockResolvedValue(films(24))
+    expect(await build(60)).toHaveLength(48)
+    expect(scoredCount()).toBe(48)
+  })
+
   it('never looks up more than the 72 best-ranked candidates', async () => {
     deps.getFilmography.mockResolvedValue(Array.from({ length: 90 }, (_, i) => movie(4000 + i, 100 - i)))
     scoresById({})

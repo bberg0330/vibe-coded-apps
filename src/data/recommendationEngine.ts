@@ -45,6 +45,9 @@ const SCORED_POOL_SIZE = 72
  */
 const SCORE_BATCH_SIZE = 24
 
+/** With this many films through, little-known ones aren't worth a lookup: the row shows 20, and some of these will have been watched. */
+const ENOUGH_WITHOUT_LITTLE_KNOWN = 30
+
 /** Minimum Overall score (0-100; see scoreBlend.ts) for a film to be recommended. */
 export const SCORE_FLOOR = 70
 
@@ -65,7 +68,7 @@ const MIN_TMDB_VOTES = 50
  * so the row covers the cast rather than just the lead. Films with no
  * release year or a year still to come are dropped, as they can't be watched
  * tonight. Older films hardly anyone has voted for on TMDB go last, so they
- * only cost a score lookup when better-known ones run out.
+ * only cost a score lookup when better-known ones leave the list short.
  *
  * Then a quality floor: the top candidates get their scores fetched (in
  * batches, stopping once there are enough), and only those whose Overall
@@ -124,11 +127,12 @@ export async function buildRecommendations(
   }
 
   const ranked = [...shared, ...interleaved]
-  const isKnown = (m: Movie) => hasEnoughVotes(m) || isRecent(m, thisYear)
-  const pool = [...ranked.filter(isKnown), ...ranked.filter((m) => !isKnown(m))].slice(0, SCORED_POOL_SIZE)
+  const isLittleKnown = (m: Movie) => !hasEnoughVotes(m) && !isRecent(m, thisYear)
+  const pool = [...ranked.filter((m) => !isLittleKnown(m)), ...ranked.filter(isLittleKnown)].slice(0, SCORED_POOL_SIZE)
 
   const items: RecommendationWithAttribution[] = []
   for (let i = 0; i < pool.length && items.length < limit; i += SCORE_BATCH_SIZE) {
+    if (items.length >= ENOUGH_WITHOUT_LITTLE_KNOWN && isLittleKnown(pool[i])) break
     const batch = pool.slice(i, i + SCORE_BATCH_SIZE)
     // A failed lookup counts as "no OMDb scores" for the batch, not as a failed list.
     const scores = await deps.getScores(batch).catch(() => new Map<number, ScoreData>())
