@@ -284,10 +284,10 @@ film's release, then never (the same rule as OMDb's, `api/_lib/scoreFreshness.ts
   yet (a miss that came with an error included). Without `TMDB_TOKEN` only the
   table answers. A refusal there isn't saved; the
   nightly run decides when to go back.
-- **Recommendations**: `/api/recommendations` does the same for its candidates,
-  looking up at most 5 films a list on the spot (one budget and one 4-second
-  deadline across all its batches; a refusal stops the rest), best first by the
-  scores already known (`RECOMMENDATION_RT_LOOKUPS` in `api/_lib/lookups.ts`).
+- **Recommendations**: `/api/recommendations` answers from the table, then, once the
+  list is sent (Vercel's `waitUntil`), looks up at most 5 of its unanswered
+  candidates under the same 4-second deadline, best first by the scores already
+  known (`RECOMMENDATION_RT_LOOKUPS` in `api/_lib/lookups.ts`).
   A list still missing some films' Rotten Tomatoes answers is cached at the CDN
   for an hour (`PARTIAL_LIST_CACHE`) instead of a day.
 
