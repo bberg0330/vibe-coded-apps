@@ -209,6 +209,8 @@ export async function handleRecommendations(
         return films
       },
       getScores,
+      // TMDB sends 0 for a length it doesn't know.
+      getRuntime: async (id) => (await tmdbFetch<{ runtime?: number | null }>(token, `/movie/${id}`, {})).runtime || null,
     }, { limit: SHARED_LIST_SIZE })
     return { status: 200, body: { items, actorFilms }, cacheControl: rtComplete ? SHARED_CACHE : PARTIAL_LIST_CACHE }
   } catch (err) {

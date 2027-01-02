@@ -20,6 +20,8 @@ export type EngineDeps = {
   getCredits: (movieId: number) => Promise<CastMember[]>
   getFilmography: (personId: number) => Promise<Movie[]>
   getScores: ScoreLookup
+  /** A film's length in minutes; null when TMDB doesn't know. */
+  getRuntime: (movieId: number) => Promise<number | null>
 }
 
 export type EngineOptions = {
@@ -47,6 +49,9 @@ const SCORE_BATCH_SIZE = 12
 /** Minimum Overall score (0-100; see scoreBlend.ts) for a film to be recommended. */
 export const SCORE_FLOOR = 70
 
+/** Anything under this many minutes is a short (the Academy's line), not a movie night. */
+const SHORT_UNDER_MINUTES = 40
+
 /** TMDB vote counts below this are too thin to stand in for a missing IMDb rating, or to back up an IMDb rating that is a film's only score. */
 const MIN_TMDB_VOTES = 50
 
@@ -66,7 +71,7 @@ const MIN_TMDB_VOTES = 50
  * the Popcornmeter has a score, TMDB's own vote average stands in for the
  * audience (if enough people voted); missing scores use whatever is present;
  * with none, the film is dropped. So is a film whose only score is IMDb's when
- * hardly anyone has voted for it on TMDB. Returned items carry their scores.
+ * hardly anyone has voted for it on TMDB, and so are shorts. Returned items carry their scores.
  */
 export async function buildRecommendations(
   sourceId: number,
@@ -122,11 +127,13 @@ export async function buildRecommendations(
     const batch = pool.slice(i, i + SCORE_BATCH_SIZE)
     // A failed lookup counts as "no OMDb scores" for the batch, not as a failed list.
     const scores = await deps.getScores(batch).catch(() => new Map<number, ScoreData>())
-    for (const candidate of batch) {
+    const passing = batch.flatMap((candidate) => {
       const found = scores.get(candidate.tmdbId) ?? {}
       const movie = withScores(candidate, found)
-      if (clearsFloor(movie) && !isObscure(movie, found)) items.push(movie)
-    }
+      return clearsFloor(movie) && !isObscure(movie, found, thisYear) ? [movie] : []
+    })
+    const shorts = await Promise.all(passing.map((m) => isShort(m, deps.getRuntime)))
+    items.push(...passing.filter((_, n) => !shorts[n]))
   }
   return items.slice(0, limit)
 }
@@ -159,11 +166,20 @@ const hasEnoughVotes = (movie: Movie) => (movie.voteCount ?? 0) >= MIN_TMDB_VOTE
 
 /**
  * Whether an IMDb rating is a film's only score and hardly anyone has heard of it, going by TMDB's
- * votes (IMDb's arrive with no count). Needs Rotten Tomatoes to have answered "none" (`rt: null`):
- * when that lookup failed or is still queued (`rt` absent), the film gets the benefit of the doubt.
+ * votes (IMDb's arrive with no count). When Rotten Tomatoes hasn't answered (`rt` absent, not null),
+ * a film from this year or last gets the benefit of the doubt: its votes and reviews are still coming in.
  */
-function isObscure(movie: RecommendationWithAttribution, scores: ScoreData): boolean {
-  return scores.rt === null && movie.tomatometer === null && !hasEnoughVotes(movie)
+function isObscure(movie: RecommendationWithAttribution, scores: ScoreData, thisYear: number): boolean {
+  if (scores.rt || movie.tomatometer !== null || hasEnoughVotes(movie)) return false
+  const isRecent = movie.year !== null && movie.year >= thisYear - 1
+  return scores.rt === null || !isRecent
+}
+
+/** Whether a film is a short. Critics rarely score those, so only a film without a critics' score costs a lookup. An unknown length counts as a feature. */
+async function isShort(movie: RecommendationWithAttribution, getRuntime: EngineDeps['getRuntime']): Promise<boolean> {
+  if (movie.tomatometer !== null || movie.rt?.tomatometer != null) return false
+  const minutes = await getRuntime(movie.tmdbId).catch(() => null)
+  return minutes !== null && minutes < SHORT_UNDER_MINUTES
 }
 
 /** A recommendation's Overall score from all four sources it carries; null with none. */

@@ -53,7 +53,7 @@ function ratedWatches(): WatchEntry[] {
  * and the films' scores (see recommendationRanking.ts), and keeps the top `MAX_RESULTS`.
  */
 /** Bump when the server's floor, scoring or choice of films changes: it is part of the CDN's cache key. */
-export const LIST_RULE = 'overall-5-roles-only'
+export const LIST_RULE = 'overall-6-no-shorts'
 
 /** What the server sends for a source film, parsed. The same for every household. */
 type ServerList = { items: RecommendationWithAttribution[]; actorFilms: ReturnType<typeof parseActorFilms> }
