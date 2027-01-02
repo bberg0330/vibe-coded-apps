@@ -28,8 +28,13 @@ import { isoDay } from '../lib/days.js'
 import { isIrritated } from '../lib/feeling.js'
 
 
-export type Step = 'cleanse' | 'treat' | 'moisturise' | 'protect' | 'other'
-export type ActiveClass = 'retinoid' | 'aha' | 'bha' | 'vitamin_c' | 'benzoyl_peroxide'
+/** Every allowed value, for checking data from outside. */
+export const STEPS = ['cleanse', 'treat', 'moisturise', 'protect', 'other'] as const
+export const ACTIVES = ['retinoid', 'aha', 'bha', 'vitamin_c', 'benzoyl_peroxide'] as const
+export const USAGES = ['auto', 'morning', 'night', 'as_needed', 'not_scheduled'] as const
+
+export type Step = (typeof STEPS)[number]
+export type ActiveClass = (typeof ACTIVES)[number]
 /** When an item has been part of the plan. Days are YYYY-MM-DD. */
 export type PlanDates = {
   /** First day `usage` applies; null means always. */
@@ -41,7 +46,7 @@ export type PlanDates = {
 }
 export type EarlierUse = { from: string | null; until: string; usage: Usage }
 
-export type Usage = 'auto' | 'morning' | 'night' | 'as_needed' | 'not_scheduled'
+export type Usage = (typeof USAGES)[number]
 export type NightActiveClass = 'retinoid' | 'aha' | 'bha'
 
 export type ShelfItem = {
