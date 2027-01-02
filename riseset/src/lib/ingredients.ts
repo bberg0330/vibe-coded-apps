@@ -28,7 +28,7 @@ const ACTIVE_ORDER: ActiveClass[] = [...NIGHT_ACTIVES, ...MORNING_ACTIVES]
 /** An ingredients list has at least this many entries; fewer is a highlights line or a stray paste. */
 const MIN_ENTRIES = 5
 /** Longer than any real list: a whole page was pasted. */
-const MAX_LIST = 20_000
+export const MAX_LIST = 20_000
 const MAX_NAME = 200
 
 /** Plain letters and single spaces, so "Rétinol" and a word broken over two lines still match. */
@@ -37,7 +37,7 @@ const plain = (text: string) => text.normalize('NFKD').replace(/[\u0300-\u036f\u
 /** Scripts these patterns can't read: Cyrillic, Chinese, Japanese and Korean. */
 const OTHER_SCRIPT = /[\u0400-\u04ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/
 /** Signs that the rest is somewhere else. */
-const CUT_OFF = /(…|\.\.\.)|\b(read|show|see|view|load) (more|all|full)\b/i
+const CUT_OFF = /(…|\.\.\.)|([,;•·&]|\b(and|etc\.?))\s*$|\b(read|show|see|view|load) (more|all|full)\b|(\band|&|\+ ?\d+) (more|others)\b/i
 /** A chosen few, or what a product leaves out. */
 const SELECTED = /\b(key|hero|star|main|featured|notable) (active )?ingredients?|\b(free (from|of)|formulated without)\b/i
 /** Half of a drug label: the actives are listed apart. */
@@ -69,6 +69,18 @@ export function activesOnList(text: string): ActiveClass[] | null {
   if (actives.length === 0 && OTHER_HALF.test(words) && !ACTIVE_HALF.test(words)) return null
   return actives
 }
+
+/** What a product says it leaves out: "free from retinol", "salicylic acid-free". */
+const LEFT_OUT = /\b(free (from|of)|without|contains? no|(does not|doesn.t) contain)\b[^,;.]*/gi
+const FREE_OF_IT = /\b(\w+ acid-free|retin\w+ free|\w+-free)\b/gi
+
+/**
+ * The strong actives in text that isn't clearly a whole list. It can't show
+ * there are none, but one it names still counts: an extra one is easy to
+ * change, while a missed one breaks the plan's safety rules.
+ */
+export const activesOnPart = (text: string): ActiveClass[] =>
+  activesNamed(plain(text.slice(0, MAX_LIST)).replace(LEFT_OUT, '').replace(FREE_OF_IT, ''))
 
 /** The strong actives a product's name gives away, in the same order. */
 export function activesInName(name: string): ActiveClass[] {

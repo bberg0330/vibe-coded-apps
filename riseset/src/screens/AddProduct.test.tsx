@@ -49,6 +49,18 @@ describe('AddProduct', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('only gives the vitamin C hint for a serum', async () => {
+    const hint = 'Antioxidant. Best in the morning, under sunscreen.'
+    for (const step of ['treat', 'protect'] as const) {
+      api.mockResolvedValueOnce({ products: [{ ...retinal, step, activeClass: 'vitamin_c' }] })
+      const { unmount } = render(<AddProduct shelf={basics} plan={plan} onAdded={() => {}} onClose={() => {}} />)
+      await search('retinal')
+      fireEvent.click(await screen.findByRole('button', { name: /^Add Retinal/ }))
+      expect(screen.queryByText(hint) !== null).toBe(step === 'treat')
+      unmount()
+    }
+  })
+
   it('says when a product starts next week', async () => {
     api.mockResolvedValueOnce({ products: [retinal] })
     render(<AddProduct shelf={basics} plan={{ ...plan, today: new Date(2026, 11, 12), changesOn: '2026-12-12' }} onAdded={() => {}} onClose={() => {}} />)

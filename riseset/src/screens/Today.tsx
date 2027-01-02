@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ShelfItem } from '../engine/week'
+import { plannedActive, type ShelfItem } from '../engine/week'
 import { Button } from '../components/Button'
 import { RoutineStep } from '../components/RoutineStep'
 import { Sheet } from '../components/Sheet'
@@ -216,9 +216,9 @@ export function Today({ week, now, checkins = null, onAnswerCheckin, onWeekChang
                   stepType={stepLabel(i, s.step)}
                   product={s.name}
                   done={view.done.has(s.id)}
-                  active={!!s.activeClass}
+                  active={!!plannedActive(s)}
                   onToggle={() => toggle(view, s)}
-                  onWhy={s.activeClass || s.step === 'protect' ? () => setWhy(s) : undefined}
+                  onWhy={plannedActive(s) || s.step === 'protect' ? () => setWhy(s) : undefined}
                 />
               ))}
             </ul>
@@ -258,7 +258,7 @@ function WhySheet({ item, routine, stepIndex, onClose, onOpenArticle }: { item: 
   const open = article && onOpenArticle
   return (
     <Sheet labelledBy="why-title" onClose={onClose}>
-      <p className={`caption${item.activeClass ? ' active-text' : ' secondary'}`}>{stepLabel(stepIndex, item.step)}</p>
+      <p className={`caption${plannedActive(item) ? ' active-text' : ' secondary'}`}>{stepLabel(stepIndex, item.step)}</p>
       <h2 id="why-title" className="title-2">{item.name}</h2>
       <section><h3 className="headline">What it does</h3><p className="callout secondary">{text.what}</p></section>
       <section><h3 className="headline">{routine === 'morning' ? 'Why this morning' : 'Why tonight'}</h3><p className="callout secondary">{text.why}</p></section>

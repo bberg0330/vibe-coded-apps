@@ -7,6 +7,8 @@
  *   and a recovery night after every active night.
  * - Retinoids and exfoliating acids are night-only; at most one morning
  *   active (vitamin C first, else benzoyl peroxide).
+ * - A moisturiser or sunscreen with vitamin C keeps its everyday place, active
+ *   nights included; vitamin C there doesn't count as an active.
  * - Night and recovery steps never include an active cleanser; acid and
  *   benzoyl peroxide cleansers are morning-only.
  * - Pregnancy removes retinoids.
@@ -26,8 +28,13 @@ import { isoDay } from '../lib/days.js'
 import { isIrritated } from '../lib/feeling.js'
 
 
-export type Step = 'cleanse' | 'treat' | 'moisturise' | 'protect' | 'other'
-export type ActiveClass = 'retinoid' | 'aha' | 'bha' | 'vitamin_c' | 'benzoyl_peroxide'
+/** Every allowed value, for checking data from outside. */
+export const STEPS = ['cleanse', 'treat', 'moisturise', 'protect', 'other'] as const
+export const ACTIVES = ['retinoid', 'aha', 'bha', 'vitamin_c', 'benzoyl_peroxide'] as const
+export const USAGES = ['auto', 'morning', 'night', 'as_needed', 'not_scheduled'] as const
+
+export type Step = (typeof STEPS)[number]
+export type ActiveClass = (typeof ACTIVES)[number]
 /** When an item has been part of the plan. Days are YYYY-MM-DD. */
 export type PlanDates = {
   /** First day `usage` applies; null means always. */
@@ -39,7 +46,7 @@ export type PlanDates = {
 }
 export type EarlierUse = { from: string | null; until: string; usage: Usage }
 
-export type Usage = 'auto' | 'morning' | 'night' | 'as_needed' | 'not_scheduled'
+export type Usage = (typeof USAGES)[number]
 export type NightActiveClass = 'retinoid' | 'aha' | 'bha'
 
 export type ShelfItem = {
@@ -101,8 +108,15 @@ const LABELS: Record<NightActiveClass, string> = {
   bha: 'Exfoliating acid (BHA)',
 }
 
-/** The first product for an everyday step that has no strong active in it. */
-const plainProduct = (items: ShelfItem[], step: Step) => items.find((i) => i.step === step && !i.activeClass)
+/**
+ * The active the plan works around. Vitamin C doesn't need its own slot in a
+ * moisturiser or sunscreen, so those count as plain ones.
+ */
+export const plannedActive = (i: Pick<ShelfItem, 'activeClass' | 'step'>): ActiveClass | null =>
+  i.activeClass === 'vitamin_c' && (i.step === 'moisturise' || i.step === 'protect') ? null : i.activeClass
+
+/** The first product for an everyday step that has no strong active to plan around. */
+const plainProduct = (items: ShelfItem[], step: Step) => items.find((i) => i.step === step && !plannedActive(i))
 
 /** Leave-on night actives; acid cleansers are washed off, so they never count. */
 export const isNightActive = <T extends Pick<ShelfItem, 'activeClass' | 'step'>>(i: T): i is T & { activeClass: NightActiveClass } =>
@@ -222,7 +236,7 @@ function buildMorning(usable: ShelfItem[], notes: string[]): ShelfItem[] {
   for (const i of extra) {
     notes.push(`${i.name} isn’t in your morning routine, so it doesn’t clash with ${morningActive.name}. Use it as a spot treatment, or swap them.`)
   }
-  for (const i of usable.filter((x) => x.usage === 'night' && x.activeClass && MORNING_ACTIVES.includes(x.activeClass))) {
+  for (const i of usable.filter((x) => x.usage === 'night' && MORNING_ACTIVES.some((cls) => cls === plannedActive(x)))) {
     notes.push(`${i.name} works best in the morning, so it isn’t scheduled at night. Change it to morning or automatic to use it.`)
   }
   const cleanser = plainProduct(usable, 'cleanse') ?? usable.find((i) => i.step === 'cleanse')

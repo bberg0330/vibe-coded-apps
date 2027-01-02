@@ -176,6 +176,27 @@ describe('planWeek', () => {
     expect(plan.nights.find((n) => n.kind === 'recovery')!.steps.map((s) => s.id)).toEqual(['cleanser', 'cream'])
   })
 
+  it('keeps a vitamin C moisturiser and sunscreen in their everyday places', () => {
+    const cream = item('vitc-cream', 'moisturise', 'vitamin_c')
+    const screen = item('vitc-spf', 'protect', 'vitamin_c')
+    const plan = planWeek({ profile, shelf: [cleanser, vitaminC, cream, screen, retinal], weekStart: monday })
+    expect(plan.morning.map((s) => s.id)).toEqual(['cleanser', 'vitc', 'vitc-cream', 'vitc-spf'])
+    for (const night of plan.nights) expect(night.steps.map((s) => s.id)).toContain('vitc-cream')
+    expect(activeNights(plan)).toEqual([2, 5])
+    expect(plan.notes).toEqual([])
+  })
+
+  it('doesn’t call a vitamin C moisturiser set to nights unscheduled', () => {
+    const plan = planWeek({ profile, shelf: [cleanser, item('vitc-cream', 'moisturise', 'vitamin_c', 'night'), spf], weekStart: monday })
+    expect(plan.nights[0].steps.map((s) => s.id)).toContain('vitc-cream')
+    expect(plan.notes).toEqual([])
+  })
+
+  it('still leaves a benzoyl peroxide moisturiser out', () => {
+    const plan = planWeek({ profile, shelf: [cleanser, item('bp-cream', 'moisturise', 'benzoyl_peroxide'), moisturiser, spf], weekStart: monday })
+    expect([...plan.morning, ...plan.nights.flatMap((n) => n.steps)].map((s) => s.id)).not.toContain('bp-cream')
+  })
+
   it('gives every night a reason to show in the Why card', () => {
     const plan = planWeek({ profile, shelf: [...basics, retinal, bha], weekStart: monday })
     for (const night of plan.nights) expect(night.reason.length).toBeGreaterThan(10)

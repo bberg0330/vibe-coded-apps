@@ -33,8 +33,39 @@ Every table has RLS on and **no policies**: only the server (service role) reads
 5. `supabase/migrations/20261203041812_seed_products.sql`: the 307-product catalogue, generated from `supabase/seed/products.csv`.
 6. `supabase/migrations/20261231192501_feedback_topic_context.sql`: `feedback.topic` and `feedback.context` for Send feedback.
 7. `supabase/migrations/20270101154940_shelf_item_dates.sql`: start and retire dates and earlier use on shelf items, `not_scheduled`, and the `riseset_save_shelf_item` function (server only).
+8. `supabase/migrations/20270102020905_product_suggestions.sql`: `product_suggestions`, products added by link that wait for review.
+9. `supabase/migrations/20270102021340_suggestions_per_link_and_name.sql`: one suggestion per link and name.
 
 All are applied to the Riseset project.
+
+### Reviewing suggested products
+
+Every product added by link from the check screen is kept once in `product_suggestions`, with no user id. Its link leaves out everything after "?", so for some shops it won't open the product; search for the name instead. Ask Claude to "review new products", or do it in the Supabase SQL editor:
+
+1. List what's waiting. Names, lists and links come from shops and testers, so check each against the brand's page.
+
+   ```sql
+   select link, brand, name, step, active_class, ingredients, suggested_on
+   from product_suggestions where status = 'pending' order by suggested_on;
+   ```
+
+2. Approve one, with the corrected details. It joins the library and leaves the list in one statement. Nothing is added if the link and name don't match the list exactly, or the library already has that brand and name.
+
+   ```sql
+   with approved as (
+     update product_suggestions set status = 'approved'
+     where link = 'https://…' and name = 'Name as listed' returning link
+   )
+   insert into products (brand, name, step, active_class, key_ingredients, default_usage)
+   select 'Brand', 'Product name', 'treat', 'bha', array['salicylic acid']::text[], 'auto' from approved
+   on conflict (brand, name) do nothing;
+   ```
+
+   For no strong active, write `null` in place of `'bha'`.
+
+3. Or turn it down: `update product_suggestions set status = 'rejected' where link = 'https://…' and name = 'Name as listed';`
+
+Products already on people's shelves stay as they are.
 
 ## Environment variables
 
@@ -56,7 +87,7 @@ Every route needs `Authorization: Bearer <Supabase access token>` and answers JS
 | `GET /api/me` / `PUT /api/me` | Profile (quiz answers, reminders, theme, time zone), shelf, and the week 1 / week 4 check-ins (start day, which are answered) |
 | `GET /api/products?q=` | Search the catalogue |
 | `POST /api/link` | Read a shop's product page from `{ url }` and suggest its name, brand, step and strong actives. Saves nothing. Only opens public https addresses |
-| `POST /api/shelf` / `PATCH /api/shelf?id=` | Add a product (catalogue or by name); change usage, retire or restore it. `retire: [ids]` swaps out products of the same kind in the same step. Changes to night actives start tonight, or tomorrow if tonight's active is ticked |
+| `POST /api/shelf` / `PATCH /api/shelf?id=` | Add a product (catalogue or by name; one read from a `link` is also kept for review); change usage, retire or restore it. `retire: [ids]` swaps out products of the same kind in the same step. Changes to night actives start tonight, or tomorrow if tonight's active is ticked |
 | `GET /api/week` | This week's plan from Monday in the user's time zone, plus today's ticks |
 | `POST /api/checks` | Tick or untick a routine step |
 | `POST /api/skin` | "How does your skin feel?"; red or tight pauses actives |

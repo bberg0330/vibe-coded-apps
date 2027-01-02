@@ -1,9 +1,10 @@
 import { CHECKIN_KINDS, FEEDBACK_MAX, FEEDBACK_TOPICS, WOULD_MISS, type WouldMiss } from '../../src/lib/feedback.js'
 import { isIrritated } from '../../src/lib/feeling.js'
-import { IRRITATION_PAUSE_NIGHTS, isNightActive, newSpell, planWeek, type ActiveClass, type ShelfItem, type Step, type Usage } from '../../src/engine/week.js'
+import { ACTIVES, IRRITATION_PAUSE_NIGHTS, isNightActive, newSpell, planWeek, STEPS, USAGES, type ShelfItem, type Usage } from '../../src/engine/week.js'
 import { addDays, isoDay, parseDay, weekdayIndex } from '../../src/lib/days.js'
 import { isLastNightStill } from '../../src/lib/mode.js'
 import { BRAND_MAX, NAME_MAX } from './store.js'
+import { suggestProduct } from './suggestProduct.js'
 import type { Feeling, FeedbackContext, NewShelfItem, Profile, RisesetStore, ShelfPatch, ShelfRow } from './store.js'
 
 /** What every handler returns; the route file writes it out. */
@@ -13,9 +14,6 @@ const ok = (body: unknown): Result => ({ status: 200, body })
 const bad = (error: string): Result => ({ status: 400, body: { error } })
 const notFound = (error: string): Result => ({ status: 404, body: { error } })
 
-const STEPS: Step[] = ['cleanse', 'treat', 'moisturise', 'protect', 'other']
-const ACTIVES: ActiveClass[] = ['retinoid', 'aha', 'bha', 'vitamin_c', 'benzoyl_peroxide']
-const USAGES: Usage[] = ['auto', 'morning', 'night', 'as_needed', 'not_scheduled']
 const SKIN_TYPES = ['dry', 'normal', 'combination', 'oily', 'changes'] as const
 const CONCERNS = ['breakouts', 'texture', 'dark_spots', 'redness', 'dryness', 'oiliness', 'fine_lines', 'pores']
 const FEELINGS: Feeling[] = ['tight', 'red', 'breakout', 'fine']
@@ -147,7 +145,7 @@ function retireIds(input: unknown, shelf: ShelfRow[], item: Kind & { id?: string
   return ids
 }
 
-/** `POST /api/shelf`: add a catalogue product or a product by name, retiring any it replaces. */
+/** `POST /api/shelf`: add a catalogue product or a product by name, retiring any it replaces. One read from a `link` is also suggested for the library. */
 export async function addToShelf(store: RisesetStore, userId: string, input: unknown, now: Date): Promise<Result> {
   if (!isObject(input)) return bad('Send the product as a JSON object.')
   if ('usage' in input && !oneOf(USAGES, input.usage)) return bad('Unknown usage.')
@@ -176,6 +174,7 @@ export async function addToShelf(store: RisesetStore, userId: string, input: unk
   if (!Array.isArray(ids)) return ids
   const startedOn = isNightActive(kind) ? await nextOpenNight(store, userId, shelf, today) : today
   const saved = await store.addShelfItem(userId, { ...item, startedOn }, ids.length ? { ids, on: startedOn } : undefined)
+  if ('custom' in item) await suggestProduct(store, input, item.custom)
   return { status: 201, body: { item: saved } }
 }
 

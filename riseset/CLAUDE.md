@@ -31,7 +31,8 @@ Friends-and-family test (15–30 people). In scope: onboarding quiz → results 
 ## v2 order
 
 1. "You already have one": choose what happens when a new night active is the same kind as one already scheduled, and retire or bring back products. Done: it ships during the friends-and-family test.
-2. Barcode scanner. Needs barcode data first: no catalogue product has one yet.
-3. Landing page, for a public launch.
+2. Add a product by pasting its shop link, which also suggests it for the library (review steps in `docs/RUNNING.md`). Done: it ships during the friends-and-family test.
+3. Barcode scanner. Needs barcode data first: no catalogue product has one yet.
+4. Landing page, for a public launch.
 
 The scanner and landing page wait for the week 1 check-in answers, which can change the order. Affiliate links wait until after public launch. Web-push reminders stay on hold.
