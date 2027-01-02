@@ -188,7 +188,7 @@ no scores on its card, with no fallback to the other two.
   with 2025 and moving back a year each time one is exhausted, down to 1950.
   Progress is kept in `movie_night_backfill`; delete its row to start over.
 - **Rewind lists**, at the end of the same run, using TMDB only: for this
-  year and up to 5 past years the backfill has passed, once every feature
+  year and up to 30 past years the backfill has passed, once every feature
   film (60+ minutes) from that year with 150+ TMDB votes (every year, the
   same floor) has an OMDb answer, the year's top 100 is saved to
   `movie_night_rewind_years`. A year that isn't ready queues its unrated films
@@ -199,26 +199,26 @@ no scores on its card, with no fallback to the other two.
   how many people voted (`rewindScore` in `api/_lib/rewind.ts`; its critic
   weight fades with how many of the year's films have a critic score). The
   pool decides whose Rotten Tomatoes scores get looked up. The **list** is the
-  pool's films that have a Rotten Tomatoes score, best first by `rtScore`: the
-  average of the raw Tomatometer and Popcornmeter, each pulled toward a typical
+  pool's films that have a Tomatometer, best first by `rtScore`: the average of
+  the raw Tomatometer and Popcornmeter (if it has one), each pulled toward a typical
   score (84 and 81) by how few people stand behind it (a Tomatometer counts as
-  much as 25 reviews of the typical score, a Popcornmeter as 100 ratings; a score whose
-  page hasn't been read for counts is taken at the typical score). Ties go
-  to the film with more TMDB votes. A film with no Rotten Tomatoes score isn't
-  listed; it stays in the pool and is listed once it has one. A rebuild that
+  much as 25 reviews of the typical score, a Popcornmeter as 100 ratings; "Fewer than
+  50 Ratings" counts as 25, and a Tomatometer whose page hasn't been read for counts is
+  taken at the typical score). Ties go to the film with more TMDB votes. A film with no
+  critic score isn't listed, however many people rated it; it stays in the pool and is listed once it has one. A rebuild that
   would save an empty list over an existing one waits for tomorrow instead.
   (Local dev, with no Rotten Tomatoes scores, ranks live by the blend.) A year is the one in TMDB's
   primary release date. Past years are saved once; this year is rebuilt weekly
   (`refresh_after`). Each row records the ranking that built it
   (`ranking_version`): after changing the ranking, bump
-  `REWIND_RANKING_VERSION` and the nightly run rebuilds older years, five a
-  night, serving the old list until the new one is saved. Delete a year's row
+  `REWIND_RANKING_VERSION` and the nightly run rebuilds older years, up to 30 a
+  night while its time lasts, serving the old list until the new one is saved. Delete a year's row
   to rebuild it from scratch.
-  Each row also keeps the rest of the year's pool (`contenders`: films with no score
+  Each row also keeps the rest of the year's pool (`contenders`: films with no critic score
   yet, and any below the top 100), so the Rotten Tomatoes sync looks them up too, and whether Rotten Tomatoes had
   answered (a page found and read for its counts, or none) for all of the year's pool of 300 when it was
   ranked (`rt_settled`). A past year that hadn't re-ranks once it has, up to
-  five a night (`yearsReadyToSettle` in `api/_lib/rewind.ts`), so a film just outside
+  30 a night (`yearsReadyToSettle` in `api/_lib/rewind.ts`), so a film just outside
   the list can climb in once its scores are known; then it stays as it is.
   A miss that came with an error isn't an answer, so a film whose look keeps
   failing holds its year back; it is retried daily, and `manual_path` fixes it
