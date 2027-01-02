@@ -7,7 +7,7 @@
 // adapters around these, so dev and prod can't drift.
 //
 // Lives under api/_lib so Vercel doesn't deploy it as a function of its own.
-import { toMovie, toCast, toRuntime, isRole, type TmdbCredit, type TmdbCast } from '../../src/api/tmdbMap.js'
+import { toMovie, toCast, toRuntime, isRole, type TmdbCredit, type TmdbCast, type TmdbMovie } from '../../src/api/tmdbMap.js'
 import { buildRecommendations, type ScoreLookup } from '../../src/data/recommendationEngine.js'
 import type { ActorFilms } from '../../src/types.js'
 import { tmdbFetch, UpstreamError } from './upstream.js'
@@ -146,13 +146,16 @@ export async function handleRt(query: Query, keys: LookupKeys, store?: RtStore, 
 export const RECOMMENDATION_RT_LOOKUPS = 5
 
 /**
- * A list missing some films' Rotten Tomatoes scores (or a runtime, after a failed lookup) is cached
+ * A list missing some films' Rotten Tomatoes scores (or a runtime or similar films, after a failed lookup) is cached
  * for an hour, not a day, so the answers found since (right after it was sent, or overnight) reach it soon.
  */
 export const PARTIAL_LIST_CACHE = 'public, s-maxage=3600, stale-while-revalidate=86400'
 
 /** How many floor-passing films the shared list carries, so household exclusions still leave a full row. */
 export const SHARED_LIST_SIZE = 40
+
+/** TMDB pages of similar films (20 each) a short list may draw on. */
+const SIMILAR_PAGES = ['1', '2']
 
 /** Films looked up at once when the score table doesn't hold them: someone is waiting for the list. */
 const RECOMMENDATION_SCORE_CONCURRENCY = 12
@@ -233,6 +236,19 @@ export async function handleRecommendations(
           console.error('recommendations: could not read a runtime', id, err instanceof Error ? err.message : err)
           return null
         }
+      },
+      getSimilar: async (id) => {
+        const pages = await Promise.all(SIMILAR_PAGES.map(async (page) => {
+          try {
+            return (await tmdbFetch<{ results: TmdbMovie[] }>(token, `/movie/${id}/recommendations`, { page })).results.map(toMovie)
+          } catch (err) {
+            // The rest of the list still goes out: just don't keep it for a day.
+            complete = false
+            console.error('recommendations: could not read similar films', id, err instanceof Error ? err.message : err)
+            return []
+          }
+        }))
+        return [...new Map(pages.flat().map((m) => [m.tmdbId, m])).values()]
       },
     }, { limit: SHARED_LIST_SIZE })
     // Films on the list are left to their cards, which ask /api/rt: two lookups at once could save over each other.

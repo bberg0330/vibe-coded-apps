@@ -1,6 +1,6 @@
 // How the household's ratings and the films' scores reorder the shared
 // recommendation list. Pure: no store, no fetch, so it is easy to test.
-import { overallScore, SCORE_FLOOR, type RecommendationWithAttribution } from './recommendationEngine'
+import { isSimilarOnly, overallScore, SCORE_FLOOR, type RecommendationWithAttribution } from './recommendationEngine'
 import type { ActorFilms, CastMember, Rating, WatchEntry } from '../types'
 
 /** Points per rating when it counts towards a film's actors. "Didn't watch" counts nothing. */
@@ -54,7 +54,7 @@ export function rankingPoints(
   return movie.viaActors.length * SHARED_ACTOR_POINTS + scorePoints + ratingPoints
 }
 
-/** Highest points first; ties keep the server's order. */
+/** Films sharing an actor first, then similar ones; in each, highest points first. Ties keep the server's order. */
 export function rankForHousehold(
   items: RecommendationWithAttribution[],
   actorFilms: ActorFilms,
@@ -62,8 +62,8 @@ export function rankForHousehold(
   sourceId?: number,
 ): RecommendationWithAttribution[] {
   return items
-    .map((movie, serverRank) => ({ movie, serverRank, points: rankingPoints(movie, actorFilms, ratings, sourceId) }))
-    .sort((a, b) => b.points - a.points || a.serverRank - b.serverRank)
+    .map((movie, serverRank) => ({ movie, serverRank, points: rankingPoints(movie, actorFilms, ratings, sourceId), similar: isSimilarOnly(movie) }))
+    .sort((a, b) => Number(a.similar) - Number(b.similar) || b.points - a.points || a.serverRank - b.serverRank)
     .map(({ movie }) => movie)
 }
 
@@ -106,7 +106,7 @@ export function castReason(actors: CastMember[]): string | null {
   return `with ${names[0]}, ${names[1]} & ${names.length - 2} more`
 }
 
-/** Film titles longer than this are cut so the caption keeps the actor's name within two lines. */
+/** Film titles longer than this are cut so a caption that goes on to name an actor fits within two lines. */
 const TITLE_LIMIT = 10
 const TITLE_KEPT = 9
 
@@ -162,7 +162,7 @@ export function tasteReason(
   return actor && title ? `${best.who} loved ${shortTitle(title)} with ${actor.name}` : null
 }
 
-/** One caption for a recommendation: household taste, else shared cast, else its overall score. */
+/** One caption for a recommendation: household taste, else shared cast, else the film it is similar to. */
 export function whyThisOne(
   movie: RecommendationWithAttribution,
   actorFilms: ActorFilms,
@@ -170,10 +170,9 @@ export function whyThisOne(
   titles: Map<number, string>,
   profiles: Profile[],
   activeProfileId: string,
-  sourceId?: number,
-): string | null {
-  const overall = overallScore(movie)
-  return tasteReason(movie, actorFilms, ratings, titles, profiles, activeProfileId, sourceId)
+  source: { tmdbId: number; title: string },
+): string {
+  return tasteReason(movie, actorFilms, ratings, titles, profiles, activeProfileId, source.tmdbId)
     ?? castReason(movie.viaActors)
-    ?? (overall === null ? null : `Rated ${Math.round(overall)} overall`)
+    ?? `Similar to ${shortTitle(source.title)}`
 }

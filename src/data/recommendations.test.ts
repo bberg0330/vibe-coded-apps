@@ -57,7 +57,7 @@ describe('getRecommendationsFor', () => {
 
     const result = await getRecommendationsFor('laura')
 
-    expect(f.mock.calls[0][0]).toBe('/api/recommendations?source=100&rule=overall-7-wider-cast')
+    expect(f.mock.calls[0][0]).toBe('/api/recommendations?source=100&rule=overall-8-similar-films')
     expect(result?.source.tmdbId).toBe(100)
     expect(result?.items.map((m) => m.tmdbId)).toEqual([200])
   })
@@ -113,7 +113,7 @@ describe('getRecommendationsFor', () => {
     expect(result?.items.map((m) => m.tmdbId)).toEqual([300, 200])
   })
 
-  it('gives each film a one-line reason: the household’s taste, else its cast, else its score', async () => {
+  it('gives each film a one-line reason: the household’s taste, else its cast, else the source film', async () => {
     vi.mocked(getRecentlyWatchedBy).mockReturnValue(watchingEntry(100))
     vi.mocked(getHistory).mockReturnValue([{ watchedAt: '2026-01-01T20:00:00Z', discoveredVia: null, ratings: { laura: 'love' },
       movie: { tmdbId: 900, title: 'Rushmore', year: 1998, posterPath: null, tomatometer: null, popcornmeter: null } }])
@@ -124,7 +124,7 @@ describe('getRecommendationsFor', () => {
     const result = await getRecommendationsFor('laura')
     expect(result?.items.map((m) => [m.tmdbId, m.reason])).toEqual([
       [300, 'Laura loved Rushmore with Bill Murray'],
-      [200, 'Rated 80 overall'],
+      [200, 'Similar to Movie 100'],
     ])
   })
 })

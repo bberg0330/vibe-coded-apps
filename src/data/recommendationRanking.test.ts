@@ -50,6 +50,13 @@ describe('rankForHousehold', () => {
   })
 })
 
+describe('rankForHousehold with similar films', () => {
+  it('keeps every film sharing an actor ahead of them, whatever the scores and ratings', () => {
+    const items = [rec(1, [], 99), rec(2, [10], 70), rec(3, [], 90)]
+    expect(ids(rankForHousehold(items, { 10: [500] }, householdRatings([watch(500, { laura: 'down', brian: 'down' })])))).toEqual([2, 1, 3])
+  })
+})
+
 describe('chooseSource', () => {
   const src = (m: WatchEntry['movie'], w: WatchEntry[]) => chooseSource(m, w, householdRatings(w), 'laura')
   const latest = watch(1).movie
@@ -91,9 +98,9 @@ describe('whyThisOne', () => {
     ratings: householdRatings(entries),
     titles: new Map(entries.map((w) => [w.movie.tmdbId, w.movie.title] as const)), // newest first
   })
-  const why = (movie: RecommendationWithAttribution, actorFilms: Record<string, number[]>, entries: WatchEntry[], active = 'brian', sourceId?: number) => {
+  const why = (movie: RecommendationWithAttribution, actorFilms: Record<string, number[]>, entries: WatchEntry[], active = 'brian', source = { tmdbId: 999, title: 'Heat' }) => {
     const { ratings, titles } = setup(entries)
-    return whyThisOne(movie, actorFilms, ratings, titles, profiles, active, sourceId)
+    return whyThisOne(movie, actorFilms, ratings, titles, profiles, active, source)
   }
 
   it('says "We loved" when both profiles liked an earlier film with the actor', () => {
@@ -106,7 +113,7 @@ describe('whyThisOne', () => {
   })
   it('never uses a film anyone gave 👎, nor the film itself or the source film', () => {
     const entries = [titled(500, 'Bad One', { laura: 'love', brian: 'down' }), titled(501, 'Source', { laura: 'love' }), titled(1, 'Itself', { laura: 'love' })]
-    expect(why(rec(1, [10]), { 10: [500, 501, 1] }, entries, 'laura', 501)).toBe('with Actor 10')
+    expect(why(rec(1, [10]), { 10: [500, 501, 1] }, entries, 'laura', { tmdbId: 501, title: 'Source' })).toBe('with Actor 10')
   })
   it('prefers everyone over one profile, ❤️ over 👍, then the most recently watched', () => {
     const entries = [
@@ -126,14 +133,16 @@ describe('whyThisOne', () => {
     expect(why(rec(1, [10]), { 10: [500] }, [titled(500, 'Lost in Translation', { brian: 'love' })])).toBe('Brian loved Lost in T… with Actor 10')
     expect(why(rec(1, [10]), { 10: [500] }, [titled(500, 'Casablanca', { brian: 'love' })])).toBe('Brian loved Casablanca with Actor 10')
   })
-  it('falls back to the shared cast with no taste, then to the score, then to nothing', () => {
+  it('falls back to the shared cast with no taste', () => {
     expect(why(rec(1, [10, 11]), {}, [])).toBe('with Actor 10 & Actor 11')
-    expect(why(rec(1, [], 88), {}, [])).toBe('Rated 88 overall')
-    expect(why({ ...rec(1, []), tomatometer: null, popcornmeter: null }, {}, [])).toBeNull()
   })
   it('ignores a liked film with no title on record', () => {
     const ratings = householdRatings([watch(500, { brian: 'love' })])
     expect(tasteReason(rec(1, [10]), { 10: [500] }, ratings, new Map(), profiles, 'brian')).toBeNull()
+  })
+  it('says what a film with no shared actors is similar to, cutting a long title', () => {
+    expect(why(rec(1, []), {}, [], 'brian', { tmdbId: 501, title: 'Batman: Knightfall Part 1: Knightfall' })).toBe('Similar to Batman: K…')
+    expect(why(rec(1, []), {}, [], 'brian', { tmdbId: 501, title: 'Heat' })).toBe('Similar to Heat')
   })
 })
 
