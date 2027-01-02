@@ -1,4 +1,4 @@
-import { activesInName, activesOnList, guessStep, mergeActives } from '../../src/lib/ingredients.js'
+import { activesInName, activesOnList, activesOnPart, guessStep, mergeActives } from '../../src/lib/ingredients.js'
 import type { LinkResult } from '../../src/lib/productLink.js'
 import { fetchPage, pageUrl, type Fetched } from './fetchPage.js'
 import type { Result } from './handlers.js'
@@ -35,13 +35,14 @@ export async function readLink(store: RisesetStore, input: unknown, open: (url: 
   const product = await inLibrary(store, name, brand)
   if (product) return answer({ kind: 'inLibrary', product })
 
-  const listed = page?.ingredients ? activesOnList(page.ingredients) : null
+  const text = page?.ingredients ?? ''
+  const listed = activesOnList(text)
   return answer({
     kind: 'found',
     name,
     brand,
     step: guessStep(name),
-    actives: mergeActives(listed ?? [], activesInName(name)),
+    actives: mergeActives(listed ?? activesOnPart(text), activesInName(name)),
     ingredientsRead: listed !== null,
   })
 }
