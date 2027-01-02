@@ -1,13 +1,14 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { parsePitch } from '../music/pitch'
 import type { Score } from '../notation/score'
 import { Staff } from './Staff'
 
 // VexFlow can't draw in jsdom. What it is asked to draw is tested in layout.test.ts.
-const engrave = vi.hoisted(() => vi.fn())
-vi.mock('../notation/engrave', () => ({ engrave, loadMusicFont: () => Promise.resolve() }))
+const { engrave, loadMusicFont } = vi.hoisted(() => ({ engrave: vi.fn(), loadMusicFont: vi.fn() }))
+vi.mock('../notation/engrave', () => ({ engrave, loadMusicFont }))
 
 beforeEach(() => {
+  loadMusicFont.mockResolvedValue(undefined)
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -65,4 +66,11 @@ test('names the hands on a grand staff when a lesson asks for it', async () => {
 
   rerender(<Staff score={{ staff: 'grand', measures }} label="Middle C" />)
   expect(container.querySelector('.staff__hand')).toBeNull()
+})
+
+test('says when the music can’t load', async () => {
+  loadMusicFont.mockRejectedValue(new Error('offline'))
+  const onLoadFailed = vi.fn()
+  render(<Staff score={score} label="Two notes" onLoadFailed={onLoadFailed} />)
+  await waitFor(() => expect(onLoadFailed).toHaveBeenCalledOnce())
 })
