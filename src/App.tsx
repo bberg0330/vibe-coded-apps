@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { lastNavigation, setNavigation } from './hooks/useScrollRestoration'
 import { usePendingSet } from './hooks/usePendingSet'
 import { useUndoToast } from './hooks/useUndoToast'
@@ -43,7 +43,7 @@ import { cachedGenres, rememberGenres } from './data/genreCache'
 import { prefetchWatchlistFacts } from './data/prefetchFacts'
 import { tasteWeightOf } from './data/tasteWeights'
 import { rememberLength, rememberedLength } from './data/pickMood'
-import { prefetchRecommendations } from './data/recommendations'
+import { pickSourceMovie, prefetchRecommendations } from './data/recommendations'
 import type { RewindFilm } from './api/rewind'
 import { getNowWatching, cancelWatching } from './data/watching'
 import {
@@ -413,6 +413,16 @@ export default function App() {
     }, 3000)
     return () => clearTimeout(timer)
   }, [booting, activeProfileId])
+
+  // The film the home recommendations are based on moves with what's logged, undone and rated. Ask for
+  // its list as soon as it changes, so the row is ready (or on its way) by the time Search is opened.
+  const recommendationSourceId = useMemo(
+    () => (booting || !activeProfileId ? null : pickSourceMovie(activeProfileId)?.tmdbId ?? null),
+    [booting, activeProfileId, historyVersion],
+  )
+  useEffect(() => {
+    if (activeProfileId && recommendationSourceId !== null) prefetchRecommendations(activeProfileId)
+  }, [activeProfileId, recommendationSourceId])
 
   // Once per launch, when idle: warm the where-to-watch and genre lookups the Watchlist, Pick for us and Swipe together use.
   useEffect(() => (booting ? undefined : prefetchWatchlistFacts(getWatchlist())), [booting])
