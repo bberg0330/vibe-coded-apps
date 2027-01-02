@@ -195,6 +195,21 @@ describe('handleRecommendations', () => {
     expect(result.cacheControl).toBe(SHARED_CACHE)
   })
 
+  it('keeps one page of similar films when the other fails', async () => {
+    stubUpstream([film(200)])
+    const upstream = fetchMock.getMockImplementation() as (url: string) => Promise<unknown>
+    fetchMock.mockImplementation(async (url: string) => {
+      if (!url.includes('/movie/100/recommendations')) return upstream(url)
+      return new URL(url).searchParams.get('page') === '2' ? { ok: false, status: 429 } : ok({ results: [film(700)] })
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await handleRecommendations({ source: '100' }, KEYS)
+
+    expect((result.body as { items: { tmdbId: number }[] }).items.map((m) => m.tmdbId)).toEqual([200, 700])
+    expect(result.cacheControl).toBe(PARTIAL_LIST_CACHE)
+  })
+
   it('still sends the cast matches when the similar films fail, but caches the list for an hour only', async () => {
     stubUpstream([film(200)])
     const upstream = fetchMock.getMockImplementation() as (url: string) => Promise<unknown>

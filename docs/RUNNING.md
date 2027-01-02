@@ -296,7 +296,7 @@ film's release, then never (the same rule as OMDb's, `api/_lib/scoreFreshness.ts
   for an hour (`PARTIAL_LIST_CACHE`) instead of a day.
   When the cast gives fewer than 30 films, up to 40 of TMDB's recommendations
   for the film are scored too. If TMDB doesn't answer, the list goes out without
-  them and is cached for an hour.
+  them (or with the half it got) and is cached for an hour.
 
 ## Plex
 

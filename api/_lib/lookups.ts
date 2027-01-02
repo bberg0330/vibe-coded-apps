@@ -146,7 +146,7 @@ export async function handleRt(query: Query, keys: LookupKeys, store?: RtStore, 
 export const RECOMMENDATION_RT_LOOKUPS = 5
 
 /**
- * A list missing some films' Rotten Tomatoes scores (or a runtime, after a failed lookup) is cached
+ * A list missing some films' Rotten Tomatoes scores (or a runtime or similar films, after a failed lookup) is cached
  * for an hour, not a day, so the answers found since (right after it was sent, or overnight) reach it soon.
  */
 export const PARTIAL_LIST_CACHE = 'public, s-maxage=3600, stale-while-revalidate=86400'
@@ -238,16 +238,17 @@ export async function handleRecommendations(
         }
       },
       getSimilar: async (id) => {
-        try {
-          const pages = await Promise.all(SIMILAR_PAGES.map((page) =>
-            tmdbFetch<{ results: TmdbMovie[] }>(token, `/movie/${id}/recommendations`, { page })))
-          return [...new Map(pages.flatMap((p) => p.results).map((m) => [m.id, toMovie(m)])).values()]
-        } catch (err) {
-          // The cast matches still go out: don't keep the short list for a day.
-          complete = false
-          console.error('recommendations: could not read similar films', id, err instanceof Error ? err.message : err)
-          return []
-        }
+        const pages = await Promise.all(SIMILAR_PAGES.map(async (page) => {
+          try {
+            return (await tmdbFetch<{ results: TmdbMovie[] }>(token, `/movie/${id}/recommendations`, { page })).results.map(toMovie)
+          } catch (err) {
+            // The rest of the list still goes out: just don't keep it for a day.
+            complete = false
+            console.error('recommendations: could not read similar films', id, err instanceof Error ? err.message : err)
+            return []
+          }
+        }))
+        return [...new Map(pages.flat().map((m) => [m.tmdbId, m])).values()]
       },
     }, { limit: SHARED_LIST_SIZE })
     // Films on the list are left to their cards, which ask /api/rt: two lookups at once could save over each other.

@@ -346,11 +346,13 @@ describe('buildRecommendations — similar films when the cast leaves the list s
     expect(deps.getSimilar).not.toHaveBeenCalled()
   })
 
-  it('stops at 30 films in all', async () => {
-    deps.getFilmography.mockResolvedValue(many(5000, 29))
-    deps.getSimilar.mockResolvedValue(many(7000, 20))
+  it('stops scoring them at 30 films in all, keeping any already scored', async () => {
+    deps.getFilmography.mockResolvedValue(many(5000, 23))
+    deps.getSimilar.mockResolvedValue(many(7000, 40))
 
-    expect(await build(40)).toHaveLength(30)
+    // One batch of each: 23 cast matches and 24 similar films, cut to the limit.
+    expect(await build(40)).toHaveLength(40)
+    expect(deps.getScores).toHaveBeenCalledTimes(2)
   })
 
   it('holds them to the same rules: score, release year, exclusions, runtime and votes', async () => {

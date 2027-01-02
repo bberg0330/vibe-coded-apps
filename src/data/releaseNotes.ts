@@ -30,7 +30,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   {
     id: '2027-01-02-similar-films',
     date: '2027-01-02',
-    title: 'Now showing: the supporting cast',
+    title: 'Now showing: more like this',
     subtitle: 'A fuller row of recommendations',
     rows: [
       { glyph: '🎬', title: 'More to pick from', body: 'When a film’s cast doesn’t give us enough, “Because you watched” adds similar films too.' },

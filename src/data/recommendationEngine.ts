@@ -13,6 +13,9 @@ import { movieBlend } from './scoreBlend.js'
  */
 export type RecommendationWithAttribution = Movie & { viaActors: CastMember[]; rt?: RtScoreData | null }
 
+/** Whether a film is on the list for being like the source film, not for sharing its cast. */
+export const isSimilarOnly = (movie: RecommendationWithAttribution) => movie.viaActors.length === 0
+
 /** Scores for a batch of films, keyed by tmdbId, with `rt` where Rotten Tomatoes scores are on record. A film missing from the map has none. */
 export type ScoreLookup = (movies: Movie[]) => Promise<Map<number, ScoreData>>
 
@@ -37,12 +40,12 @@ export type EngineOptions = {
 /** How many top-billed cast members to pull filmographies for. */
 const CAST_SAMPLE_SIZE = 8
 
-/** Most top-ranked candidates that ever get scores fetched before the quality floor is applied. */
+/** Most cast matches that ever get scores fetched before the quality floor is applied. */
 const SCORED_POOL_SIZE = 72
 
 /**
  * Scores are fetched this many candidates at a time, in rank order, stopping
- * once `limit` films have cleared the floor. Batches run one after another, so
+ * once enough films have cleared the floor. Batches run one after another, so
  * a small batch spares the OMDb daily quota and a large one means fewer waits.
  */
 const SCORE_BATCH_SIZE = 24
@@ -153,7 +156,7 @@ export async function buildRecommendations(
   for (let i = 0; i < similar.length && items.length < enough; i += SCORE_BATCH_SIZE) {
     items.push(...await passingFilms(similar.slice(i, i + SCORE_BATCH_SIZE), deps, thisYear))
   }
-  return items.slice(0, enough)
+  return items.slice(0, limit)
 }
 
 /** The films of a batch that clear the floor and aren't obscure or shorts, in order, with their scores. */

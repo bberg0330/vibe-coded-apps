@@ -1,6 +1,6 @@
 // How the household's ratings and the films' scores reorder the shared
 // recommendation list. Pure: no store, no fetch, so it is easy to test.
-import { overallScore, SCORE_FLOOR, type RecommendationWithAttribution } from './recommendationEngine'
+import { isSimilarOnly, overallScore, SCORE_FLOOR, type RecommendationWithAttribution } from './recommendationEngine'
 import type { ActorFilms, CastMember, Rating, WatchEntry } from '../types'
 
 /** Points per rating when it counts towards a film's actors. "Didn't watch" counts nothing. */
@@ -62,7 +62,7 @@ export function rankForHousehold(
   sourceId?: number,
 ): RecommendationWithAttribution[] {
   return items
-    .map((movie, serverRank) => ({ movie, serverRank, points: rankingPoints(movie, actorFilms, ratings, sourceId), similar: movie.viaActors.length === 0 }))
+    .map((movie, serverRank) => ({ movie, serverRank, points: rankingPoints(movie, actorFilms, ratings, sourceId), similar: isSimilarOnly(movie) }))
     .sort((a, b) => Number(a.similar) - Number(b.similar) || b.points - a.points || a.serverRank - b.serverRank)
     .map(({ movie }) => movie)
 }
@@ -106,7 +106,7 @@ export function castReason(actors: CastMember[]): string | null {
   return `with ${names[0]}, ${names[1]} & ${names.length - 2} more`
 }
 
-/** Film titles longer than this are cut so the caption keeps the actor's name within two lines. */
+/** Film titles longer than this are cut so a caption that goes on to name an actor fits within two lines. */
 const TITLE_LIMIT = 10
 const TITLE_KEPT = 9
 
