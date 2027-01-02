@@ -182,6 +182,14 @@ describe('the held list', () => {
     expect(f).toHaveBeenCalledTimes(1)
   })
 
+  it('never holds an answer without a list', async () => {
+    vi.mocked(getRecentlyWatchedBy).mockReturnValue(watchingEntry(100))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ results: [] }) }))
+
+    await expect(getRecommendationsFor('laura')).rejects.toThrow()
+    expect(peekRecommendations('laura')).toBeNull()
+  })
+
   it('ignores a failed prefetch', async () => {
     serve([], false)
     expect(() => prefetchRecommendations('laura')).not.toThrow()

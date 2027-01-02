@@ -66,7 +66,9 @@ function fetchServerList(sourceId: number): Promise<ServerList> {
     // `rule` names the scoring rule, so lists the CDN cached under an older floor are never served.
     const res = await apiFetch(`${ENDPOINT}?${new URLSearchParams({ source: String(sourceId), rule: LIST_RULE })}`)
     if (!res.ok) throw new Error(`Recommendations request failed with ${res.status}`)
-    const body = (await res.json()) as { items: RecommendationWithAttribution[]; actorFilms?: unknown }
+    const body = (await res.json()) as { items?: RecommendationWithAttribution[]; actorFilms?: unknown }
+    // A held list is read while Search draws, where a missing one would take the whole app down.
+    if (!Array.isArray(body.items)) throw new Error('Recommendations answer has no list')
     // Untrusted shape, and missing from lists cached before it existed.
     return { items: body.items, actorFilms: parseActorFilms(body.actorFilms) }
   })
